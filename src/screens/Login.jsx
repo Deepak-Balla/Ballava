@@ -14,14 +14,43 @@ function Consent({ value, onChange }) {
 const csrfToken = () => (document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/) || [])[1] || '';
 
 // Admins sign in to the admin portal (Django's /admin), never to the family app. This form sends them straight there.
-function AdminSignIn() {
-  const [token, setToken] = useState(csrfToken);
-  useEffect(() => { if (!token) api('auth/config').then(() => setToken(csrfToken())).catch(() => {}); }, [token]);
+// It's the only admin sign-in page: /admin, a wrong password and signing out of the portal all come back here.
+const ADMIN_PROBLEMS = {
+  wrong: 'That admin username or password is not right. (Family accounts sign in on the Sign in tab.)',
+  locked: 'Too many tries. Please wait 15 minutes and try again.',
+};
+// The admin page they were going to, from /?next=/admin/... (only pages of the admin portal).
+const adminNext = () => { const n = new URLSearchParams(location.search).get('next') || ''; return /^\/admin\/[^/]?/.test(n) && !n.startsWith('//') ? n : '/admin/'; };
+
+function AdminSignIn({ admin, problem }) {
+  useEffect(() => { if (!csrfToken()) api('auth/config').catch(() => {}); }, []);
+  // Django checks that the form carries the browser's current security (CSRF) token. On a first visit several answers
+  // arrive at once, each with a new token, so it's read at the moment the form is sent, never earlier.
+  const send = async e => {
+    const form = e.currentTarget;
+    if (!csrfToken()) {
+      e.preventDefault();
+      await api('auth/config').catch(() => {});
+      form.elements.csrfmiddlewaretoken.value = csrfToken();
+      form.submit();
+      return;
+    }
+    form.elements.csrfmiddlewaretoken.value = csrfToken();
+  };
+  if (admin) {
+    return (
+      <div className="card form admin-signin">
+        <p>You're signed in to the admin portal as <b>{admin}</b>.</p>
+        <a className="btn primary big" href={adminNext()}>Open the admin portal</a>
+      </div>
+    );
+  }
   return (
-    <form className="card form admin-signin" method="post" action="admin/login/">
+    <form className="card form admin-signin" method="post" action="admin/login/" onSubmit={send}>
       <p className="muted small">For the people who run Ballava: recipes, ingredients, announcements and users. Family accounts can't sign in here.</p>
-      <input type="hidden" name="csrfmiddlewaretoken" value={token} />
-      <input type="hidden" name="next" value="/admin/" />
+      {ADMIN_PROBLEMS[problem] && <div className="note bad" role="alert">{ADMIN_PROBLEMS[problem]}</div>}
+      <input type="hidden" name="csrfmiddlewaretoken" defaultValue="" />
+      <input type="hidden" name="next" value={adminNext()} />
       <label>Admin username<input name="username" autoComplete="username" required /></label>
       <label>Admin password<input name="password" type="password" autoComplete="current-password" required /></label>
       <button className="btn primary big" type="submit">Sign in to admin</button>
@@ -30,8 +59,32 @@ function AdminSignIn() {
   );
 }
 
-export default function Login({ onDone, onGuest, server }) {
-  const [mode, setMode] = useState('signin'); // signin | signup | phone | admin
+// Accounts already signed in on this browser: each tab can use a different one, like switching Google accounts.
+function ChooseAccount({ accounts, onChoose }) {
+  const [busy, setBusy] = useState('');
+  return (
+    <div className="card account-chooser">
+      <h3>Continue as</h3>
+      <div className="menu">
+        {accounts.map(a => (
+          <button key={a.id} className="menu-item" disabled={!!busy} onClick={async () => { setBusy(a.id); try { await onChoose(a.id); } finally { setBusy(''); } }}>
+            <span className="menu-icon" aria-hidden="true">👤</span>
+            <span><b>{a.name}</b><span className="muted small">{busy === a.id ? 'Opening…' : a.contact}</span></span>
+            <span className="muted" aria-hidden="true">›</span>
+          </button>
+        ))}
+      </div>
+      <p className="muted small">Signed in on this browser. Or sign in to another account below: each tab can use its own.</p>
+    </div>
+  );
+}
+
+/**
+ * The sign-in page. `accounts`: already signed in on this browser ("Continue as"). `admin`: the admin signed in here, if
+ * any. `start`: 'admin' opens the Admin tab (from #/login/admin), with `problem` 'wrong' or 'locked' after a failed try.
+ */
+export default function Login({ onDone, onGuest, onChoose, server, accounts = [], admin = null, start, problem }) {
+  const [mode, setMode] = useState(start === 'admin' ? 'admin' : 'signin'); // signin | signup | phone | admin
   const [form, setForm] = useState({ name: '', email: '', password: '', phone: '', code: '' });
   const [consent, setConsent] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
@@ -86,11 +139,13 @@ export default function Login({ onDone, onGuest, server }) {
         <div className="login-panel">
         {!server &&<div className="note warn">You seem to be offline. You can still use Ballava on this device.</div>}
 
+        {accounts.length > 0 && mode !== 'admin' && <ChooseAccount accounts={accounts} onChoose={onChoose} />}
+
         <div className="segments login-tabs" role="group" aria-label="Who is signing in">
           {tab('signin', 'Sign in')}{tab('signup', 'Create account')}{tab('admin', 'Admin')}
         </div>
 
-        {mode === 'admin' ? <AdminSignIn /> : !config ? <p className="muted center" role="status">One moment…</p> : config.supabase && mode !== 'phone' ? (
+        {mode === 'admin' ? <AdminSignIn admin={admin} problem={problem} /> : !config ? <p className="muted center" role="status">One moment…</p> : config.supabase && mode !== 'phone' ? (
           <>
             {config.phone && <div className="chips method"><button type="button" className="chip" onClick={() => setMode('phone')}>Use my phone number instead</button></div>}
             <SupabaseSignIn config={config.supabase} mode={mode} setMode={setMode} onDone={onDone} Consent={Consent} />

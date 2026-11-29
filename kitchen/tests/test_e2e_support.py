@@ -53,10 +53,10 @@ def test_send_a_problem_to_the_team(phone):
 
 def test_an_admin_answers_it_in_the_portal(device, site):
     admin = device(DESKTOP)
-    admin.goto(site + 'admin/')
-    admin.get_by_label('Email').or_(admin.get_by_label('Username')).first.fill(ADMIN['email'])
-    admin.get_by_label('Password').fill(ADMIN['password'])
-    admin.get_by_role('button', name='Log in').click()
+    admin.goto(site + 'admin/')  # the one sign-in page, on its Admin tab
+    admin.get_by_label('Admin username').fill(ADMIN['email'])
+    admin.get_by_label('Admin password').fill(ADMIN['password'])
+    admin.get_by_role('button', name='Sign in to admin').click()
     expect(admin.locator('.ballava-nav .b-count')).to_have_text('1')
     admin.get_by_role('link', name=re.compile('Paneer tikka says it is vegan')).first.click()
     expect(admin.locator('.b-thread')).to_contain_text('but it has paneer and curd.')

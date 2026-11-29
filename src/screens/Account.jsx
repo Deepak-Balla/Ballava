@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Header } from '../ui.jsx';
 import { api, whatsappLink } from '../lib.js';
 import { wipeDevice } from '../sync.js';
+import { pinAccount, NONE } from '../account.js';
 import { t } from '../i18n.js';
 
 function download(data) {
@@ -37,6 +38,10 @@ export default function Account({ auth, loadMe, signedOut, notify }) {
     );
   }
 
+  // Several accounts can be signed in on this browser, one per tab. Switching or adding opens a fresh page.
+  const others = (auth.accounts || []).filter(a => a.id !== user.id);
+  const reopen = (account, page) => { pinAccount(account); location.hash = page; location.reload(); };
+
   const invite = `Join our family kitchen on Ballava! Open ${location.origin}${location.pathname}, go to More, Account, and enter the code ${household?.inviteCode}`;
 
   return (
@@ -46,7 +51,25 @@ export default function Account({ auth, loadMe, signedOut, notify }) {
         <h3>{user.name}</h3>
         <p className="muted">{user.email || user.phone}</p>
         <button className="btn ghost" disabled={busy} onClick={() => run(async () => { await api('auth/logout', {}); signedOut(); })}>{t('Sign out')}</button>
-        <p className="muted small">Signing out removes your family's data from this device. It stays safe in your account.</p>
+        <p className="muted small">Signing out removes your family's data from this device. It stays safe in your account. Other accounts signed in on this browser stay signed in.</p>
+      </div>
+
+      <div className="card accounts-here">
+        <h3>Accounts on this browser</h3>
+        <p className="muted small">Several people can stay signed in here at once, each in their own tab, like switching Google accounts. Each account's kitchen and family stay separate.</p>
+        {others.map(a => (
+          <div key={a.id} className="row between account-row">
+            <span><b>{a.name}</b> <span className="muted small">{a.contact}</span></span>
+            <button className="btn sm" onClick={() => reopen(a.id, '#/dashboard')}>Switch</button>
+          </div>
+        ))}
+        <button className="btn ghost" onClick={() => reopen(NONE, '#/login')}>➕ Add another account</button>
+        {others.length > 0 && (
+          <button className="btn link danger" disabled={busy}
+            onClick={() => run(async () => { await api('auth/logout', { all: true }); wipeDevice({ everyone: true }); reopen(NONE, '#/login'); })}>
+            Sign out of all accounts
+          </button>
+        )}
       </div>
 
       {household && (

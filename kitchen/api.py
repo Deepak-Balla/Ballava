@@ -13,7 +13,7 @@ import string
 from datetime import datetime, timedelta
 
 from django.conf import settings
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
@@ -24,7 +24,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 
-from . import ai, assistant, catalog, cooking, engine, planner, retention, supabase
+from . import accounts, ai, assistant, catalog, cooking, engine, planner, retention, supabase
 from .models import AiUsage, ChatThread, FamilyData, Household, Poll, Profile, SupportMessage, SupportRequest, Vote
 from .security import ApiError, auth_config, check_code, clear_limit, client_ip, limited, request_code
 
@@ -67,11 +67,9 @@ def endpoint(methods=('POST',), limit=SMALL):
 
 
 def app_user(request):
-    """The signed-in family user, or None. Admin logins are kept out of the family app."""
-    user = request.user
-    if not user.is_authenticated or user.is_staff or not hasattr(user, 'profile'):
-        return None
-    return user
+    """The family account this request acts for (several can be signed in on one browser; see kitchen/accounts.py),
+    or None. Admin logins are kept out of the family app."""
+    return accounts.current(request)
 
 
 def require_user(request):
@@ -167,7 +165,7 @@ def supabase_login(request, body):
         user.email = user.username = who['email']  # they changed it at Supabase
         user.save(update_fields=['email', 'username'])
     user = User.objects.get(pk=user.pk)
-    login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+    accounts.sign_in(request, user)
     return {'user': public_user(user), 'isNew': is_new}
 
 
@@ -198,7 +196,7 @@ def signup(request, body):
     if User.objects.filter(username=email).exists():
         raise ApiError(409, 'An account with this email already exists. Please sign in.')
     user = new_family_user(name, email=email, password=password)
-    login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+    accounts.sign_in(request, user)
     return {'user': public_user(user), 'isNew': True}
 
 
@@ -213,7 +211,7 @@ def login_view(request, body):
     if not user or user.is_staff or not hasattr(user, 'profile'):
         raise ApiError(401, 'That email or password is not right.')
     clear_limit(key)
-    login(request, user)
+    accounts.sign_in(request, user)
     return {'user': public_user(user)}
 
 
@@ -240,25 +238,36 @@ def otp_verify(request, body):
         user = profile.user
     from .models import PhoneCode
     PhoneCode.objects.filter(phone=phone).delete()
-    login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+    accounts.sign_in(request, user)
     return {'user': public_user(user), 'isNew': is_new}
 
 
 @endpoint()
 def logout_view(request, body):
-    if app_user(request):
-        logout(request)
-    return {'ok': True}
+    """Signs this tab's account out of this browser ({all: true}: every family account). Other accounts and an admin
+    stay signed in. Returns the accounts still signed in here."""
+    if body.get('all') is True:
+        accounts.sign_out(request)
+    elif (user := app_user(request)):
+        accounts.sign_out(request, user.pk)
+    return {'ok': True, 'accounts': [accounts.summary(u) for u in accounts.signed_in(request)]}
 
 
 @endpoint(methods=('GET',))
 def me(request, body):
+    """Who this tab is signed in as. Also the other family accounts signed in on this browser (`accounts`, for "Continue
+    as..."), and the admin's name when one is signed in here (`admin`). Both are left out when there are none."""
     retention.maybe_cleanup()  # once a day: remove what's older than 6 months
     user = app_user(request)
+    extra = {}
+    if (others := accounts.signed_in(request)):
+        extra['accounts'] = [accounts.summary(u) for u in reversed(others)]  # most recent first
+    if request.user.is_authenticated and request.user.is_staff:
+        extra['admin'] = request.user.get_short_name() or request.user.get_username()
     if not user:
-        return {'user': None}
+        return {'user': None, **extra}
     Profile.objects.filter(pk=user.profile.pk).update(last_seen=timezone.now())
-    return {'user': public_user(user), 'household': household_info(user), 'supportUnread': support_unread(user)}
+    return {'user': public_user(user), 'household': household_info(user), 'supportUnread': support_unread(user), **extra}
 
 
 # ---------------------------------------------------------------- family data
@@ -344,10 +353,10 @@ def delete_account(request, body):
     user = require_user(request)
     if body.get('confirm') != 'DELETE':
         raise ApiError(400, 'Please type DELETE to confirm.')
-    supabase_id = user.profile.supabase_id
+    supabase_id, pk = user.profile.supabase_id, user.pk
     with transaction.atomic():
         orphan = _leave_household(user)
-        logout(request)
+        accounts.sign_out(request, pk)
         user.delete()
         if orphan:
             orphan.delete()

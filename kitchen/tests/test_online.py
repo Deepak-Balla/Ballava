@@ -138,7 +138,7 @@ def test_our_own_passwords_are_off_when_supabase_is_on(auth):
     old_account()
     assert Api().post_json('auth/login', {'email': 'amma@example.com', 'password': 'old-password-123'})[0] == 403
     assert Api().post_json('auth/signup', {'name': 'X', 'email': 'x@example.com', 'password': 'kadai-masala-42', 'consent': True})[0] == 403
-    assert Client().get('/admin/login/').status_code == 200, 'admins still sign in at /admin'
+    assert Client().get('/admin/login/')['Location'] == '/#/login/admin', "admins still sign in, on the sign-in page's Admin tab"
 
 
 def test_the_sign_in_screen_gets_only_public_settings(auth):

@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Header } from '../ui.jsx';
 import { api, go, speak } from '../lib.js';
+import { storeKey } from '../account.js';
 import { LANGS, t } from '../i18n.js';
 import { ACCENTS, CHEF_LANGUAGES, CHEF_LENGTHS, START_PAGES, TEXT_SIZES, THEMES, VOICE_SPEEDS } from '../look.js';
 
@@ -37,7 +38,7 @@ export default function Settings({ prefs, setPrefs, filters, setFilters, notify,
   const [goal, setGoal] = useState(String(p.kcalGoal));
 
   async function clearChats() {
-    try { localStorage.removeItem('ballava.chats'); } catch { /* nothing saved */ }
+    try { localStorage.removeItem(storeKey('chats')); } catch { /* nothing saved */ }
     if (auth.user) { try { await api('chats/delete', { all: true }); } catch (e) { notify(e.message); return; } }
     notify('Your chats with Chef are deleted.');
   }

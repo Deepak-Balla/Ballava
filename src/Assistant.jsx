@@ -4,12 +4,12 @@
 // Every conversation is kept: on this phone, and when you're signed in also in your account (kitchen/api.py -> chats),
 // private to you, so your chats survive signing out and follow you to your other devices.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { storeKey } from './account.js';
 import { api, go, listenOnce, SpeechRec, speak, stopSpeaking } from './lib.js';
 import { ingName, missingFor, lineName, slotFor, dayKey, addDays, SLOTS, SLOT_LABEL } from './catalog.js';
 import PhotoScan from './PhotoScan.jsx';
 
 const hello = name => ({ from: 'bot', text: `Hi${name ? ' ' + name : ''}! I'm Ballava Chef 🧑‍🍳 Ask me for any recipe by name, what to cook with what you have, calories, swaps, tiffin ideas, or how to fix a dish.` });
-const KEY = 'ballava.chats';
 const MAX_CHATS = 50;
 const MAX_MESSAGES = 100;
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -19,11 +19,11 @@ const byNewest = (a, b) => (b.at || 0) - (a.at || 0);
 // ---- All chats: { list: [{ id, title, at, messages }], current }
 function loadChats() {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+    const saved = JSON.parse(localStorage.getItem(storeKey('chats')) || 'null');
     if (saved?.list) return saved;
   } catch { /* nothing saved */ }
   let old = null; // the single chat kept by an earlier version
-  try { old = JSON.parse(localStorage.getItem('ballava.chat') || 'null'); } catch { /* none */ }
+  try { old = JSON.parse(localStorage.getItem(storeKey('chat')) || 'null'); } catch { /* none */ }
   const list = Array.isArray(old) && old.some(m => m.from === 'me') ? [{ id: newId(), title: titleOf(old), at: Date.now(), messages: old }] : [];
   return { list, current: list[0]?.id || null };
 }
@@ -37,7 +37,7 @@ function useChats(signedIn, name) {
   const [synced, setSynced] = useState(false);
 
   useEffect(() => {
-    try { localStorage.setItem(KEY, JSON.stringify(store)); localStorage.removeItem('ballava.chat'); } catch { /* storage full */ }
+    try { localStorage.setItem(storeKey('chats'), JSON.stringify(store)); localStorage.removeItem(storeKey('chat')); } catch { /* storage full */ }
   }, [store]);
 
   const flush = useCallback(async () => {

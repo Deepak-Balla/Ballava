@@ -44,10 +44,11 @@ def sign_in(p, site, who=ASHA):
 
 
 def admin_sign_in(p, site, who=ADMIN):
+    """/admin sends you to the one sign-in page, on its Admin tab."""
     p.goto(site + 'admin/')
-    p.get_by_label('Email').or_(p.get_by_label('Username')).first.fill(who['email'])
-    p.get_by_label('Password').fill(who['password'])
-    p.get_by_role('button', name='Log in').click()
+    p.get_by_label('Admin username').fill(who['email'])
+    p.get_by_label('Admin password').fill(who['password'])
+    p.get_by_role('button', name='Sign in to admin').click()
 
 
 def test_wrong_password_shows_a_clear_message(page):
@@ -650,7 +651,8 @@ def test_admin_signs_in_from_the_admin_tab(device, site):
 def test_family_user_cannot_get_into_admin(device, site):
     p = device(DESKTOP)
     admin_sign_in(p, site, {'email': ASHA['email'], 'password': ASHA['password']})
-    p.get_by_text(re.compile('correct')).first.wait_for()
+    p.get_by_role('alert').get_by_text(re.compile('admin username or password is not right')).wait_for()
+    assert p.url.endswith('#/login/admin/wrong'), 'back on the sign-in page, not a separate admin page'
     p.context.close()
 
 

@@ -16,7 +16,7 @@ Ballava is a web app that runs in any browser and installs on a phone like a nor
 - guides you while cooking: big steps, timers, a **pressure-cooker whistle counter** that can **listen for the whistles** (on any step, even while you move on to the next one) and rings an alarm, with a notice if the app is in the background, when the count is reached, read-aloud, and **hands-free voice** that understands your own words: "go to step 3", "two and a half minute timer", "how much dal?", "when do the tomatoes go in?", and with AI any cooking question ("can I use ghee instead?")
 - **Is it done?** (needs AI): point the camera at the pan and it says what it sees and what to do (keep frying, lower the heat, ready). "Keep checking" looks every 30 seconds and says when it's ready
 - **Bachao!** mode rescues dishes (too salty, burnt, split kadhi…) and says honestly when food isn't safe
-- **family accounts**: one shared kitchen, plan and list across phones, by family code
+- **family accounts**: one shared kitchen, plan and list across phones, by family code. **Several people can stay signed in on one browser at once**, each in their own tab (like switching Google accounts), and each account's data stays separate on the device
 - **real sign-in** with Supabase when you put it online: email codes, password reset and Google (see DEPLOY.md)
 - **Help & support**: anyone signed in can report a problem or ask a question (More, Help & support); admins answer it in the admin portal and the reply shows in the app
 - **admin portal** at `/admin` for recipes, ingredients, Bachao fixes, announcements, festivals and support requests
@@ -87,7 +87,9 @@ Then open **http://localhost:8000** (the app) or **http://localhost:8000/admin**
 
 **First time in the app:** create an account (or tap **Continue without an account**), then tap **Try with a sample kitchen**.
 
-**The sign-in page has three tabs:** **Sign in** and **Create account** (by email, or by phone when SMS is set up) for families, and **Admin**, which signs admins straight into the admin portal.
+**The sign-in page has three tabs:** **Sign in** and **Create account** (by email, or by phone when SMS is set up) for families, and **Admin**, which signs admins straight into the admin portal. It is the only sign-in page: opening `/admin`, a wrong admin password and signing out of the admin portal all come back to it (on the Admin tab, or with "Continue as" for the people still signed in).
+
+**Several accounts on one browser:** signing in to one account never signs out another. Each tab keeps its own account (a new tab starts with whoever signed in last). In the app, **More → Account → Accounts on this browser** switches account, adds another, or signs everyone out. An admin signed in to the portal and family accounts signed in to the app don't affect each other either. Signing out removes only that account's data from the device.
 
 **The app opens on the Dashboard**, which greets you by name ("Good morning, Deepak"; guests can tell it their name) and shows today's menu, shortcuts, what to use up soon and your calories.
 
@@ -121,14 +123,14 @@ After 5 wrong admin passwords, that login is locked for 15 minutes.
 .venv\Scripts\python -m pip install -r requirements-dev.txt
 .venv\Scripts\python -m pytest
 ```
-This runs **305 checks** in about two minutes: the recipe book has no typos, a vegetarian never sees chicken, a week has 21 different meals, families can't see each other's data, admins can't see family health details, wrong passwords get locked out, and much more. You should see `305 passed`. The tests never call a real AI or use your keys.
+This runs **315 checks** in about two minutes: the recipe book has no typos, a vegetarian never sees chicken, a week has 21 different meals, families can't see each other's data, admins can't see family health details, wrong passwords get locked out, and much more. You should see `315 passed`. The tests never call a real AI or use your keys.
 
 **Real-browser checks (about a minute):**
 ```
 .venv\Scripts\python -m playwright install chromium
 .venv\Scripts\python -m pytest -m e2e
 ```
-This opens a hidden Chrome on a phone-sized screen and uses the whole app like a family would: sign up, plan the week, cook with the whistle counter, log meals, join a family on a second phone, edit offline, share the plan and vote from the WhatsApp link, see a festival an admin just added, fast for a day, paste, check and publish a recipe as an admin, send a support request that an admin answers, check the pan with a pretend camera, and count cooker whistles from a sound file (and ignore a tap, talking and a mixer). It also tries hands-free cooking with a pretend microphone, a fridge photo with a pretend AI, planning a day with Chef, changing a planned meal, the settings (dark theme, colour, text size) and the computer layout. Screenshots go to `test-screenshots/`. You should see `71 passed`.
+This opens a hidden Chrome on a phone-sized screen and uses the whole app like a family would: sign up, plan the week, cook with the whistle counter, log meals, join a family on a second phone, edit offline, share the plan and vote from the WhatsApp link, see a festival an admin just added, fast for a day, paste, check and publish a recipe as an admin, send a support request that an admin answers, check the pan with a pretend camera, and count cooker whistles from a sound file (and ignore a tap, talking and a mixer). It also tries hands-free cooking with a pretend microphone, a fridge photo with a pretend AI, planning a day with Chef, changing a planned meal, the settings (dark theme, colour, text size) and the computer layout. Screenshots go to `test-screenshots/`. You should see `72 passed`.
 
 > The tests switch AI **off** on purpose (so they never use your key or your free limit). That's why the test screenshots say "AI is off"; your own app is not affected.
 

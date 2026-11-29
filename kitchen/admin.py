@@ -15,18 +15,20 @@ from django import forms
 from django.conf import settings
 from django.contrib import admin, messages
 from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
+from django.contrib.auth import logout as auth_logout
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import Group, User
 from django.db.models import Case, Count, OuterRef, Subquery, Sum, When
 from django.core.exceptions import PermissionDenied
-from django.http import Http404, HttpResponse, HttpResponseNotAllowed, HttpResponseRedirect, JsonResponse
+from django.http import Http404, HttpResponseNotAllowed, HttpResponseRedirect, JsonResponse
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils.formats import date_format
 from django.utils.html import format_html, format_html_join
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 
-from . import ai, api, catalog, engine, recipe_editor
+from . import accounts, ai, api, catalog, engine, recipe_editor
 from .data.ingredients import CATEGORIES
 from .data.recipes import RECIPES
 from .models import (AiUsage, Announcement, FamilyData, Festival, HiddenRecipe, Household, Housekeeping, Ingredient, Recipe, Rescue,
@@ -125,17 +127,37 @@ class BallavaAdminSite(admin.AdminSite):
     index_title = 'Overview'
     index_template = 'kitchen/admin_index.html'
 
+    # ---- Signing in and out. There is one sign-in page for everyone: the app's, with Sign in, Create account and Admin.
+    @staticmethod
+    def sign_in_page(request, problem=''):
+        """The app's sign-in page, on its Admin tab. `problem` is 'wrong' or 'locked'. It remembers which admin page
+        they were going to."""
+        nxt = request.POST.get('next') or request.GET.get('next') or ''
+        safe = nxt.startswith('/admin/') and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()})
+        return HttpResponseRedirect(('/?' + urlencode({'next': nxt}) if safe else '/') + '#/login/admin' + (f'/{problem}' if problem else ''))
+
     def login(self, request, extra_context=None):
-        """Django's admin sign-in, plus a 15-minute lock after 5 wrong passwords."""
+        """The Admin tab of the app's sign-in page sends its form here. Wrong passwords go back there with a message,
+        and 5 of them lock that login for 15 minutes. Family accounts signed in on this browser stay signed in."""
         if request.method != 'POST':
-            return super().login(request, extra_context)
+            if request.user.is_active and request.user.is_staff:
+                return super().login(request, extra_context)  # already signed in: Django sends them on
+            return self.sign_in_page(request)
         key = f"admin:{request.POST.get('username', '').strip().lower()}:{client_ip(request)}"
         if limited(key, 5, 900):
-            return HttpResponse('Too many tries. Please wait 15 minutes and try again.', status=429, content_type='text/plain')
-        response = super().login(request, extra_context)
+            return self.sign_in_page(request, 'locked')
+        response = accounts.keep_while(request, lambda: super(BallavaAdminSite, self).login(request, extra_context))
         if request.user.is_authenticated and request.user.is_staff:
             clear_limit(key)
-        return response
+            return response
+        return self.sign_in_page(request, 'wrong')
+
+    def logout(self, request, extra_context=None):
+        """Signing out of the admin portal goes back to the app's sign-in page. Family accounts signed in on this browser stay."""
+        if request.method != 'POST':
+            return HttpResponseNotAllowed(['POST'])
+        accounts.keep_while(request, lambda: auth_logout(request))
+        return HttpResponseRedirect('/#/login')
 
     def each_context(self, request):
         """On every admin page: how many support requests wait for a reply (shown on the section bar)."""

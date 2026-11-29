@@ -1,5 +1,6 @@
 // Small browser helpers: saved state, voice, sound, sharing.
 import { useEffect, useState } from 'react';
+import { tabAccount, pinAccount, storeKey } from './account.js';
 
 // State that survives a page reload (saved in this browser only).
 export function useStored(key, initial) {
@@ -129,21 +130,26 @@ export function shrinkImage(file, max = 1024) {
 // Django only accepts changes that carry its CSRF token, which it hands out in a cookie on any API call.
 const csrfToken = () => (document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/) || [])[1];
 
+// Several family accounts can be signed in on one browser: every request says which one this tab is for (src/account.js).
+const SIGN_IN = /^auth\/(login|signup|supabase|otp\/verify)$/;
+
 export async function api(path, body) {
   if (body && !csrfToken()) await fetch('api/auth/config').catch(() => {});
+  const headers = tabAccount() ? { 'X-Ballava-Account': tabAccount() } : {};
   const res = await fetch('api/' + path, body ? {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() || '' }, body: JSON.stringify(body),
-  } : undefined);
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() || '' }, body: JSON.stringify(body),
+  } : { headers });
   let data = {};
   try { data = await res.json(); } catch { /* not JSON */ }
   if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { status: res.status, data });
+  if (SIGN_IN.test(path) && data.user?.id) pinAccount(data.user.id); // whoever just signed in here is this tab's account
   return data;
 }
 
 // Asks the Python "brain" (kitchen/planner.py) to think. The last good answer is remembered,
 // so when there's no connection the screen can still show something useful.
 export async function brain(name, body) {
-  const key = 'ballava.brain.' + name;
+  const key = storeKey('brain.' + name); // this account's last answer
   try {
     const data = await api('brain/' + name, { ...body, tz: new Date().getTimezoneOffset() });
     try { localStorage.setItem(key, JSON.stringify(data)); } catch { /* storage full */ }

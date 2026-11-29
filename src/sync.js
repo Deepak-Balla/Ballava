@@ -1,23 +1,48 @@
 // Keeps family data in step between this device and the server.
 // The app always reads and writes this device first, so it works offline.
 // When signed in, changes are sent up in the background and other people's changes come down.
+// Each account's data is kept apart on the device (src/account.js), so several accounts can be used in different tabs.
 import { useEffect, useRef, useState } from 'react';
 import { api } from './lib.js';
+import { storeKey, setSpace, currentSpace, spaceFor, tabAccount } from './account.js';
 
 const KEYS = ['pantry', 'members', 'shopping', 'history', 'aiRecipes', 'filters', 'plan', 'pins', 'prefs', 'savedDishes'];
-const PREFIX = 'ballava.';
+// The plain names that are a person's data (a guest's, or from before accounts were kept apart). Other plain names
+// (the recipe book, the voting id...) belong to the device.
+const PERSONAL = /^ballava\.(pantry|members|shopping|history|aiRecipes|filters|plan|pins|prefs|savedDishes|_versions|_dirty|chats|chat|brain\..+)$/;
+const ACCOUNT_DATA = /^ballava\.a\d+\./;
 
+const copy = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 const read = (key, fallback) => {
-  try { const raw = localStorage.getItem(PREFIX + key); return raw ? JSON.parse(raw) : fallback; } catch { return fallback; }
+  try { const raw = localStorage.getItem(storeKey(key)); return raw ? JSON.parse(raw) : copy(fallback); } catch { return copy(fallback); }
 };
 const write = (key, value) => {
-  try { localStorage.setItem(PREFIX + key, JSON.stringify(value)); } catch { /* private mode: keep in memory */ }
+  try { localStorage.setItem(storeKey(key), JSON.stringify(value)); } catch { /* private mode: keep in memory */ }
 };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const isEmpty = v => v == null || (Array.isArray(v) ? v.length === 0 : typeof v === 'object' && Object.keys(v).length === 0);
 
+// Before accounts were kept apart, the signed-in account's data used the plain names, and 'ballava._user' said whose it
+// was. Move it to that account's own place, once, before anything reads it.
+(function moveOldData() {
+  try {
+    const owner = JSON.parse(localStorage.getItem('ballava._user') || 'null')?.id;
+    if (owner == null) return;
+    const to = 'ballava.' + spaceFor(owner);
+    for (const k of Object.keys(localStorage)) {
+      if (!PERSONAL.test(k)) continue;
+      if (localStorage.getItem(to + k.slice(8)) == null) localStorage.setItem(to + k.slice(8), localStorage.getItem(k));
+      localStorage.removeItem(k);
+    }
+    localStorage.setItem(to + '_me', localStorage.getItem('ballava._user'));
+    localStorage.removeItem('ballava._user');
+    if (!currentSpace() && (!tabAccount() || tabAccount() === String(owner))) setSpace(owner);
+  } catch { /* nothing stored */ }
+}());
+
 const hooks = new Map();
-const sync = { signedIn: false, versions: read('_versions', {}), dirty: new Set(read('_dirty', [])), timer: null, pushing: false, ticker: null, onLost: null };
+// `gen` goes up when the tab switches account, so an answer still on its way for the old account is ignored.
+const sync = { signedIn: false, versions: read('_versions', {}), dirty: new Set(read('_dirty', [])), timer: null, pushing: false, ticker: null, onLost: null, gen: 0 };
 const saveMeta = () => { write('_versions', sync.versions); write('_dirty', [...sync.dirty]); };
 
 const ID_OF = {
@@ -63,7 +88,7 @@ export function useSynced(key, initial) {
   latest.current = value;
   const skipNext = useRef(true);
   useEffect(() => {
-    hooks.set(key, { get: () => latest.current, set: v => { skipNext.current = true; latest.current = v; setValue(v); } });
+    hooks.set(key, { initial, get: () => latest.current, set: v => { skipNext.current = true; latest.current = v; setValue(v); } });
     return () => hooks.delete(key);
   }, [key]);
   useEffect(() => {
@@ -77,15 +102,18 @@ export function useSynced(key, initial) {
 async function push() {
   if (!sync.signedIn || sync.pushing || !navigator.onLine) return;
   sync.pushing = true;
+  const gen = sync.gen;
   try {
     for (const key of [...sync.dirty]) {
       const value = hooks.get(key)?.get();
       if (value === undefined) continue;
       try {
         const { version } = await api('state', { key, value, baseVersion: sync.versions[key] || 0 });
+        if (gen !== sync.gen) return; // this tab switched account meanwhile
         sync.versions[key] = version;
         if (same(hooks.get(key)?.get(), value)) sync.dirty.delete(key);
       } catch (e) {
+        if (gen !== sync.gen) return;
         if (e.status === 409) {
           sync.versions[key] = e.data.version;
           apply(key, mergeValues(key, hooks.get(key)?.get(), e.data.value));
@@ -104,7 +132,9 @@ async function push() {
 
 async function pull(merge = false) {
   if (!sync.signedIn) return;
+  const gen = sync.gen;
   const { items } = await api('state');
+  if (gen !== sync.gen) return; // this tab switched account meanwhile
   for (const key of KEYS) {
     const remote = items[key];
     const local = hooks.get(key)?.get();
@@ -159,10 +189,49 @@ export async function rejoin(onLost) {
   await startSync({ merge: true, onLost });
 }
 
-// Signing out removes the family's data from this device, because phones get shared.
-export function wipeDevice() {
+// What someone did on this device without an account. Taken away from the plain names, to bring into their account.
+function takeGuestData() {
+  const out = {};
+  try {
+    for (const key of [...KEYS, 'chats']) {
+      const raw = localStorage.getItem('ballava.' + key);
+      if (!raw) continue;
+      const value = JSON.parse(raw);
+      if (!isEmpty(value)) out[key] = value;
+    }
+    for (const k of Object.keys(localStorage)) if (PERSONAL.test(k)) localStorage.removeItem(k);
+  } catch { /* nothing stored */ }
+  return Object.keys(out).length ? out : null;
+}
+
+/**
+ * Points this tab's family data at an account's own (or a guest's, with null), and loads what's kept for it on this
+ * device. `bringGuest`: someone just signed in, so what they did here without an account comes along (startSync then
+ * merges it with the family's data on the server). Another account's data never does.
+ */
+export function openStore(id, { bringGuest = false } = {}) {
+  const guest = bringGuest && id ? takeGuestData() : null;
+  if (spaceFor(id) === currentSpace() && !guest) { setSpace(id); return; }
+  stopSync();
+  sync.gen += 1;
+  setSpace(id);
+  if (guest?.chats && !localStorage.getItem(storeKey('chats'))) write('chats', guest.chats);
+  sync.versions = read('_versions', {});
+  sync.dirty = new Set(read('_dirty', []));
+  for (const [key, hook] of hooks) {
+    const mine = read(key, hook.initial);
+    hook.set(guest?.[key] != null ? mergeValues(key, guest[key], mine) : mine);
+  }
+}
+
+// Signing out removes that account's data from this device, because phones get shared. (`everyone`: every account's.)
+export function wipeDevice({ everyone = false } = {}) {
   stopSync();
   try {
-    for (const k of Object.keys(localStorage)) if (k.startsWith(PREFIX) && k !== PREFIX + 'voter') localStorage.removeItem(k);
+    const mine = storeKey('');
+    for (const k of Object.keys(localStorage)) {
+      const gone = everyone ? ACCOUNT_DATA.test(k) || k === 'ballava.last' : currentSpace() ? k.startsWith(mine) : PERSONAL.test(k);
+      if (gone) localStorage.removeItem(k);
+    }
   } catch { /* nothing stored */ }
 }

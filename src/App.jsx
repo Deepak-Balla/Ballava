@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useHashRoute, go, api, useBrain } from './lib.js';
-import { useSynced, startSync, rejoin, wipeDevice } from './sync.js';
+import { useSynced, startSync, rejoin, wipeDevice, openStore } from './sync.js';
+import { pinAccount, NONE, storeKey } from './account.js';
 import { setLang, t } from './i18n.js';
 import { defaultExpiry, dayKey, slotNow, getCatalog, setCatalog as storeCatalog, recipeById, hasCatalog, DAY } from './catalog.js';
 import Home from './screens/Home.jsx';
@@ -25,6 +26,10 @@ import { applyLook } from './look.js';
 import { hasReturned } from './supabase.js';
 
 const isGuest = () => { try { return localStorage.getItem('ballava.guest') === '1'; } catch { return false; } };
+// The sign-in page (#/login: "Add another account", or after an admin signs out) starts this tab with no account, even
+// when some are signed in on this browser: they're listed there, one tap away.
+const onSignInPage = () => /^#\/login\b/.test(location.hash);
+if (onSignInPage()) pinAccount(NONE);
 
 export default function App() {
   const route = useHashRoute();
@@ -43,9 +48,9 @@ export default function App() {
   const [catalogFailed, setCatalogFailed] = useState(false);
   const [toast, setToast] = useState(null);
   const [aiStatus, setAiStatus] = useState({ checked: false, ai: false, server: false });
-  const [auth, setAuth] = useState({ checked: false, user: null, household: null });
+  const [auth, setAuth] = useState({ checked: false, user: null, household: null, accounts: [], admin: null });
   const [supportUnread, setSupportUnread] = useState(0); // replies from the Ballava team not opened yet
-  const [guest, setGuest] = useState(() => isGuest() && !hasReturned());
+  const [guest, setGuest] = useState(() => isGuest() && !hasReturned() && !onSignInPage());
 
   setLang(prefs.lang);
   // Settings → Look (theme, colour, text size...), applied to the whole page, even before signing in.
@@ -59,9 +64,12 @@ export default function App() {
     window.__toastT = setTimeout(() => setToast(null), 3500);
   }, []);
 
+  // Signed out (here, or in another tab): this account's data leaves the device, and the tab shows the sign-in page,
+  // where other accounts signed in on this browser are one tap away.
   const signedOut = useCallback(() => {
     wipeDevice();
-    location.hash = '';
+    pinAccount(NONE);
+    location.hash = '#/login';
     location.reload();
   }, []);
 
@@ -74,9 +82,13 @@ export default function App() {
     } catch { /* can't tell right now: keep everything and try again later */ }
   }, [signedOut]);
 
+  // Who this tab is signed in as. Several family accounts can be signed in on one browser; this tab keeps its own
+  // (src/account.js), and its family data is that account's own on this device.
   const loadMe = useCallback(async ({ merge = false, rejoined = false } = {}) => {
     const me = await api('me');
-    setAuth({ checked: true, user: me.user, household: me.household || null });
+    if (me.user) pinAccount(me.user.id); // a new tab keeps the account it started with
+    openStore(me.user?.id || null, { bringGuest: merge && !!me.user });
+    setAuth({ checked: true, user: me.user, household: me.household || null, accounts: me.accounts || [], admin: me.admin || null });
     setSupportUnread(me.supportUnread || 0);
     if (!me.user) return;
     if (rejoined) await rejoin(sessionLost);
@@ -125,9 +137,9 @@ export default function App() {
       setAiRecipes(rs => Object.fromEntries(Object.entries(rs).filter(([id, r]) => !r.createdAt || r.createdAt >= cutMs || keep.has(id))));
     }
     try {
-      const chats = JSON.parse(localStorage.getItem('ballava.chats') || 'null');
+      const chats = JSON.parse(localStorage.getItem(storeKey('chats')) || 'null');
       if (chats?.list?.some(c => (c.at || 0) < cutMs)) {
-        localStorage.setItem('ballava.chats', JSON.stringify({ ...chats, list: chats.list.filter(c => (c.at || 0) >= cutMs) }));
+        localStorage.setItem(storeKey('chats'), JSON.stringify({ ...chats, list: chats.list.filter(c => (c.at || 0) >= cutMs) }));
       }
     } catch { /* nothing saved */ }
   }, [aiStatus.retentionDays]);
@@ -136,8 +148,8 @@ export default function App() {
     loadMe().catch(() => {
       // No connection: if this device was signed in, keep working from what it has.
       let cached = null;
-      try { cached = JSON.parse(localStorage.getItem('ballava._user') || 'null'); } catch { /* nothing stored */ }
-      setAuth({ checked: true, user: cached, household: null });
+      try { cached = JSON.parse(localStorage.getItem(storeKey('_me')) || 'null'); } catch { /* nothing stored */ }
+      setAuth({ checked: true, user: cached, household: null, accounts: [], admin: null });
       if (cached) startSync({ onLost: sessionLost });
     });
     // The recipe book comes from the Python server, and is kept on the phone for offline use.
@@ -145,7 +157,7 @@ export default function App() {
   }, [loadMe]);
 
   useEffect(() => {
-    try { if (auth.user) localStorage.setItem('ballava._user', JSON.stringify(auth.user)); } catch { /* ignore */ }
+    try { if (auth.user) localStorage.setItem(storeKey('_me'), JSON.stringify(auth.user)); } catch { /* ignore */ }
   }, [auth.user]);
 
   // A reply from the Ballava team shows as a red dot on More, even when the app stays open.
@@ -231,8 +243,13 @@ export default function App() {
   if (screen === 'vote') return <Vote group={param} choice={extraParam} />;
 
   if (!auth.checked) return <div className="splash"><span className="brand-mark">B</span></div>;
-  if (!auth.user && !guest) {
-    return <Login onDone={() => loadMe({ merge: true })} onGuest={() => { try { localStorage.setItem('ballava.guest', '1'); } catch { /* ok */ } setGuest(true); }} server={aiStatus.server || !aiStatus.checked} />;
+  if ((!auth.user && !guest) || screen === 'login') {
+    const start = () => { if (onSignInPage()) go('dashboard'); };
+    return <Login accounts={auth.accounts} admin={auth.admin} start={param} problem={extraParam}
+      onDone={async () => { await loadMe({ merge: true }); start(); }}
+      onChoose={async id => { pinAccount(id); await loadMe(); start(); }}
+      onGuest={() => { try { localStorage.setItem('ballava.guest', '1'); } catch { /* ok */ } pinAccount(''); openStore(null); setGuest(true); go('dashboard'); }}
+      server={aiStatus.server || !aiStatus.checked} />;
   }
 
   if (!hasCatalog()) {

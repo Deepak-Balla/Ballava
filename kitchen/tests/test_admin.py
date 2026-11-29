@@ -34,21 +34,22 @@ def test_normal_users_cannot_get_into_admin(make_user):
         r = c.get(path)
         assert r.status_code == 302 and '/admin/login/' in r['Location'], path
     r = c.post('/admin/login/', {'username': c.email, 'password': 'kadai-masala-42'})
-    assert r.status_code == 200 and b'correct' in r.content  # "Please enter the correct email and password for a staff account"
+    assert r.status_code == 302 and r['Location'] == '/#/login/admin/wrong', 'back to the sign-in page, which says it was not right'
+    assert c.get_json('me')[1]['user']['email'] == c.email, 'and the family account is still signed in'
 
 
 def test_admin_login_does_not_work_in_the_family_app(admin_client):
     assert Api().post_json('auth/login', {'email': ADMIN['username'], 'password': ADMIN['password']})[0] == 401
     r = admin_client.get('/api/me')
-    assert r.json() == {'user': None}
+    assert r.json() == {'user': None, 'admin': ADMIN['username']}, 'the app knows an admin is signed in, but is not one of its users'
 
 
 def test_wrong_admin_passwords_get_locked(db):
     User.objects.create_superuser(ADMIN['username'], ADMIN['username'], ADMIN['password'])
     c = Client()
-    statuses = [c.post('/admin/login/', {'username': ADMIN['username'], 'password': 'wrong-guess'}).status_code for _ in range(7)]
-    assert 429 in statuses
-    assert c.post('/admin/login/', ADMIN).status_code == 429, 'even the right password waits out the lock'
+    where = [c.post('/admin/login/', {'username': ADMIN['username'], 'password': 'wrong-guess'})['Location'] for _ in range(7)]
+    assert where[0] == '/#/login/admin/wrong' and where[-1] == '/#/login/admin/locked'
+    assert c.post('/admin/login/', ADMIN)['Location'] == '/#/login/admin/locked', 'even the right password waits out the lock'
 
 
 def test_admin_passwords_must_be_long(db):
@@ -254,7 +255,7 @@ def test_admin_can_change_their_password(admin_client):
     assert r.status_code == 302
     assert admin_client.get('/admin/').status_code == 200, 'stays signed in'
     fresh = Client()
-    assert fresh.post('/admin/login/', ADMIN).status_code == 200, 'old password no longer works'
+    assert fresh.post('/admin/login/', ADMIN)['Location'] == '/#/login/admin/wrong', 'old password no longer works'
     assert fresh.post('/admin/login/', {'username': ADMIN['username'], 'password': 'a-brand-new-password'}).status_code == 302
 
 
