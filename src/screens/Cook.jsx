@@ -1,46 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ingredient, useSoon } from '../catalog.js';
 import { Empty, Stars, ingName } from '../ui.jsx';
-import { speak, stopSpeaking, isSpeaking, beep, keepAwake, fmtTime, go, SpeechRec, useBrain } from '../lib.js';
+import { speak, stopSpeaking, isSpeaking, beep, keepAwake, fmtTime, go, SpeechRec, useBrain, api } from '../lib.js';
+import { understand, withoutWakeWord, soundsDirected, spokenTime, shortTime, HELP } from '../handsfree.js';
+import CookCamera from '../CookCamera.jsx';
 import { BachaoList } from './Bachao.jsx';
 
-// What hands-free mode understands (English and common Hindi words). Returns { label, say } or null.
-export function handsFreeCommand(said, s, { whistle, finish }) {
-  const has = re => re.test(said);
-  const minutes = said.match(/(\d+)\s*(?:min|minute)/);
-  if (has(/\b(next|aage|agla|aagla|forward)\b/)) {
-    if (s.last) return { label: 'last step', say: 'That was the last step. Say done to finish.' };
-    s.goTo(s.i + 1);
-    return { label: 'next step' };
-  }
-  if (has(/\b(back|previous|peeche|pichla|pichhe)\b/)) { s.goTo(s.i - 1); return { label: 'previous step' }; }
-  if (has(/\b(repeat|again|dobara|read)\b/)) return { label: 'repeat', say: `Step ${s.i + 1}. ${s.step.text}` };
-  if (has(/\b(timer|time)\b/) || minutes) {
-    const m = minutes ? Number(minutes[1]) : s.step.minutes;
-    if (!m) return { label: 'timer?', say: 'Say how long, for example: timer 5 minutes.' };
-    s.startTimer(m, minutes ? `${m} min` : `Step ${s.i + 1}`);
-    return { label: `${m}-minute timer`, say: `Timer started for ${m} minute${m > 1 ? 's' : ''}.` };
-  }
-  if (has(/\b(whistle|whistles|seeti|siti)\b/)) {
-    whistle();
-    return { label: 'whistle +1', say: 'Whistle counted.' };
-  }
-  if (has(/\b(done|finish|finished|khatam|ho gaya)\b/)) {
-    if (!s.last) return { label: 'not yet', say: `There are ${s.steps.length - s.i - 1} more steps. Say next.` };
-    finish();
-    return { label: 'finish' };
-  }
-  if (has(/\b(stop|quiet|chup|pause)\b/)) { stopSpeaking(); return { label: 'quiet' }; }
-  if (has(/\b(help|commands)\b/)) return { label: 'help', say: 'Say next, back, repeat, timer 5 minutes, whistle, or done.' };
-  return null;
-}
+// What the server needs to know about an AI recipe (one that isn't in the recipe book).
+const slim = r => ({ name: r.name, diet: r.diet, ingredients: r.ingredients, steps: r.steps });
 
 export default function Cook(props) {
   if (!props.recipe) return <div className="screen"><Empty title="Recipe not found"><a href="#/home">Go home</a></Empty></div>;
   return <CookMode key={props.recipe.id} {...props} />;
 }
 
-function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, family, openAssistant, prefs = {} }) {
+function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, family, openAssistant, prefs = {}, setPrefs, aiStatus = {} }) {
   const [i, setI] = useState(0);
   const [timers, setTimers] = useState([]); // {id, label, endsAt, done}
   const [now, setNow] = useState(Date.now());
@@ -51,8 +25,11 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
   const [listenWhistle, setListenWhistle] = useState(false);
   const [showBachao, setShowBachao] = useState(false);
   const [finishing, setFinishing] = useState(false);
-  const recRef = useRef(null);
+  const [camOpen, setCamOpen] = useState(false); // 📷 "Is it done?"
+  const [checkRequest, setCheckRequest] = useState(0); // goes up when the cook says "is it done?"
   const stateRef = useRef({});
+  const stepAt = useRef(Date.now()); // when this step started: a hint for "is it done yet?"
+  useEffect(() => { stepAt.current = Date.now(); }, [i]);
 
   // Keep the screen on and tick the timers.
   useEffect(() => {
@@ -75,25 +52,94 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
   const startTimer = (minutes, label) => setTimers(ts => [...ts, { id: Date.now(), label, endsAt: Date.now() + minutes * 60000, done: false }]);
   // Hands-free means eyes-free too: moving to a step always reads it out.
   const goTo = n => { const k = Math.max(0, Math.min(steps.length - 1, n)); setI(k); if (readAloud || handsFree) speak(`Step ${k + 1}. ${steps[k].text}`); };
-  stateRef.current = { i, goTo, step, startTimer, last, steps };
+  const running = timers.filter(t => !t.done);
+  // What the server needs to know about the cooking, for hands-free questions and the camera check.
+  const cooking = () => ({ recipeId: recipe.id, recipe: recipe.ai ? slim(recipe) : undefined, step: stateRef.current.i,
+    elapsed: Math.round((Date.now() - stepAt.current) / 1000) });
+
+  // Does what hands-free asked for: understood on the phone, or sent back by the server (which may add what to `say`).
+  // Returns true when it said something itself.
+  const run = (action, say) => {
+    const talk = text => { speak(text); return true; };
+    switch (action.type) {
+      case 'next': if (last) return talk('That was the last step. Say done to finish.'); goTo(i + 1); return true;
+      case 'back': goTo(i - 1); return true;
+      case 'goto': goTo(action.step - 1); return true;
+      case 'repeat': return talk(`Step ${i + 1}. ${step.text}`);
+      case 'timer': {
+        if (!(action.seconds > 0)) return false;
+        startTimer(action.seconds / 60, action.label || shortTime(action.seconds));
+        return talk(say || `Timer started for ${spokenTime(action.seconds)}.`);
+      }
+      case 'stop_timers': setTimers(ts => ts.filter(t => t.done)); return talk(say || (running.length ? 'Timer stopped.' : 'No timer is running.'));
+      case 'time_left': {
+        const left = running.map(t => `${t.label}, ${spokenTime(Math.max(1, Math.round((t.endsAt - Date.now()) / 1000)))}`);
+        return talk(left.length ? `${left.join('. ')} left.` : 'No timer is running.');
+      }
+      case 'whistle': setWhistles(w => ({ ...w, [i]: (w[i] || 0) + 1 })); return talk(say || 'Whistle counted.');
+      case 'whistle_count': return talk(step.whistles ? `${whistles[i] || 0} of ${step.whistles} whistles.` : `${whistles[i] || 0} whistles so far.`);
+      case 'finish':
+        if (!last) return talk(`There are ${steps.length - i - 1} more steps. Say next.`);
+        stopSpeaking(); setFinishing(true); return true;
+      case 'check':
+        if (!aiStatus.ai) return talk('The camera check needs the AI, and it is switched off.');
+        setCamOpen(true); setCheckRequest(n => n + 1);
+        return talk(say || 'Let me look.');
+      case 'quiet': stopSpeaking(); return true;
+      case 'slower': case 'faster': {
+        const rate = Math.max(0.6, Math.min(1.4, (Number(prefs.voiceRate) || 0.95) + (action.type === 'slower' ? -0.15 : 0.15)));
+        if (setPrefs) setPrefs(p => ({ ...p, voiceRate: Math.round(rate * 100) / 100 }));
+        return talk(action.type === 'slower' ? 'Okay, I will speak slower.' : 'Okay, I will speak faster.');
+      }
+      case 'help': return talk(HELP);
+      default: return false;
+    }
+  };
+
+  // Anything the phone didn't understand by itself, but that sounded meant for us: Python answers it from the recipe,
+  // or asks the AI (kitchen/cooking.py). One question at a time.
+  const asking = useRef(false);
+  const ask = async (said, heard) => {
+    if (asking.current) return;
+    asking.current = true;
+    setVoice(v => ({ ...v, heard: `${heard} → …`, answer: '', thinking: true }));
+    try {
+      const r = await api('cook/voice', { text: said, ...cooking(), timers: running.map(t => ({ label: t.label, left: Math.round((t.endsAt - Date.now()) / 1000) })),
+        whistles: { count: whistles[i] || 0, target: step.whistles || 0 } });
+      if (r.ignore) { setVoice(v => ({ ...v, heard: `${heard} → (not for me)`, thinking: false })); return; }
+      setVoice(v => ({ ...v, heard: `${heard} → ${r.action ? r.action.type.replace('_', ' ') : 'answer'}`, answer: r.say, thinking: false }));
+      const spoke = r.action ? stateRef.current.run(r.action, r.say) : false;
+      if (!spoke && r.say) speak(r.say);
+    } catch (err) {
+      setVoice(v => ({ ...v, heard: `${heard} → ?`, thinking: false }));
+      speak(err.status ? err.message : "I couldn't reach Ballava. Check the internet and try again.");
+    } finally { asking.current = false; }
+  };
+  stateRef.current = { i, run, ask, info: { i, n: steps.length, step, last, timersRunning: running.length > 0 } };
 
   useEffect(() => { if (readAloud) speak(`Step ${i + 1}. ${step.text}`); else stopSpeaking(); }, [readAloud]);
 
-  // Hands-free: voice commands while your hands are busy. See handsFreeCommand() below for what it understands.
+  // Hands-free: talk to Ballava while your hands are busy. The everyday commands work instantly on the phone
+  // (src/handsfree.js); questions and requests in your own words go to the server. Talk that isn't for us is ignored.
   const [voice, setVoice] = useState({ state: 'off', heard: '' }); // off | starting | listening | error
   useEffect(() => {
     if (!handsFree || !SpeechRec) { setVoice({ state: 'off', heard: '' }); return undefined; }
     let stopped = false, rec = null, retry = null, failures = 0;
-    const act = said => {
+    const act = heard => {
       const s = stateRef.current;
-      const reply = handsFreeCommand(said, s, {
-        whistle: () => setWhistles(w => { const n = (w[s.i] || 0) + 1; return { ...w, [s.i]: n }; }),
-        finish: () => { stopSpeaking(); setFinishing(true); },
-      });
-      if (reply) {
-        setVoice(v => ({ ...v, heard: `${said} → ${reply.label}` }));
-        if (reply.say) speak(reply.say);
-      } else setVoice(v => ({ ...v, heard: `${said} → ?` }));
+      const { wake, said } = withoutWakeWord(heard); // "Chef, ..." is always for us
+      const directed = soundsDirected(said, wake);
+      const show = label => setVoice(v => ({ ...v, heard: `${heard} → ${label}`, answer: '' }));
+      if (wake && !said) { show('listening'); speak('Yes?'); return; }
+      // A long sentence that isn't a question or a request is people talking (or the TV), not a command.
+      if (said.split(/\s+/).length > 6 && !directed) { show('?'); return; }
+      const local = understand(said, s.info);
+      if (local) {
+        show(local.label);
+        const spoke = local.action ? s.run(local.action) : false;
+        if (!spoke && local.say) speak(local.say);
+      } else if (directed) s.ask(said, heard);
+      else show('?');
     };
     const begin = () => {
       if (stopped) return;
@@ -106,9 +152,9 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
           if (result.isFinal === false) continue;
           const said = String(result[0]?.transcript || '').trim().toLowerCase();
           const words = said.split(/\s+/).length;
-          // Commands are a few words; long sentences are talk (or our own read-aloud voice). While we're reading a
-          // step aloud, only a short, clear command ("next", "stop") counts, and it interrupts the reading.
-          if (!said || words > 6 || (isSpeaking() && words > 2)) continue;
+          // While we're reading aloud, only a short, clear command ("next", "stop") counts (so our own voice is never
+          // taken as a question), and it interrupts the reading. Very long speech is never a question for us.
+          if (!said || words > 25 || (isSpeaking() && words > 2)) continue;
           if (isSpeaking()) stopSpeaking();
           act(said);
         }
@@ -127,7 +173,7 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
       try { setVoice(v => ({ ...v, state: 'starting' })); rec.start(); } catch { retry = setTimeout(begin, 1000); }
     };
     begin();
-    speak('Hands-free is on. Say next, back, repeat, timer, or whistle.');
+    speak('Hands-free is on. Say next, back, or timer 5 minutes, or just ask me, like how much dal.');
     return () => { stopped = true; clearTimeout(retry); try { rec && rec.abort(); } catch { /* */ } };
   }, [handsFree]);
 
@@ -225,16 +271,28 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
         </div>
       )}
 
+      {camOpen ? (
+        <CookCamera context={cooking} stepIndex={i} checkRequest={checkRequest} startTimer={startTimer} notify={notify}
+          onResult={(r, auto) => {
+            if (r.verdict === 'ready') beep(2);
+            if (r.say && (readAloud || handsFree || auto || !r.verdict)) speak(r.label ? `${r.label}. ${r.say}` : r.say);
+          }}
+          onClose={() => { setCamOpen(false); setCheckRequest(0); }} />
+      ) : aiStatus.ai && (
+        <button className="btn ghost cam-btn" onClick={() => setCamOpen(true)}>📷 Is it done? Check with the camera</button>
+      )}
+
       <div className="cook-tools">
         <label className="switch"><input type="checkbox" checked={readAloud} onChange={e => setReadAloud(e.target.checked)} /> 🔊 Read steps aloud</label>
         {SpeechRec
-          ? <label className="switch"><input type="checkbox" checked={handsFree} onChange={e => setHandsFree(e.target.checked)} /> 🎤 Hands-free: say "next", "back", "repeat", "timer 5 minutes", "whistle", "done"</label>
+          ? <label className="switch"><input type="checkbox" checked={handsFree} onChange={e => setHandsFree(e.target.checked)} /> 🎤 Hands-free: talk while you cook, like "next", "timer 5 minutes", "how much dal?" or "is it done?"</label>
           : <p className="muted small">Hands-free needs Chrome or Edge (voice commands aren't available in this browser).</p>}
         {handsFree && (
           <div className={'voice-status ' + voice.state} role="status" aria-live="polite">
             <span className="voice-dot" aria-hidden="true" />
-            {voice.state === 'listening' ? 'Listening…' : voice.state === 'starting' ? 'Starting the microphone…' : 'Microphone off'}
+            {voice.thinking ? 'Thinking…' : voice.state === 'listening' ? 'Listening…' : voice.state === 'starting' ? 'Starting the microphone…' : 'Microphone off'}
             {voice.heard && <span className="voice-heard">Heard: “{voice.heard}”</span>}
+            {voice.answer && <span className="voice-answer">{voice.answer}</span>}
           </div>
         )}
       </div>

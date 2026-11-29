@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { getCatalog, daysLeft, useSoon, ingredient } from '../catalog.js';
+import { getCatalog, daysLeft, useSoon, ingredient, isOwnItem } from '../catalog.js';
 import { Header, ingName, expiryLabel } from '../ui.jsx';
 import { SpeechRec, listenOnce, api } from '../lib.js';
-import PhotoScan from '../PhotoScan.jsx';
+import PhotoScan, { scanLines } from '../PhotoScan.jsx';
 
 const DAY = 86400000;
 
@@ -16,18 +16,21 @@ export default function Pantry({ pantry, setPantry, addToPantry, notify }) {
   const have = new Set(pantry.map(p => p.id));
 
   // Python (kitchen/engine.py) understands what was typed: "2 tamatar, pyaz" -> tomato, onion.
+  // Anything that isn't in Ballava's list yet ("kohlrabi") is still added, as the family's own item (`extra`).
   async function addText(t) {
-    let found, unknown;
-    try { ({ found, unknown } = await api('parse', { text: t })); } catch (e) { notify(e.status ? e.message : "You're offline. Pick items from the list below instead."); return []; }
-    const wanted = found.filter(id => !ASSUMED.includes(id));
+    let found, extra, unknown;
+    try { ({ found, extra = [], unknown } = await api('parse', { text: t })); } catch (e) { notify(e.status ? e.message : "You're offline. Pick items from the list below instead."); return []; }
+    const wanted = [...found.filter(id => !ASSUMED.includes(id)), ...extra];
     const added = addToPantry(wanted);
-    const already = wanted.filter(id => !added.includes(id));
+    const already = wanted.map(w => w.id || w).filter(id => !added.includes(id));
+    const fresh = extra.map(x => x.id).filter(id => added.includes(id));
     const parts = [];
     if (added.length) parts.push(`Added ${added.map(ingName).join(', ')}`);
     if (already.length) parts.push(`Already have ${already.map(ingName).join(', ')}`);
+    if (fresh.length) parts.push(`${fresh.map(ingName).join(', ')} ${fresh.length > 1 ? 'are' : 'is'} new to Ballava, so recipes don't count ${fresh.length > 1 ? 'them' : 'it'} yet`);
     if (unknown.length) parts.push(`Didn't recognise: ${unknown.join(', ')}`);
     notify(parts.join('. ') || 'Type ingredients separated by commas.');
-    if (found.length) setText('');
+    if (wanted.length) setText('');
     return added;
   }
 
@@ -71,11 +74,7 @@ export default function Pantry({ pantry, setPantry, addToPantry, notify }) {
           ) : (
             <>
               <h3>📷 From your photo</h3>
-              {scanned.added.length > 0
-                ? <p>Added <b>{scanned.added.map(ingName).join(', ')}</b> to your kitchen.</p>
-                : <p className="muted">{scanned.found.length ? 'You already had everything I could see.' : "I couldn't spot any ingredients. Try a closer, brighter photo."}</p>}
-              {scanned.found.length > scanned.added.length && scanned.added.length > 0 && <p className="muted small">Already in your kitchen: {scanned.found.filter(id => !scanned.added.includes(id)).map(ingName).join(', ')}</p>}
-              {scanned.unknown?.length > 0 && <p className="muted small">Also saw (not in Ballava's list yet): {scanned.unknown.join(', ')}</p>}
+              {scanLines(scanned).map((line, k) => <p key={k} className={k ? 'muted small' : scanned.added.length ? '' : 'muted'}>{line}</p>)}
             </>
           )}
           {!scanned.busy && (
@@ -102,6 +101,7 @@ export default function Pantry({ pantry, setPantry, addToPantry, notify }) {
           return (
             <li key={p.id} className={soonIds.has(p.id) ? 'soon' : ''}>
               <span className="p-name">{ingName(p.id)}
+                {isOwnItem(p.id) && <span className="pill own" title="Not in Ballava's ingredient list yet, so recipes don't count it.">your own</span>}
                 {ingredient(p.id)?.nutrition?.kcal != null && (
                   <span className="p-kcal" title="Approximate, per 100 g">{Math.round(ingredient(p.id).nutrition.kcal)} kcal · {ingredient(p.id).nutrition.protein} g protein /100 g</span>
                 )}

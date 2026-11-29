@@ -347,12 +347,7 @@ def guess_ingredient(name):
     """A first guess from the words alone. The admin checks it."""
     low = str(name).lower()
     diet = engine._diet_from_words(low) or 'veg'
-    category = ('Meat & Fish' if diet == 'nonveg' else 'Dairy & Eggs' if diet == 'egg' or re.search(r'cheese|milk|cream|butter|yog', low)
-                else 'Spices' if re.search(r'masala|powder|spice|seeds?\b|saffron|clove|cinnamon', low)
-                else 'Grains & Flours' if re.search(r'flour|rice|atta|rava|millet|noodle|pasta|oats|vermicelli', low)
-                else 'Dals & Beans' if re.search(r'\bdal\b|pappu|beans?\b|gram\b|lentil|nuts?\b|almond|walnut', low)
-                else 'Basics & Sauces' if re.search(r'sauce|oil|vinegar|syrup|paste|essence|sugar', low)
-                else 'Fruits' if re.search(r'fruit|berry|grape|orange|pineapple|guava|pomegranate|dates?\b|raisin', low) else 'Vegetables')
+    category = engine.guess_category(low)
     return {'name': str(name).strip()[:60].capitalize(), 'category': category if category in CATEGORIES else CATEGORIES[0], 'diet': diet,
             'allergens': engine._allergens_from_words(low), 'aliases': ''}
 

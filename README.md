@@ -7,13 +7,14 @@ Ballava is a web app that runs in any browser and installs on a phone like a nor
 - **plans the whole week** in one tap, with no repeated dishes, and lets you lock or swap meals
 - **family vote on WhatsApp**: one link with the days and meals you choose; the family votes on one page, and the results show in the app
 - **fasting days**: pick a day, a weekly fast or a festival, and the plan, swaps, votes, Cook screen and Chef recommend fasting (vrat) dishes
-- remembers what's in your kitchen and warns you before things spoil
+- remembers what's in your kitchen and warns you before things spoil. Anything you type or photograph is kept, even items Ballava doesn't know yet (they're marked "your own"; recipes don't count them until an admin adds them)
 - suggests dishes from what you already have (121 everyday recipes, mostly Indian)
 - understands family needs: veg, Jain, no onion or garlic, diabetic, fasting, allergies, spice level, age and health goals
 - **one meal, many plates**: tells you how to adjust one dish for each family member
 - **food diary and dashboard**: logs what you made and spots what's missing, like greens or protein
 - tiffin planner, prep reminders, leftover ideas and fasting days
-- guides you while cooking: big steps, timers, a **pressure-cooker whistle counter**, read-aloud and hands-free voice
+- guides you while cooking: big steps, timers, a **pressure-cooker whistle counter**, read-aloud, and **hands-free voice** that understands your own words: "go to step 3", "two and a half minute timer", "how much dal?", "when do the tomatoes go in?", and with AI any cooking question ("can I use ghee instead?")
+- **Is it done?** (needs AI): point the camera at the pan and it says what it sees and what to do (keep frying, lower the heat, ready). "Keep checking" looks every 30 seconds and says when it's ready
 - **Bachao!** mode rescues dishes (too salty, burnt, split kadhi…) and says honestly when food isn't safe
 - **family accounts**: one shared kitchen, plan and list across phones, by family code
 - **real sign-in** with Supabase when you put it online: email codes, password reset and Google (see DEPLOY.md)
@@ -120,14 +121,14 @@ After 5 wrong admin passwords, that login is locked for 15 minutes.
 .venv\Scripts\python -m pip install -r requirements-dev.txt
 .venv\Scripts\python -m pytest
 ```
-This runs **284 checks** in about two minutes: the recipe book has no typos, a vegetarian never sees chicken, a week has 21 different meals, families can't see each other's data, admins can't see family health details, wrong passwords get locked out, and much more. You should see `284 passed`. The tests never call a real AI or use your keys.
+This runs **305 checks** in about two minutes: the recipe book has no typos, a vegetarian never sees chicken, a week has 21 different meals, families can't see each other's data, admins can't see family health details, wrong passwords get locked out, and much more. You should see `305 passed`. The tests never call a real AI or use your keys.
 
 **Real-browser checks (about a minute):**
 ```
 .venv\Scripts\python -m playwright install chromium
 .venv\Scripts\python -m pytest -m e2e
 ```
-This opens a hidden Chrome on a phone-sized screen and uses the whole app like a family would: sign up, plan the week, cook with the whistle counter, log meals, join a family on a second phone, edit offline, share the plan and vote from the WhatsApp link, see a festival an admin just added, fast for a day, paste, check and publish a recipe as an admin, and send a support request that an admin answers. It also tries hands-free cooking with a pretend microphone, a fridge photo with a pretend AI, planning a day with Chef, changing a planned meal, the settings (dark theme, colour, text size) and the computer layout. Screenshots go to `test-screenshots/`. You should see `65 passed`.
+This opens a hidden Chrome on a phone-sized screen and uses the whole app like a family would: sign up, plan the week, cook with the whistle counter, log meals, join a family on a second phone, edit offline, share the plan and vote from the WhatsApp link, see a festival an admin just added, fast for a day, paste, check and publish a recipe as an admin, send a support request that an admin answers, and check the pan with a pretend camera. It also tries hands-free cooking with a pretend microphone, a fridge photo with a pretend AI, planning a day with Chef, changing a planned meal, the settings (dark theme, colour, text size) and the computer layout. Screenshots go to `test-screenshots/`. You should see `68 passed`.
 
 > The tests switch AI **off** on purpose (so they never use your key or your free limit). That's why the test screenshots say "AI is off"; your own app is not affected.
 

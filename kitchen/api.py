@@ -24,7 +24,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 
-from . import ai, assistant, catalog, engine, planner, retention, supabase
+from . import ai, assistant, catalog, cooking, engine, planner, retention, supabase
 from .models import AiUsage, ChatThread, FamilyData, Household, Poll, Profile, SupportMessage, SupportRequest, Vote
 from .security import ApiError, auth_config, check_code, clear_limit, client_ip, limited, request_code
 
@@ -734,8 +734,13 @@ def ranked(rows, limit=None):
 
 @endpoint(limit=STATE)
 def parse_view(request, body):
+    """Typed items: `found` known ingredients (spelling slips forgiven), `extra` new items of the family's own (not in the
+    ingredient list yet), and `unknown` what was not taken (it didn't look like a food)."""
     catalog.live()  # include ingredients that admins added
-    return engine.parse_ingredients(str(body.get('text') or '')[:2000])
+    text = str(body.get('text') or '')[:2000]
+    found = engine.parse_ingredients(text)['found']
+    more, extra, skipped = engine.kitchen_items(engine.split_items(text), leftovers=True)
+    return {'found': found + [i for i in more if i not in found], 'extra': extra[:30], 'unknown': skipped}
 
 
 @endpoint(limit=STATE)
@@ -1053,10 +1058,47 @@ def ai_chat(request, body):
     return assistant.clean_reply(data, ctx, current, question=question, named=named, made=made)
 
 
+# ---------------------------------------------------------------- Cook mode: hands-free questions and the camera check
+@endpoint(limit=STATE)
+def cook_voice(request, body):
+    """Hands-free mode, for what the phone didn't understand by itself. Body: {text, recipeId (or recipe, for an AI recipe),
+    step, elapsed, timers, whistles}. Returns {say, action, source}, or {ignore: true} when the words weren't meant for us.
+    Built-in answers come first; the AI when it's on; otherwise a friendly "didn't get that"."""
+    text = str(body.get('text') or '').strip()[:300]
+    if not text:
+        raise ApiError(400, 'Nothing was heard.')
+    recipe = cooking.recipe_for(body, catalog.live()['extra'])
+    i = cooking.step_index(body, recipe)
+    reply = cooking.builtin_reply(text, recipe, i)
+    if reply:
+        return {**reply, 'source': 'builtin'}
+    if not ai.ai_key():
+        return {'say': cooking.NOT_UNDERSTOOD, 'action': None, 'source': 'none'}
+    try:
+        _ai_allowed(request)
+        return cooking.clean_voice_reply(ai.cook_voice(text, cooking.voice_context(recipe, i, body)), recipe)
+    except ApiError as err:
+        log.warning('Hands-free fell back to the simple commands: %s', err.message)
+        return {'say': f"I can only do the simple commands right now. {err.message}", 'action': None, 'source': 'none'}
+
+
+@endpoint(limit=PHOTO)
+def cook_check(request, body):
+    """The camera check in Cook mode: a photo of the pan, and is this step done yet? Body: {image, mediaType, recipeId (or recipe),
+    step, elapsed}. Returns {verdict, label, say, minutes, heat}. Needs the AI. The photo is not kept."""
+    recipe = cooking.recipe_for(body, catalog.live()['extra'])
+    i = cooking.step_index(body, recipe)
+    _ai_allowed(request)
+    data = ai.check_doneness(body.get('image'), body.get('mediaType') or 'image/jpeg', cooking.check_context(recipe, i, body))
+    return cooking.clean_check(data, recipe)
+
+
 @endpoint(limit=PHOTO)
 def ai_scan(request, body):
     _ai_allowed(request)
     names = ai.scan_photo(body.get('image'), body.get('mediaType') or 'image/jpeg')
     catalog.live()
-    parsed = engine.parse_ingredients(', '.join(names))
-    return {'names': names, 'found': parsed['found'], 'unknown': parsed['unknown']}
+    # One name at a time, so 'Broccoli, Cherry tomatoes' never runs together. Anything that isn't in the ingredient
+    # list is still added, as an item of their own (`extra`): the AI saw it, so it's in their kitchen.
+    found, extra, skipped = engine.kitchen_items(names)
+    return {'names': names, 'found': found, 'extra': extra, 'unknown': skipped}

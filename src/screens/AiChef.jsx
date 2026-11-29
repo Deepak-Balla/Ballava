@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Header, ingName } from '../ui.jsx';
 import { api, go } from '../lib.js';
-import PhotoScan from '../PhotoScan.jsx';
+import PhotoScan, { scanLines } from '../PhotoScan.jsx';
 import { dayKey } from '../catalog.js';
 import { isFasting } from '../fasting.jsx';
 
@@ -80,11 +80,10 @@ export default function AiChef({ aiStatus, refreshAi, pantry, setPantry, members
           <div className="scan" role="status">
             {scan.busy ? <p className="muted">Looking at your photo…</p> : scan.error ? <p className="note bad">{scan.error}</p> : (
               <>
-                <p>{scan.added.length ? <>Added <b>{scan.added.map(ingName).join(', ')}</b> to your kitchen.</> : scan.found.length ? 'You already had everything I could see.' : "I couldn't spot any ingredients. Try a closer, brighter photo."}</p>
-                {scan.unknown?.length > 0 && <p className="muted small">Also saw: {scan.unknown.join(', ')}</p>}
+                {scanLines(scan).map((line, k) => <p key={k} className={k ? 'muted small' : ''}>{line}</p>)}
                 <div className="row">
                   {scan.added.length > 0 && <button className="btn sm" onClick={() => { setPantry(p => p.filter(x => !scan.added.includes(x.id))); setScan(null); notify('Undone.'); }}>Undo</button>}
-                  {scan.found.length > 0 && <button className="btn primary sm" onClick={() => { setWish(''); invent(); }}>Invent a dish with these</button>}
+                  {scan.seen.length > 0 && <button className="btn primary sm" onClick={() => { setWish(''); invent(); }}>Invent a dish with these</button>}
                 </div>
               </>
             )}

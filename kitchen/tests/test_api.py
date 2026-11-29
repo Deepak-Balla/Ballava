@@ -174,7 +174,8 @@ def test_ai_invent_and_scan(api, claude, settings):
     assert 'Food safety' in call['system'] and 'Paneer' in call['messages'][0]['content']
     assert call['fallbacks'] == 'default' and call['betas'] == ['server-side-fallback-2026-07-01']
     _, scan = api.post_json('ai/scan', {'image': 'aGVsbG8=', 'mediaType': 'image/jpeg'})
-    assert sorted(scan['found']) == ['paneer', 'tomato'] and scan['unknown'] == ['dragon fruit']
+    assert sorted(scan['found']) == ['paneer', 'tomato'] and scan['unknown'] == []
+    assert [(x['id'], x['name']) for x in scan['extra']] == [('dragon_fruit', 'Dragon fruit')], 'seen, so it is added as their own item'
     image = fake.calls[1]['messages'][0]['content'][0]
     assert image == {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': 'aGVsbG8='}}
     assert api.post_json('ai/scan', {'image': 'aGVsbG8=', 'mediaType': 'text/html'})[0] == 400
@@ -268,7 +269,8 @@ def test_gemini_invent_and_scan(api, gemini, settings):
     assert 'Food safety' in call['config'].system_instruction and 'Paneer' in call['contents'][0]
     assert call['config'].response_mime_type == 'application/json'
     _, scan = api.post_json('ai/scan', {'image': 'aGVsbG8=', 'mediaType': 'image/jpeg'})
-    assert sorted(scan['found']) == ['paneer', 'tomato'] and scan['unknown'] == ['dragon fruit']
+    assert sorted(scan['found']) == ['paneer', 'tomato'] and scan['unknown'] == []
+    assert [(x['id'], x['name']) for x in scan['extra']] == [('dragon_fruit', 'Dragon fruit')], 'seen, so it is added as their own item'
     photo = fake.calls[1]['contents'][0]
     assert photo.inline_data.data == b'hello' and photo.inline_data.mime_type == 'image/jpeg'
 

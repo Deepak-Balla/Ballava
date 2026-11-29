@@ -256,6 +256,7 @@ code { background: var(--accent-soft); padding: 1px 5px; border-radius: 5px; fon
 .plan-actions { display: flex; gap: 4px; align-items: center; }
 .icon-btn.sm.on { background: var(--accent-soft); }
 .pill.good { background: var(--green-soft); color: var(--green); }
+.pill.own { background: var(--blue-soft); color: var(--blue); margin: 0 0 0 6px; vertical-align: 1px; font-size: .7rem; }
 .prep-card { background: var(--blue-soft); }
 .prep-card p { margin: 4px 0; font-size: .92rem; }
 .link-card { display: block; width: 100%; border: 0; text-align: left; cursor: pointer; }
@@ -616,6 +617,19 @@ details summary { cursor: pointer; font-weight: 600; margin-top: 8px; }
 .voice-status.listening .voice-dot { background: var(--red); animation: pulse 1.2s infinite; }
 .voice-status.starting .voice-dot { background: var(--amber); }
 .voice-heard { color: var(--muted); font-size: .85rem; width: 100%; }
+.voice-answer { width: 100%; font-weight: 600; }
+/* 📷 Is it done? (Cook mode) */
+.cam-btn { width: 100%; margin-top: 10px; }
+.cook-cam { display: grid; gap: 10px; }
+.cook-cam h3 { margin: 0; }
+.cook-cam video { width: 100%; max-height: 40vh; object-fit: cover; border-radius: 12px; background: #000; }
+.cam-verdict { display: grid; gap: 6px; justify-items: start; border-radius: 12px; padding: 10px 12px; background: var(--bg); }
+.cam-verdict b { font-size: 1.15rem; }
+.cam-verdict.good { background: var(--green-soft); } .cam-verdict.good b { color: var(--green); }
+.cam-verdict.warn { background: var(--amber-soft); } .cam-verdict.warn b { color: var(--warn-ink); }
+.cam-verdict.info { background: var(--blue-soft); } .cam-verdict.info b { color: var(--blue); }
+.cam-verdict.bad { background: var(--red-soft); } .cam-verdict.bad b { color: var(--bad-ink); }
+.cam-heat { font-weight: 600; }
 
 /* =====================================================================
    Computer screens: use the width. A sidebar instead of the bottom bar,

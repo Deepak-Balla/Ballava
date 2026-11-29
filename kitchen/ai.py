@@ -103,6 +103,7 @@ How the app works (for "how do I" questions):
 - Kitchen tab: add what you have by typing or speaking (Hindi, Telugu, Tamil names work) or with a fridge photo; it warns before things spoil.
 - List tab: the shopping list. More: Saved dishes, Family (diets, allergies, health goals), Bachao (fix a dish), Recipe Studio (get or invent a recipe, scan the fridge), Account (family code).
 - On a recipe: the heart saves it, Pin makes it a weekly tradition, add missing items to the list, Start cooking for timers and a whistle counter.
+- Cook mode: hands-free voice (say next, step 3, timer 5 minutes, or ask anything about the dish) and "Is it done?", where the camera looks at the pan.
 Style: warm, practical and short (usually under 120 words; longer only for steps). Plain text only: no markdown, no headings, no tables,
 no asterisks. Use short lines, or lines starting with "- " for lists. Reply in the language the user writes in (English, Hindi, Telugu,
 Tamil, or a mix like Hinglish).
@@ -392,14 +393,64 @@ def estimate_meal(name):
     return {'kcal': round(kcal), 'protein': grams('protein'), 'carbs': grams('carbs'), 'fat': grams('fat'), 'source': 'ai'}
 
 
-def scan_photo(image, media_type='image/jpeg'):
+def _check_photo(image, media_type):
     if not image or not isinstance(image, str):
         raise ApiError(400, 'No photo received')
     if media_type not in IMAGE_TYPES or not re.fullmatch(r'[A-Za-z0-9+/=\s]+', image[:200]):
         raise ApiError(400, 'Unsupported image type')
+
+
+def scan_photo(image, media_type='image/jpeg'):
+    _check_photo(image, media_type)
     text = call_ai(scan_system(), 'What ingredients can you see?', image=image, media_type=media_type, max_tokens=4000)
     found = extract_json(text).get('ingredients')
     return [str(x) for x in found][:60] if isinstance(found, list) else []
+
+
+# ---- Cook mode: hands-free questions, and "is it done yet?" from the camera (see kitchen/cooking.py)
+
+COOK_VOICE_SYSTEM = f"""You are Ballava's hands-free cooking helper. The cook is in the middle of the recipe below with busy hands and talks
+to you by voice; your answer is read aloud. Understand what they mean, in any words or language (English, Hindi, Hinglish, Telugu,
+Tamil), and answer it or do it.
+{SAFETY_RULES}
+Reply with ONLY JSON: {{"say": "what to say aloud", "action": null}} where "action", only when they ask the app to do something, is one of:
+ {{"type": "next"}}  {{"type": "back"}}  {{"type": "goto", "step": the step number, counting from 1}}  {{"type": "repeat"}}
+ {{"type": "timer", "seconds": number, "label": "a few words"}}  {{"type": "stop_timers"}}  {{"type": "whistle"}} (count one cooker whistle)
+ {{"type": "check"}} (look at the pan with the camera, for "is it done?")  {{"type": "finish"}} (only from the last step)
+Rules:
+- "say" is spoken: one or two short sentences, under 35 words, no lists, no symbols, in the language they used.
+- Cooking questions (a substitute, how to tell when it is done, fixing a mistake, how much, how long, what next) are answered for THIS
+  recipe and THIS step. Give real amounts and times from the recipe.
+- When they ask you to do something, put the action in and say briefly what you did ("Going to step 4.").
+- If the words were not meant for you (people talking to each other, the TV, a phone call) or have nothing to do with the cooking,
+  reply {{"ignore": true}}."""
+
+DONENESS_SYSTEM = f"""You look at a photo taken while someone cooks the recipe below, and judge whether the step they are on is done, like an
+experienced home cook glancing into the pan. Judge only by what you can see: colour and browning, texture, oil separating from the
+masala, thickness, bubbles, whether rice or dal looks cooked, raw edges. Use the time they have spent on the step as a hint.
+{SAFETY_RULES}
+- Never say meat, chicken, fish or eggs are safe to eat from a photo alone. Say what to check (no pink inside, juices run clear).
+Reply with ONLY JSON:
+{{"verdict": "not_yet" or "almost" or "ready" or "overdone" or "unclear",
+ "say": "one or two short spoken sentences: what you see and what to do now, like 'Light golden at the edges, not there yet. Keep frying on medium and stir.'",
+ "minutes": about how many more minutes it needs, or null,
+ "heat": "lower" or "same" or "higher" or "off" or null}}
+Use "unclear" when the photo is dark, blurry, full of steam, or doesn't show the food in the pan."""
+
+
+def cook_voice(said, context):
+    """What the cook said, for this recipe and step. Returns the AI's dict: {say, action} or {ignore: true}."""
+    raw = call_ai(COOK_VOICE_SYSTEM + '\n\n' + context, f'The cook said: "{str(said)[:300]}"', max_tokens=800)
+    try:
+        return extract_json(raw)
+    except ApiError:
+        return {'say': raw.strip()[:300]} if raw.strip() and not raw.lstrip().startswith('{') else {'ignore': True}
+
+
+def check_doneness(image, media_type, context):
+    """A photo of the pan: is this step done? Returns the AI's dict (see DONENESS_SYSTEM)."""
+    _check_photo(image, media_type)
+    return extract_json(call_ai(DONENESS_SYSTEM + '\n\n' + context, 'Is it done? Look at the photo.', image=image, media_type=media_type, max_tokens=1000))
 
 
 def chat(question, context, history=()):

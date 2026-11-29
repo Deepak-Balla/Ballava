@@ -4,6 +4,7 @@
 // to the kitchen straight away, with Undo.
 import React, { useEffect, useRef, useState } from 'react';
 import { api, shrinkImage } from './lib.js';
+import { ingName } from './catalog.js';
 
 const canLiveCamera = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && window.isSecureContext
   && !window.matchMedia?.('(pointer: coarse)').matches; // phones: their own camera app is better
@@ -40,10 +41,27 @@ function LiveCamera({ onShot, onClose, notify }) {
   );
 }
 
+const list = ids => ids.map(ingName).join(', ');
+
+// What a scan did, in words, so the kitchen and Recipe Studio say it the same way.
+export function scanLines(data) {
+  if (!data.seen.length) return [data.unknown?.length ? `I saw ${data.unknown.join(', ')}, but couldn't add it.` : "I couldn't spot any ingredients. Try a closer, brighter photo."];
+  const already = data.seen.filter(id => !data.added.includes(id));
+  const many = data.fresh.length > 1;
+  return [
+    data.added.length ? `Added ${list(data.added)} to your kitchen.` : 'You already had everything I could see.',
+    data.added.length && already.length ? `Already in your kitchen: ${list(already)}.` : '',
+    data.fresh.length ? `${list(data.fresh)} ${many ? 'are' : 'is'} new to Ballava, so recipes don't count ${many ? 'them' : 'it'} yet.` : '',
+    data.unknown?.length ? `Couldn't add: ${data.unknown.join(', ')}.` : '',
+  ].filter(Boolean);
+}
+
 /**
  * The 📷 button. Props:
- *   onScanned({ found, unknown, added })  called after the items are added to the kitchen
- *   addToPantry(ids) -> ids actually added
+ *   onScanned({ found, extra, unknown, seen, added, fresh })  called after the items are added to the kitchen:
+ *     seen = every item it spotted, added = the ones that were new to the kitchen,
+ *     fresh = added items that aren't in Ballava's ingredient list yet (they're kept as the family's own)
+ *   addToPantry(items) -> ids actually added
  */
 export default function PhotoScan({ addToPantry, notify, onScanned, onStart, compact = false, label = '📷 Photo' }) {
   const [open, setOpen] = useState(false);
@@ -57,10 +75,12 @@ export default function PhotoScan({ addToPantry, notify, onScanned, onStart, com
     onStart?.();
     try {
       const data = await api('ai/scan', { image, mediaType: 'image/jpeg' });
-      const added = addToPantry(data.found);
-      onScanned({ ...data, added });
+      const extra = data.extra || [];
+      const added = addToPantry([...data.found, ...extra]);
+      const own = extra.map(x => x.id);
+      onScanned({ ...data, seen: [...data.found, ...own], added, fresh: own.filter(id => added.includes(id)) });
     } catch (err) {
-      onScanned({ error: err.message, found: [], unknown: [], added: [] });
+      onScanned({ error: err.message, found: [], unknown: [], seen: [], added: [], fresh: [] });
     }
     setBusy(false);
   }

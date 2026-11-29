@@ -4,6 +4,7 @@ Plain Python functions with no Django code, so they are easy to read and test on
 Recipe and result dictionaries keep camelCase keys (like 'majorMissing') because the
 browser screens read them as-is.
 """
+import difflib
 import math
 import re
 import time
@@ -138,6 +139,88 @@ def parse_ingredients(text):
     return {'found': found, 'unknown': unknown}
 
 
+# ------------------------------------------------------------------- items not in the ingredient list
+# Whatever a family has is kept in their kitchen, even when it isn't in Ballava's ingredient list yet (say a photo shows
+# kohlrabi). It becomes an item of their own, with an id made from its name. Recipes don't count it, but it's on their
+# list, and if admins later add an ingredient with that id, the two link up by themselves.
+SHELF_BY_CATEGORY = {'Vegetables': 5, 'Fruits': 5, 'Dairy & Eggs': 5, 'Meat & Fish': 2, 'Leftovers': 2}
+_SPLIT_ITEMS = re.compile(r'[,;\n]|\s(?:and|aur|&|\+)\s', re.I)
+_QUANTITY = re.compile(r'(?:\d+(?:[./]\d+)?\s*(?:kgs?|g|gm|gms|grams?|ltrs?|l|ml|pcs?|pieces?|dozen|packets?|cups?|x)?|half|one|two|three|four|five|dozen)$')
+_NOT_FOOD = set('please add buy need want get bring item items stuff things thing more lots lot new old good nice my our this that these those'.split())
+
+
+def split_items(text):
+    """Typed text, one piece per item: '2 tamatar, broccoli and kohlrabi' -> ['2 tamatar', 'broccoli', 'kohlrabi']."""
+    return [c.strip() for c in _SPLIT_ITEMS.split(' ' + str(text) + ' ') if c.strip()]
+
+
+def guess_category(name):
+    """A first guess at a category, from the words alone."""
+    low = str(name).lower()
+    diet = _diet_from_words(low)
+    return ('Meat & Fish' if diet == 'nonveg' else 'Dairy & Eggs' if diet == 'egg' or re.search(r'cheese|milk|cream|butter|yog', low)
+            else 'Spices' if re.search(r'masala|powder|spice|seeds?\b|saffron|clove|cinnamon', low)
+            else 'Grains & Flours' if re.search(r'flour|rice|atta|rava|millet|noodle|pasta|oats|vermicelli|bread', low)
+            else 'Dals & Beans' if re.search(r'\bdal\b|pappu|beans?\b|gram\b|lentil|nuts?\b|almond|walnut', low)
+            else 'Basics & Sauces' if re.search(r'sauce|oil|vinegar|syrup|paste|essence|sugar|jam|ketchup', low)
+            else 'Fruits' if re.search(r'fruit|berry|berries|grape|orange|melon|guava|pineapple|pomegranate|plum|cherry|cherries|dates?\b|raisin|\bfigs?\b', low)
+            else 'Vegetables')
+
+
+def _food_name(raw):
+    """'200g  kohlrabi ' -> 'Kohlrabi'. None when it doesn't look like the name of a food."""
+    words = [w for w in re.sub(r"[^\w\s'-]", ' ', str(raw)).split() if w]
+    words = [w for w in words if not _QUANTITY.fullmatch(w.lower()) and w.lower() not in FILLER and w.lower() not in _NOT_FOOD]
+    name = ' '.join(words)
+    if not words or len(words) > 4 or len(name) > 40 or not re.search(r'[^\W\d_]', name) or re.search(r'[\d_]', name):
+        return None
+    return name[0].upper() + name[1:]
+
+
+def _close_match(raw):
+    """A known ingredient that is spelled nearly the same ('brinjel' -> brinjal), or None. Short words are left alone,
+    so 'pear' never becomes 'peas'."""
+    text = normalize(raw)
+    if len(text) < 5:
+        return None
+    by_name = {}
+    for alias, id_ in ALIASES:
+        if len(alias) >= 5:
+            by_name.setdefault(alias, id_)
+    hit = difflib.get_close_matches(text, list(by_name), n=1, cutoff=0.84)
+    return by_name[hit[0]] if hit else None
+
+
+def item_id(name):
+    return re.sub(r'\W+', '_', str(name).lower()).strip('_')[:40]
+
+
+def kitchen_items(names, leftovers=False):
+    """What to put in the kitchen from item names (a photo's list, or typed text from split_items).
+    Returns (ids of known ingredients, new items of the family's own as {id, name, category, shelfDays}, what was skipped).
+    Skipped: names that don't look like a food, and with `leftovers`, words left over next to a known item ('mysteryfruit' in
+    'tamatar pyaz mysteryfruit'). A photo's names leave those out: 'cherry' in 'Cherry tomatoes' just describes them."""
+    found, new, skipped = [], [], []
+    for raw in names:
+        parsed = parse_ingredients(raw)
+        hit = parsed['found'] or [i for i in [_close_match(raw)] if i]
+        if hit:
+            found += [i for i in hit if i not in found]
+            if leftovers and parsed['found']:
+                skipped += [u for u in parsed['unknown'] if u not in skipped]
+            continue
+        name = _food_name(raw)
+        if not name:
+            if str(raw).strip():
+                skipped.append(str(raw).strip()[:40])
+            continue
+        id_ = item_id(name)
+        if id_ and id_ not in BY_ID and all(n['id'] != id_ for n in new):
+            category = guess_category(name)
+            new.append({'id': id_, 'name': name, 'category': category, 'shelfDays': SHELF_BY_CATEGORY.get(category)})
+    return found, new, skipped
+
+
 # ------------------------------------------------------------------- kitchen
 def default_expiry(id_, now=None):
     days = BY_ID.get(id_, {}).get('shelfDays')
@@ -159,7 +242,8 @@ def use_soon(pantry, now=None, within=2):
 # ------------------------------------------------------------------ fasting
 # What most families eat on a fast (phalahar). Customs differ, so this only decides which AI recipes count as vrat dishes.
 VRAT_OK = {'potato', 'sweet_potato', 'pumpkin', 'bottle_gourd', 'raw_banana', 'cucumber', 'tomato', 'lemon', 'green_chilli', 'ginger', 'coriander',
-           'curry_leaves', 'mint', 'banana', 'apple', 'mango', 'papaya', 'milk', 'curd', 'paneer', 'butter', 'ghee', 'cream', 'sabudana', 'samak',
+           'curry_leaves', 'mint', 'banana', 'apple', 'mango', 'papaya', 'orange', 'grapes', 'pomegranate', 'guava', 'watermelon',
+           'pineapple', 'strawberry', 'pear', 'avocado', 'kiwi', 'milk', 'curd', 'paneer', 'butter', 'ghee', 'cream', 'sabudana', 'samak',
            'kuttu', 'rajgira', 'singhara', 'makhana', 'peanuts', 'cashew', 'cumin', 'black_pepper', 'cardamom', 'coconut', 'coconut_milk', 'sesame',
            'sugar', 'jaggery', 'salt', 'oil', 'water'}
 VRAT_FOODS = ('fruit, milk, curd, paneer, ghee, nuts, potato, sweet potato, pumpkin, bottle gourd, raw banana, sabudana, samak rice, kuttu, rajgira, '

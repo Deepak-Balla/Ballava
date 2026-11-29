@@ -28,7 +28,10 @@ export function setCatalog(c) {
 export const getCatalog = () => current;
 export const hasCatalog = () => current.recipes.length > 0;
 export const ingredient = id => byId.ingredients[id];
-export const ingName = id => byId.ingredients[id]?.name || id;
+// Items of the family's own (not in Ballava's list yet, like 'pak_choi') show their name: 'Pak choi'.
+const pretty = id => { const s = String(id).replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
+export const ingName = id => byId.ingredients[id]?.name || pretty(id);
+export const isOwnItem = id => !byId.ingredients[id];
 export const recipeById = id => byId.recipes[id];
 
 // ---- Dates, as the family sees them (the server is told our time zone).

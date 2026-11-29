@@ -54,5 +54,8 @@ urlpatterns = [
     path('ai/scan', api.ai_scan),
     path('ai/chat', api.ai_chat),
     path('ai/estimate', api.ai_estimate),
+    # Cook mode
+    path('cook/voice', api.cook_voice),
+    path('cook/check', api.cook_check),
     re_path(r'^.*$', lambda request: JsonResponse({'error': 'Unknown API route'}, status=404)),
 ]

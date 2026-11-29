@@ -10,17 +10,16 @@ export default function Shopping({ shopping, setShopping, addToShopping, addToPa
 
   async function add(e) {
     e.preventDefault();
-    let found, unknown;
-    try { ({ found, unknown } = await api('parse', { text })); } catch (err) { notify(err.message); return; }
-    addToShopping(found);
+    let found, extra, unknown;
+    try { ({ found, extra = [], unknown } = await api('parse', { text })); } catch (err) { notify(err.message); return; }
+    addToShopping([...found, ...extra]); // items not in Ballava's list yet are kept too
     if (unknown.length) notify(`Didn't recognise: ${unknown.join(', ')}`);
     setText('');
   }
   const toggle = id => setShopping(shopping.map(s => (s.id === id ? { ...s, done: !s.done } : s)));
 
   function bought() {
-    const ids = done.map(s => s.id);
-    const added = addToPantry(ids);
+    const added = addToPantry(done.map(s => (s.shelfDays ? { id: s.id, shelfDays: s.shelfDays } : s.id)));
     setShopping(open);
     notify(`Moved ${added.length} item(s) into your kitchen`);
   }

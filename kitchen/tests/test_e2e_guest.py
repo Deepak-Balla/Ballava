@@ -25,11 +25,13 @@ def test_first_visit_shows_the_welcome_screen(page):
 
 def test_add_ingredients_by_typing_in_hindi_and_english(page):
     page.get_by_role('button', name='Add what I have').click()
-    page.get_by_label('Add ingredients').fill('2 tamatar, pyaz, anda, hari mirch, dahi, leftover chawal, mysteryfruit')
+    page.get_by_label('Add ingredients').fill('2 tamatar, pyaz, anda, hari mirch, dahi, leftover chawal, mysteryfruit, brocoli')
     page.get_by_role('button', name='Add', exact=True).click()
-    page.get_by_text(re.compile("Didn't recognise: mysteryfruit")).wait_for()
-    for name in ['Tomato', 'Onion', 'Eggs', 'Green chilli', 'Curd', 'Leftover rice']:
+    page.get_by_text(re.compile("Mysteryfruit is new to Ballava")).wait_for()  # not in the list, but it's still added
+    for name in ['Tomato', 'Onion', 'Eggs', 'Green chilli', 'Curd', 'Leftover rice', 'Broccoli']:
         page.locator('.pantry-list .p-name', has_text=name).first.wait_for()
+    page.locator('.pantry-list .p-name', has_text='Mysteryfruit').get_by_text('your own').wait_for()
+    page.locator('.pantry-list li', has_text='Mysteryfruit').get_by_role('button', name='Remove Mysteryfruit').click()
     page.get_by_role('button', name='+ Masala box').click()
     page.get_by_text(re.compile('Added 8 items from Masala box')).wait_for()
     snap(page, '02-kitchen')
@@ -50,19 +52,21 @@ def test_photo_of_the_fridge_adds_items_in_the_kitchen_and_in_chef(page, monkeyp
     page.get_by_role('menuitem', name='📸 Take a photo').wait_for()
     page.locator('input[aria-label="Choose a photo of your kitchen"]').set_input_files(PHOTO)
     card = page.locator('.scan-result')
-    card.get_by_text(re.compile('Added Paneer to your kitchen')).wait_for()
+    card.get_by_text(re.compile('Added Paneer, Dragon fruit to your kitchen')).wait_for()
     card.get_by_text(re.compile('Already in your kitchen: Tomato')).wait_for()
-    card.get_by_text(re.compile('dragon fruit')).wait_for()
+    card.get_by_text(re.compile("Dragon fruit is new to Ballava, so recipes don't count it yet")).wait_for()
     page.locator('.pantry-list .p-name', has_text='Paneer').wait_for()
+    page.locator('.pantry-list .p-name', has_text='Dragon fruit').wait_for()  # what the AI saw goes in, even if Ballava doesn't know it
     snap(page, '02b-kitchen-photo')
     card.get_by_role('button', name='Undo').click()
     expect(page.locator('.pantry-list .p-name', has_text='Paneer')).to_have_count(0)
+    expect(page.locator('.pantry-list .p-name', has_text='Dragon fruit')).to_have_count(0)
 
     open_chef(page)
     chef = page.get_by_role('dialog', name='Ballava Chef')
     chef.get_by_role('button', name='Add items from a photo').click()
     chef.locator('input[aria-label="Choose a photo of your kitchen"]').set_input_files(PHOTO)
-    answer = chef.locator('.bubble.bot', has_text='I added Paneer to your kitchen')
+    answer = chef.locator('.bubble.bot', has_text='I added Paneer, Dragon fruit to your kitchen')
     answer.wait_for()
     answer.get_by_role('button', name=re.compile('Undo')).click()
     answer.get_by_role('button', name='↩ Removed again').wait_for()
@@ -98,6 +102,34 @@ def test_hands_free_cooking_by_voice(device, site):
     p.locator('.voice-heard', has_text='whistle +1').wait_for()
     say('done')
     p.locator('.voice-heard', has_text='not yet').wait_for()
+
+    # Beyond the fixed words: steps by number, any length of timer, and questions answered from the recipe (no AI here).
+    spoken = lambda: p.evaluate('window.__spoken')  # noqa: E731
+    p.wait_for_timeout(1400)
+    say('go to step 4')
+    p.get_by_text('Step 4 of').wait_for()
+    p.wait_for_timeout(1400)
+    say('timer one and a half minutes')
+    p.locator('.timer', has_text='1 min 30 s').wait_for()
+    p.wait_for_timeout(1400)
+    say('how much time is left')
+    p.locator('.voice-heard', has_text='time left').wait_for()
+    assert re.fullmatch(r'2 min, 1 minute \d+ seconds\. 1 min 30 s, 1 minute \d+ seconds left\.', spoken()[-1]), spoken()[-1]
+    p.wait_for_timeout(1400)
+    say('stop the timers')
+    expect(p.locator('.timer')).to_have_count(0)
+    p.wait_for_timeout(1400)
+    say('how much dal')
+    p.locator('.voice-answer', has_text='Use 3/4 cup toor dal').wait_for()
+    assert spoken()[-1] == 'Use 3/4 cup toor dal or moong dal or masoor dal.'
+    p.wait_for_timeout(1400)
+    say('chef what comes next')
+    p.locator('.voice-answer', has_text='Next is step 5').wait_for()
+    expect(p.get_by_text('Step 4 of')).to_be_visible()  # a question about the next step doesn't move you there
+    p.wait_for_timeout(1400)
+    say('is it done')
+    p.locator('.voice-heard', has_text='camera check').wait_for()
+    assert 'needs the AI' in spoken()[-1], 'no AI here, so it says so'
     snap(p, '07b-hands-free')
     p.context.close()
 

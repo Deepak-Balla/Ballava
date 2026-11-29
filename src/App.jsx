@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { useHashRoute, go, api, useBrain } from './lib.js';
 import { useSynced, startSync, rejoin, wipeDevice } from './sync.js';
 import { setLang, t } from './i18n.js';
-import { defaultExpiry, dayKey, slotNow, getCatalog, setCatalog as storeCatalog, recipeById, hasCatalog } from './catalog.js';
+import { defaultExpiry, dayKey, slotNow, getCatalog, setCatalog as storeCatalog, recipeById, hasCatalog, DAY } from './catalog.js';
 import Home from './screens/Home.jsx';
 import Pantry from './screens/Pantry.jsx';
 import Recipe from './screens/Recipe.jsx';
@@ -181,23 +181,30 @@ export default function App() {
   }, [members]);
 
   // Returns the ids that were actually new (so messages can be accurate).
-  const addToPantry = useCallback((ids) => {
+  // `items` are ingredient ids, or {id, shelfDays} for an item of the family's own (not in Ballava's list yet, so the
+  // server guessed how long it keeps). Returns the ids that were actually new.
+  const addToPantry = useCallback((items) => {
     const now = Date.now();
+    const days = {};
+    const ids = items.map(it => { if (typeof it === 'string') return it; days[it.id] = it.shelfDays; return it.id; });
     const have = new Set(pantry.map(p => p.id));
     const added = [...new Set(ids)].filter(id => !have.has(id));
+    const expiry = id => (days[id] ? now + days[id] * DAY : defaultExpiry(id, now));
     if (added.length) {
       setPantry(prev => {
         const h = new Set(prev.map(p => p.id));
-        return [...prev, ...added.filter(id => !h.has(id)).map(id => ({ id, addedAt: now, expiresAt: defaultExpiry(id, now) }))];
+        return [...prev, ...added.filter(id => !h.has(id)).map(id => ({ id, addedAt: now, expiresAt: expiry(id) }))];
       });
     }
     return added;
   }, [pantry, setPantry]);
 
-  const addToShopping = useCallback((ids) => {
+  // Like addToPantry: ids, or {id, shelfDays} for an item of the family's own (kept, for when it's bought).
+  const addToShopping = useCallback((items) => {
     setShopping(prev => {
       const have = new Set(prev.map(s => s.id));
-      return [...prev, ...ids.filter(id => !have.has(id)).map(id => ({ id, done: false }))];
+      const rows = items.map(it => (typeof it === 'string' ? { id: it } : { id: it.id, shelfDays: it.shelfDays || undefined }));
+      return [...prev, ...rows.filter(r => !have.has(r.id) && have.add(r.id)).map(r => ({ ...r, done: false }))];
     });
   }, [setShopping]);
 
