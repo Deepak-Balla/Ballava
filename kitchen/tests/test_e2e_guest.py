@@ -179,8 +179,11 @@ def test_cook_mode_steps_timer_whistles_bachao_finish(page, site):
     page.get_by_text('Step 1 of 6').wait_for()
     for _ in range(4):
         page.get_by_role('button', name='I heard a whistle (+1)').click()
-    page.get_by_text(re.compile('enough whistles')).wait_for()
+    alarm = page.get_by_role('alertdialog', name='Whistles done')
+    expect(alarm).to_contain_text('4 whistles! Turn off the stove.')
     snap(page, '06-cook-whistle')
+    alarm.get_by_role('button', name='✓ Stove is off').click()  # it rings until someone says so
+    expect(alarm).to_have_count(0)
     page.get_by_role('button', name='Next ›').click()
     page.get_by_role('button', name='Next ›').click()
     page.get_by_text('Step 3 of 6').wait_for()

@@ -13,7 +13,7 @@ Ballava is a web app that runs in any browser and installs on a phone like a nor
 - **one meal, many plates**: tells you how to adjust one dish for each family member
 - **food diary and dashboard**: logs what you made and spots what's missing, like greens or protein
 - tiffin planner, prep reminders, leftover ideas and fasting days
-- guides you while cooking: big steps, timers, a **pressure-cooker whistle counter**, read-aloud, and **hands-free voice** that understands your own words: "go to step 3", "two and a half minute timer", "how much dal?", "when do the tomatoes go in?", and with AI any cooking question ("can I use ghee instead?")
+- guides you while cooking: big steps, timers, a **pressure-cooker whistle counter** that can **listen for the whistles** (on any step, even while you move on to the next one) and rings an alarm, with a notice if the app is in the background, when the count is reached, read-aloud, and **hands-free voice** that understands your own words: "go to step 3", "two and a half minute timer", "how much dal?", "when do the tomatoes go in?", and with AI any cooking question ("can I use ghee instead?")
 - **Is it done?** (needs AI): point the camera at the pan and it says what it sees and what to do (keep frying, lower the heat, ready). "Keep checking" looks every 30 seconds and says when it's ready
 - **Bachao!** mode rescues dishes (too salty, burnt, split kadhi…) and says honestly when food isn't safe
 - **family accounts**: one shared kitchen, plan and list across phones, by family code
@@ -128,7 +128,7 @@ This runs **305 checks** in about two minutes: the recipe book has no typos, a v
 .venv\Scripts\python -m playwright install chromium
 .venv\Scripts\python -m pytest -m e2e
 ```
-This opens a hidden Chrome on a phone-sized screen and uses the whole app like a family would: sign up, plan the week, cook with the whistle counter, log meals, join a family on a second phone, edit offline, share the plan and vote from the WhatsApp link, see a festival an admin just added, fast for a day, paste, check and publish a recipe as an admin, send a support request that an admin answers, and check the pan with a pretend camera. It also tries hands-free cooking with a pretend microphone, a fridge photo with a pretend AI, planning a day with Chef, changing a planned meal, the settings (dark theme, colour, text size) and the computer layout. Screenshots go to `test-screenshots/`. You should see `68 passed`.
+This opens a hidden Chrome on a phone-sized screen and uses the whole app like a family would: sign up, plan the week, cook with the whistle counter, log meals, join a family on a second phone, edit offline, share the plan and vote from the WhatsApp link, see a festival an admin just added, fast for a day, paste, check and publish a recipe as an admin, send a support request that an admin answers, check the pan with a pretend camera, and count cooker whistles from a sound file (and ignore a tap, talking and a mixer). It also tries hands-free cooking with a pretend microphone, a fridge photo with a pretend AI, planning a day with Chef, changing a planned meal, the settings (dark theme, colour, text size) and the computer layout. Screenshots go to `test-screenshots/`. You should see `71 passed`.
 
 > The tests switch AI **off** on purpose (so they never use your key or your free limit). That's why the test screenshots say "AI is off"; your own app is not affected.
 

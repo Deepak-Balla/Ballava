@@ -82,6 +82,20 @@ export function beep(times = 3) {
   try { navigator.vibrate && navigator.vibrate([300, 150, 300, 150, 300]); } catch { /* ignore */ }
 }
 
+// ---- A notice outside the app (cooker whistles done), for when Ballava is in the background.
+// Only if the person allowed notifications; the alarm on the page rings either way.
+export async function askToNotify() {
+  try { if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission(); } catch { /* not supported */ }
+}
+export async function notifyOutside(title, body) {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
+    const options = { body, tag: 'ballava-cook', renotify: true, requireInteraction: true, icon: 'icon-192.png', vibrate: [400, 200, 400, 200, 400] };
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) await reg.showNotification(title, options); else new Notification(title, options); // phones only allow the first
+  } catch { /* the alarm on the page still rings */ }
+}
+
 // ---- Keep the screen on while cooking.
 export async function keepAwake() {
   try { return await navigator.wakeLock.request('screen'); } catch { return null; }

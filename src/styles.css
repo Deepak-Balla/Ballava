@@ -188,6 +188,16 @@ h3 { font-size: 1.05rem; }
 .whistle-count { font-size: 1.1rem; margin-bottom: 10px; }
 .whistle-count b { font-size: 2.6rem; color: var(--accent); }
 .whistle .row { justify-content: space-between; margin-top: 8px; }
+.whistle-target { display: flex; justify-content: center; align-items: center; gap: 10px; margin: -4px 0 10px; color: var(--muted); font-size: .9rem; }
+.whistle-listen { display: grid; gap: 8px; margin-top: 10px; text-align: left; }
+.whistle-listen .chips { justify-content: center; }
+.whistle-meter { height: 10px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.whistle-meter span { display: block; height: 100%; background: var(--muted); transition: width .12s linear; }
+.whistle-meter span.like { background: var(--accent); }
+.whistle-banner { display: block; width: 100%; text-align: left; border: 0; border-radius: 12px; padding: 10px 12px; margin: 10px 0 0; background: var(--blue-soft); color: var(--blue); font: inherit; font-size: .9rem; cursor: pointer; }
+.whistle-alarm { display: grid; gap: 6px; margin: 12px 0 0; padding: 14px; border-radius: 14px; background: var(--red-soft); color: var(--bad-ink); border: 2px solid var(--red); animation: alarm-flash 1.2s infinite; }
+.whistle-alarm b { font-size: 1.15rem; }
+@keyframes alarm-flash { 50% { border-color: transparent; box-shadow: 0 0 0 4px var(--red-soft); } }
 .timers { display: grid; gap: 8px; margin: 14px 0; }
 .timer { display: flex; align-items: center; gap: 10px; background: var(--toast-bg); color: var(--toast-ink); border-radius: 12px; padding: 8px 8px 8px 14px; }
 .timer span { flex: 1; }

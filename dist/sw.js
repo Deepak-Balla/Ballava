@@ -1,6 +1,6 @@
 // Ballava service worker: lets the app open even with no internet.
-const CACHE = 'ballava-mx1qtpxi';
-const SHELL = ['./', 'index.html', 'app.js?v=mx1qtpxi', 'app.css?v=mx1qtpxi', 'manifest.webmanifest', 'icon.svg', 'icon-192.png'];
+const CACHE = 'ballava-mx1sn9dx';
+const SHELL = ['./', 'index.html', 'app.js?v=mx1sn9dx', 'app.css?v=mx1sn9dx', 'manifest.webmanifest', 'icon.svg', 'icon-192.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -8,6 +8,13 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+
+// Tapping a notice (the cooker whistles are done) brings Ballava back to the front.
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    .then(open => (open.length ? open[0].focus() : self.clients.openWindow('./'))));
 });
 
 self.addEventListener('fetch', e => {

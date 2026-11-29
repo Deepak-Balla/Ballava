@@ -5,7 +5,7 @@
 //
 // understand() returns { action, say, label } (or null). Actions are the same ones the server may send back:
 //   next, back, goto {step}, repeat, timer {seconds, label}, stop_timers, whistle, finish, check
-// plus a few that only the phone does: time_left, whistle_count, quiet, slower, faster, help.
+// plus a few that only the phone does: time_left, whistle_count, listen_whistles, quiet, slower, faster, help.
 
 const NUMBER = {
   a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
@@ -91,6 +91,7 @@ export function understand(heard, s) {
     return { action: { type: 'time_left' }, label: 'time left' };
   }
   if (has(/\b(how many whistles|kitni seeti|kitni siti|whistles (so far|done|left))\b/)) return { action: { type: 'whistle_count' }, label: 'whistles?' };
+  if (has(/\b(listen|count|gin)\w* (for |the |to )*(whistles?|seeti|siti|cooker)\b/)) return { action: { type: 'listen_whistles' }, label: 'listening for whistles' };
   if (has(/\b(check|dekho|dekh lo|look at)\b/) || has(/\b(is|are) (it|this|that|they|these|the \w+)( \w+)? (done|ready|cooked|golden|brown|fried)\b/)
     || has(/\b(done|ready|ho gaya|pak gaya|ban gaya) (yet|kya)\b/) || has(/\bkya (ho|pak|ban) gaya\b/)) {
     return { action: { type: 'check' }, label: 'camera check' };
@@ -115,11 +116,11 @@ export function understand(heard, s) {
   if (has(/\b(repeat|again|dobara|phir se|say that|pardon)\b|^read$|\bread (it|that|the step|this)\b/)) return { action: { type: 'repeat' }, label: 'repeat' };
   if (has(/\b(whistle|whistles|seeti|siti)\b/)) return { action: { type: 'whistle' }, label: 'whistle +1' };
   if (has(/\b(done|finish|finished|khatam|ho gaya|complete)\b/)) return { action: { type: 'finish' }, label: s.last ? 'finish' : 'not yet' };
-  if (has(/\b(stop|quiet|chup|pause|shut up|bas)\b/)) return { action: { type: 'quiet' }, label: 'quiet' };
+  if (has(/\b(stop|quiet|chup|pause|shut up|bas|stove is off|turned (it )?off|switched (it )?off|band kar diya)\b/)) return { action: { type: 'quiet' }, label: 'quiet' };
   if (has(/\b(slower|slow down|dheere|dheeme|aaram se)\b/)) return { action: { type: 'slower' }, label: 'slower' };
   if (has(/\b(faster|speed up|quicker|jaldi|tez)\b/)) return { action: { type: 'faster' }, label: 'faster' };
   return null;
 }
 
-export const HELP = 'Say next, back, step 3, repeat, timer 5 minutes, stop timer, whistle, is it done, slower, or done. '
+export const HELP = 'Say next, back, step 3, repeat, timer 5 minutes, stop timer, whistle, listen for whistles, is it done, slower, or done. '
   + 'Or just ask, like: how much dal, what is next, or what can I use instead of ghee.';
