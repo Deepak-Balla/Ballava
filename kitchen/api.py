@@ -24,7 +24,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 
-from . import accounts, ai, assistant, catalog, cooking, engine, planner, retention, supabase
+from . import accounts, ai, assistant, catalog, cooking, engine, missing, planner, retention, supabase
 from .models import AiUsage, ChatThread, FamilyData, Household, Poll, Profile, SupportMessage, SupportRequest, Vote
 from .security import ApiError, auth_config, check_code, clear_limit, client_ip, limited, request_code
 
@@ -298,11 +298,14 @@ def state(request, body):
         current = row.version if row else 0
         if current != base:
             raise ApiError(409, 'Someone else updated this.', {'error': 'Someone else updated this.', 'value': row.value if row else None, 'version': current})
+        before = row.value if row else None
         if row:
             row.value, row.version = value, current + 1
             row.save()
         else:
             row = FamilyData.objects.create(household=user.profile.household, key=key, value=value, version=1)
+    if key == 'pantry':
+        missing.noticed(user.profile.household, before, value)  # items Ballava doesn't know: the admins are told
     return {'version': row.version}
 
 

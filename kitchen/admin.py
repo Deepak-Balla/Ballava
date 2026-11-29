@@ -2,9 +2,10 @@
 
 What admins can do: add and edit recipes (draft -> review -> publish, with safety checks), hide recipes,
 add ingredients and Bachao fixes, post announcements, keep the festival calendar, answer support requests
-sent from the app, and disable users.
+sent from the app, add the kitchen items families have that Ballava doesn't know yet, and disable users.
 What admins cannot see: any family's kitchen, members, diets, health goals or meal diary. (A support request
-holds only what the person chose to write in it.)
+holds only what the person chose to write in it. Kitchen items Ballava doesn't know are shown by name, with how many
+families added them, never which.)
 """
 import json
 from collections import Counter
@@ -28,11 +29,11 @@ from django.utils.html import format_html, format_html_join
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 
-from . import accounts, ai, api, catalog, engine, recipe_editor
+from . import accounts, ai, api, catalog, engine, missing, recipe_editor
 from .data.ingredients import CATEGORIES
 from .data.recipes import RECIPES
-from .models import (AiUsage, Announcement, FamilyData, Festival, HiddenRecipe, Household, Housekeeping, Ingredient, Recipe, Rescue,
-                     SupportMessage, SupportRequest)
+from .models import (AiUsage, Announcement, FamilyData, Festival, HiddenRecipe, Household, Housekeeping, Ingredient, MissingIngredient,
+                     Recipe, Rescue, SupportMessage, SupportRequest)
 from .security import ApiError, clear_limit, client_ip, limited
 
 BUILT_IN = {r['id']: r for r in RECIPES}
@@ -160,11 +161,14 @@ class BallavaAdminSite(admin.AdminSite):
         return HttpResponseRedirect('/#/login')
 
     def each_context(self, request):
-        """On every admin page: how many support requests wait for a reply (shown on the section bar)."""
+        """On every admin page, shown on the section bar: how many support requests wait for a reply, and how many kitchen
+        items families added that Ballava doesn't know yet."""
         context = super().each_context(request)
         user = request.user
         if user.is_active and user.is_staff and (user.has_perm('kitchen.view_supportrequest') or user.has_perm('kitchen.change_supportrequest')):
             context['ballava_support_waiting'] = needs_reply().count()
+        if user.is_active and user.is_staff and user.has_perm('kitchen.add_ingredient'):
+            context['ballava_missing_waiting'] = missing.waiting().count()
         return context
 
     def get_urls(self):
@@ -185,6 +189,11 @@ class BallavaAdminSite(admin.AdminSite):
         waiting = needs_reply().select_related('user')
         support = list(waiting.order_by('updated_at')[:6])  # the longest-waiting first
         support_n = waiting.count()
+        can_add = request.user.has_perm('kitchen.add_ingredient')
+        to_add = list(missing.waiting()[:5]) if can_add else []
+        to_add_n = missing.waiting().count() if can_add else 0
+        for m in to_add:
+            m.add_url = missing.add_url(m)
         stats = [
             ('👥', 'Users', User.objects.filter(is_staff=False).count(), ''),
             ('🟢', 'Active in 7 days', User.objects.filter(is_staff=False, profile__last_seen__gte=week_ago).count(), ''),
@@ -194,6 +203,7 @@ class BallavaAdminSite(admin.AdminSite):
             ('✏️', 'Custom recipes live', Recipe.objects.exclude(live=None).count(), ''),
             ('⏳', 'Waiting for review', Recipe.objects.filter(status=Recipe.REVIEW).count(), 'warn' if review else ''),
             ('🙋', 'Support: needs a reply', support_n, 'warn' if support_n else ''),
+            ('🥕', 'New items to add', to_add_n, 'warn' if to_add_n else ''),
             ('✨', 'AI calls, 30 days', AiUsage.objects.filter(day__gte=month_ago).aggregate(n=Sum('calls'))['n'] or 0, ''),
         ]
         drafts = [(r, recipe_editor.problems_of(r.to_raw())) for r in Recipe.objects.filter(status=Recipe.DRAFT).order_by('-updated_at')[:6]]
@@ -215,6 +225,7 @@ class BallavaAdminSite(admin.AdminSite):
         return super().index(request, {
             'ballava_stats': stats, 'ballava_review': review, 'ballava_drafts': drafts, 'ballava_book': book,
             'ballava_support': support, 'ballava_support_more': max(0, support_n - len(support)),
+            'ballava_missing': to_add, 'ballava_missing_more': max(0, to_add_n - len(to_add)),
             'ballava_recent': LogEntry.objects.select_related('user', 'content_type').order_by('-action_time')[:8],
             'ballava_ai_days': [(d.strftime('%a'), calls.get(d, 0), round(calls.get(d, 0) / top * 100)) for d in days],
             'ballava_ai_limit': settings.AI_RATE_LIMIT,
@@ -393,9 +404,13 @@ class BallavaAdminSite(admin.AdminSite):
         q = p['q'].lower()
         shown = [i for i in rows if (not q or q in f"{i['id']} {i['name']} {i['aliases']}".lower()) and (not p['category'] or i['category'] == p['category'])]
         shown.sort(key=self.ING_SORTS.get(p['sort'], self.ING_SORTS['name'])[1])
+        to_add = list(missing.waiting()[:12]) if request.user.has_perm('kitchen.add_ingredient') else []
+        for m in to_add:
+            m.add_url = missing.add_url(m)
         return TemplateResponse(request, 'kitchen/ingredient_book.html', {
             **self.each_context(request), 'title': 'Ingredients', 'rows': shown, 'total': len(rows), 'params': p,
             'categories': sorted({i['category'] for i in rows}), 'sort_choices': [(k, v[0]) for k, v in self.ING_SORTS.items()],
+            'missing': to_add,
         })
 
 
@@ -566,7 +581,71 @@ class IngredientAdmin(admin.ModelAdmin):
         if not change and obj.ingredient_id in engine.BY_ID and not Ingredient.objects.filter(ingredient_id=obj.ingredient_id).exists():
             self.message_user(request, f'"{obj.ingredient_id}" is already a built-in ingredient. Pick another id.', messages.ERROR)
             return
-        super().save_model(request, obj, form, change)
+        super().save_model(request, obj, form, change)  # new kitchen items it covers come off the list (signals.py)
+        for row in missing.with_families(MissingIngredient.objects.filter(added_as=obj.ingredient_id)):
+            where = "1 family's kitchen" if row.families == 1 else f"{row.families} families' kitchens"
+            linked = ' They see it as this ingredient now.' if row.item_id == obj.ingredient_id else ''
+            self.message_user(request, f'{row.name} was in {where}, and is off the list of new items to add.{linked}', messages.SUCCESS)
+
+
+@admin.register(MissingIngredient, site=admin_site)
+class MissingIngredientAdmin(admin.ModelAdmin):
+    """Items families put in their kitchens that Ballava doesn't know yet. Add them, so recipes count them, or mark them
+    not needed. Only how many families added each one is shown, never which."""
+    list_display = ['name', 'family_count', 'category', 'last_seen', 'first_seen', 'status_badge', 'next_step']
+    list_display_links = ['name']
+    list_filter = ['status']
+    search_fields = ['name', 'item_id']
+    fields = ['name', 'item_id', 'category', 'family_count', 'first_seen', 'last_seen', 'status', 'added_as', 'next_step']
+    readonly_fields = ['name', 'item_id', 'category', 'family_count', 'first_seen', 'last_seen', 'added_as', 'next_step']
+    actions = ['not_needed', 'add_later']
+
+    # Whoever can add ingredients looks after this list.
+    def has_view_permission(self, request, obj=None):
+        return request.user.has_perm('kitchen.add_ingredient') or super().has_view_permission(request, obj)
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.has_perm('kitchen.add_ingredient') or super().has_change_permission(request, obj)
+
+    def has_add_permission(self, request):
+        return False  # they come from families' kitchens
+
+    def get_queryset(self, request):
+        """To add first, and the ones most families have first."""
+        rank = Case(When(status=MissingIngredient.NEW, then=0), When(status=MissingIngredient.ADDED, then=1), default=2)
+        return missing.with_families(super().get_queryset(request)).annotate(rank=rank).order_by('rank', '-families', '-last_seen')
+
+    def changelist_view(self, request, extra_context=None):
+        title = "New kitchen items: families have them, but Ballava doesn't know them yet"
+        return super().changelist_view(request, {'title': title, **(extra_context or {})})
+
+    @admin.display(description='Families', ordering='families')
+    def family_count(self, obj):
+        return obj.families
+
+    @admin.display(description='Status', ordering='status')
+    def status_badge(self, obj):
+        tone = {MissingIngredient.NEW: 'review', MissingIngredient.ADDED: 'live'}.get(obj.status, '')
+        return format_html('<span class="b-badge {}">{}</span>', tone, obj.get_status_display())
+
+    @admin.display(description='Next step')
+    def next_step(self, obj):
+        if obj.status == MissingIngredient.ADDED:
+            return format_html('Added as <a href="{}?{}"><code>{}</code></a>', reverse('admin:ingredient_book'), urlencode({'q': obj.added_as}), obj.added_as)
+        return format_html('<a class="button" href="{}">➕ Add to Ballava</a>', missing.add_url(obj))
+
+    def _set_status(self, request, queryset, status, said):
+        ids = list(queryset.exclude(status=MissingIngredient.ADDED).values_list('pk', flat=True))
+        n = MissingIngredient.objects.filter(pk__in=ids).exclude(status=status).update(status=status)
+        self.message_user(request, f'{n} item(s) {said}.', messages.SUCCESS)
+
+    @admin.action(description='Not needed: take off the list', permissions=['change'])
+    def not_needed(self, request, queryset):
+        self._set_status(request, queryset, MissingIngredient.DISMISSED, 'taken off the list')
+
+    @admin.action(description='Put back on the list to add', permissions=['change'])
+    def add_later(self, request, queryset):
+        self._set_status(request, queryset, MissingIngredient.NEW, 'put back on the list')
 
 
 @admin.register(Rescue, site=admin_site)

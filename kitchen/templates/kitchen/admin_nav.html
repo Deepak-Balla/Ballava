@@ -6,7 +6,7 @@
 <nav class="ballava-nav" aria-label="Ballava sections">
   <a href="{{ home_url }}"{% if request.path == home_url %} class="on" aria-current="page"{% endif %}>🏠 Dashboard</a>
   <a href="{{ book_url }}"{% if book_url in request.path %} class="on" aria-current="page"{% endif %}>📖 Recipe book</a>
-  <a href="{{ ing_url }}"{% if ing_url in request.path %} class="on" aria-current="page"{% endif %}>🥕 Ingredients</a>
+  <a href="{{ ing_url }}"{% if ing_url in request.path %} class="on" aria-current="page"{% endif %}>🥕 Ingredients{% if ballava_missing_waiting %} <span class="b-count" title="New items in families' kitchens to add">{{ ballava_missing_waiting }}</span>{% endif %}</a>
   <a href="{{ edits_url }}"{% if edits_url in request.path %} class="on" aria-current="page"{% endif %}>✏️ New &amp; edited recipes</a>
   <a href="{{ news_url }}"{% if news_url in request.path %} class="on" aria-current="page"{% endif %}>📣 Announcements</a>
   <a href="{{ fest_url }}"{% if fest_url in request.path %} class="on" aria-current="page"{% endif %}>🎉 Festivals</a>

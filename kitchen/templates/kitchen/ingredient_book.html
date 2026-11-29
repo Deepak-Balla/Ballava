@@ -5,6 +5,19 @@
 {% block content %}
 <p class="b-muted">Nutrition is per 100 g, as the ingredient goes into the pot (dals, rice and flours dry). Recipes use these numbers to work out calories. Built-in values are rounded averages from Indian and US food tables. To add an ingredient, use <a href="{% url 'admin:kitchen_ingredient_add' %}">Add ingredient</a>; fill in its nutrition so recipes count it.</p>
 
+{% if missing %}
+<section class="b-card b-missing-card" aria-labelledby="missing-title">
+  <h3 id="missing-title">🆕 New in families' kitchens: Ballava doesn't know these yet</h3>
+  <p class="b-muted">Recipes can't count them until they're added. <b>Add to Ballava</b> fills in the form with a first guess and the id the families' items already have, so their items link up by themselves. Check the details and add nutrition, so recipes count calories. You see how many families added an item, never which.</p>
+  <ul>
+    {% for m in missing %}
+    <li><span><b>{{ m.name }}</b> <code>{{ m.item_id }}</code><br><span class="b-muted">In {{ m.families }} famil{{ m.families|pluralize:"y's kitchen,ies' kitchens" }} · {{ m.category }} · last added {{ m.last_seen|timesince }} ago</span></span><a class="button" href="{{ m.add_url }}">➕ Add to Ballava</a></li>
+    {% endfor %}
+  </ul>
+  <p><a href="{% url 'admin:kitchen_missingingredient_changelist' %}">See them all, or take off ones that aren't needed →</a></p>
+</section>
+{% endif %}
+
 <form class="b-filters" method="get" role="search">
   <input type="search" name="q" value="{{ params.q }}" placeholder="Search name or other names (pyaz, palak…)" aria-label="Search ingredients">
   <select name="category" aria-label="Category">

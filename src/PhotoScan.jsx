@@ -4,7 +4,7 @@
 // to the kitchen straight away, with Undo.
 import React, { useEffect, useRef, useState } from 'react';
 import { api, shrinkImage } from './lib.js';
-import { ingName } from './catalog.js';
+import { ingName, newToBallava } from './catalog.js';
 
 const canLiveCamera = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && window.isSecureContext
   && !window.matchMedia?.('(pointer: coarse)').matches; // phones: their own camera app is better
@@ -47,11 +47,10 @@ const list = ids => ids.map(ingName).join(', ');
 export function scanLines(data) {
   if (!data.seen.length) return [data.unknown?.length ? `I saw ${data.unknown.join(', ')}, but couldn't add it.` : "I couldn't spot any ingredients. Try a closer, brighter photo."];
   const already = data.seen.filter(id => !data.added.includes(id));
-  const many = data.fresh.length > 1;
   return [
     data.added.length ? `Added ${list(data.added)} to your kitchen.` : 'You already had everything I could see.',
     data.added.length && already.length ? `Already in your kitchen: ${list(already)}.` : '',
-    data.fresh.length ? `${list(data.fresh)} ${many ? 'are' : 'is'} new to Ballava, so recipes don't count ${many ? 'them' : 'it'} yet.` : '',
+    data.fresh.length ? `${newToBallava(data.fresh)}.` : '',
     data.unknown?.length ? `Couldn't add: ${data.unknown.join(', ')}.` : '',
   ].filter(Boolean);
 }

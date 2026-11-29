@@ -2,12 +2,14 @@
 
 Users sign in with Django's own User model (username = email, or a placeholder for phone-only users).
 Everything a family keeps (kitchen, members, plan, diary...) is stored in FamilyData, one row per kind.
-Admins never see FamilyData: it is deliberately not shown in the admin portal.
+Admins never see FamilyData: it is deliberately not shown in the admin portal. (Only kitchen items Ballava doesn't
+know are counted, without saying whose: MissingIngredient.)
 """
 import secrets
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 from .data.ingredients import CATEGORIES
 
@@ -194,6 +196,28 @@ class Ingredient(models.Model):
             raw['nutrition'] = {'kcal': self.kcal, 'protein': self.protein or 0, 'carbs': self.carbs or 0, 'fat': self.fat or 0, 'fibre': self.fibre or 0}
         raw['measures'] = {k: v for k, v in {'cup': self.grams_per_cup, 'piece': self.grams_per_piece}.items() if v}
         return raw
+
+
+class MissingIngredient(models.Model):
+    """Something families put in their kitchen that isn't in Ballava's ingredient list yet ('kohlrabi'), so admins can
+    add it (kitchen/missing.py). Admins see how many families added it, never which ones."""
+    NEW, ADDED, DISMISSED = 'new', 'added', 'dismissed'
+    STATUS = [(NEW, 'To add'), (ADDED, 'Added to Ballava'), (DISMISSED, 'Not needed')]
+
+    item_id = models.CharField('Id', max_length=40, unique=True, help_text="The id families' items have. Add the ingredient with it, and they link up.")
+    name = models.CharField(max_length=60)
+    category = models.CharField('Best guess', max_length=30, blank=True)
+    status = models.CharField(max_length=10, choices=STATUS, default=NEW, db_index=True)
+    added_as = models.CharField('Added as', max_length=40, blank=True, help_text='The ingredient that covers it now.')
+    households = models.ManyToManyField(Household, blank=True, related_name='+', editable=False)  # for counting, never shown
+    first_seen = models.DateTimeField('First added', auto_now_add=True)
+    last_seen = models.DateTimeField('Last added', default=timezone.now)
+
+    class Meta:
+        verbose_name = 'missing ingredient'
+
+    def __str__(self):
+        return self.name
 
 
 class Rescue(models.Model):

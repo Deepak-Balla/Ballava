@@ -1,6 +1,7 @@
 // The recipe book and ingredient list, as sent by the Python server (GET /api/catalog).
 // Kept on the phone so recipes, cook mode and the kitchen list still work offline.
 // Only small display helpers live here. All the real thinking happens in Python (kitchen/engine.py, kitchen/planner.py).
+import { currentSpace } from './account.js';
 
 const EMPTY = { recipes: [], hidden: [], ingredients: [], categories: [], kits: [], assumed: ['salt', 'oil', 'water'], rescues: [],
   announcements: [], festivals: [], goals: [], ageGroups: [] };
@@ -32,6 +33,13 @@ export const ingredient = id => byId.ingredients[id];
 const pretty = id => { const s = String(id).replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
 export const ingName = id => byId.ingredients[id]?.name || pretty(id);
 export const isOwnItem = id => !byId.ingredients[id];
+// What to say about items added to the kitchen that aren't in Ballava's list (no full stop at the end). A signed-in
+// family's kitchen is saved to their account, and the server asks the admins to add them (kitchen/missing.py).
+export function newToBallava(ids) {
+  const [them, are] = ids.length > 1 ? ['them', 'are'] : ['it', 'is'];
+  const told = currentSpace() ? `. We'll ask the Ballava team to add ${them}` : '';
+  return `${ids.map(ingName).join(', ')} ${are} new to Ballava, so recipes don't count ${them} yet${told}`;
+}
 export const recipeById = id => byId.recipes[id];
 
 // ---- Dates, as the family sees them (the server is told our time zone).

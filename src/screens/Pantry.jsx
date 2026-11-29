@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { getCatalog, daysLeft, useSoon, ingredient, isOwnItem } from '../catalog.js';
+import { getCatalog, daysLeft, useSoon, ingredient, isOwnItem, newToBallava } from '../catalog.js';
 import { Header, ingName, expiryLabel } from '../ui.jsx';
 import { SpeechRec, listenOnce, api } from '../lib.js';
 import PhotoScan, { scanLines } from '../PhotoScan.jsx';
@@ -27,7 +27,7 @@ export default function Pantry({ pantry, setPantry, addToPantry, notify }) {
     const parts = [];
     if (added.length) parts.push(`Added ${added.map(ingName).join(', ')}`);
     if (already.length) parts.push(`Already have ${already.map(ingName).join(', ')}`);
-    if (fresh.length) parts.push(`${fresh.map(ingName).join(', ')} ${fresh.length > 1 ? 'are' : 'is'} new to Ballava, so recipes don't count ${fresh.length > 1 ? 'them' : 'it'} yet`);
+    if (fresh.length) parts.push(newToBallava(fresh));
     if (unknown.length) parts.push(`Didn't recognise: ${unknown.join(', ')}`);
     notify(parts.join('. ') || 'Type ingredients separated by commas.');
     if (wanted.length) setText('');

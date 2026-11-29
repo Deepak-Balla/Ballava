@@ -6,7 +6,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { storeKey } from './account.js';
 import { api, go, listenOnce, SpeechRec, speak, stopSpeaking } from './lib.js';
-import { ingName, missingFor, lineName, slotFor, dayKey, addDays, SLOTS, SLOT_LABEL } from './catalog.js';
+import { ingName, newToBallava, missingFor, lineName, slotFor, dayKey, addDays, SLOTS, SLOT_LABEL } from './catalog.js';
 import PhotoScan from './PhotoScan.jsx';
 
 const hello = name => ({ from: 'bot', text: `Hi${name ? ' ' + name : ''}! I'm Ballava Chef 🧑‍🍳 Ask me for any recipe by name, what to cook with what you have, calories, swaps, tiffin ideas, or how to fix a dish.` });
@@ -302,11 +302,10 @@ export default function Assistant({ screen, param, onClose, ctx }) {
     setBusy('');
     if (data.error) { chats.add({ from: 'bot', text: data.error, error: true, at: Date.now() }); return; }
     const already = data.seen.filter(id => !data.added.includes(id));
-    const many = data.fresh.length > 1;
     const text = !data.seen.length && !data.unknown?.length ? "I couldn't spot any ingredients. Try a closer, brighter photo."
       : [data.added.length ? `I added ${data.added.map(ingName).join(', ')} to your kitchen.` : '',
         already.length ? `You already had ${already.map(ingName).join(', ')}.` : '',
-        data.fresh.length ? `${data.fresh.map(ingName).join(', ')} ${many ? 'are' : 'is'} new to Ballava, so recipes don't count ${many ? 'them' : 'it'} yet.` : '',
+        data.fresh.length ? `${newToBallava(data.fresh)}.` : '',
         data.unknown?.length ? `I also saw ${data.unknown.join(', ')}, but couldn't add it.` : ''].filter(Boolean).join('\n');
     chats.add({ from: 'bot', text, found: data.seen, added: data.added, followups: data.seen.length ? ['What can I cook with these?', 'Something quick with these'] : [], at: Date.now() });
   };

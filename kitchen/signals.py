@@ -13,3 +13,6 @@ def content_changed(sender, **kwargs):
     if sender in WATCHED:
         from .catalog import bump
         bump()
+    if sender is Ingredient and kwargs.get('signal') is post_save:
+        from .missing import settle
+        settle()  # items families asked for that Ballava has now come off the admins' list

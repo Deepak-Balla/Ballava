@@ -26,18 +26,23 @@
   <a href="{% url 'admin:kitchen_announcement_add' %}">📣 Post an announcement</a>
   <a href="{% url 'admin:kitchen_festival_add' %}">🎉 Add a festival</a>
   <a href="{% url 'admin:kitchen_supportrequest_changelist' %}">🙋 Support requests</a>
+  <a href="{% url 'admin:kitchen_missingingredient_changelist' %}">🆕 New kitchen items</a>
   <a href="{% url 'admin:admin_logentry_changelist' %}">🧾 Audit log</a>
 </div>
 
 <div class="b-grid">
   <section class="b-card">
     <h3>⚠️ Needs your attention</h3>
-    {% if ballava_support or ballava_review or ballava_drafts %}
+    {% if ballava_support or ballava_missing or ballava_review or ballava_drafts %}
     <ul>
       {% for s in ballava_support %}
       <li><span><a href="{% url 'admin:kitchen_supportrequest_change' s.pk %}">#{{ s.pk }} {{ s.subject|truncatechars:50 }}</a><br><span class="b-muted">{% firstof s.user.first_name s.user.username %} · {{ s.get_category_display }} · waiting {{ s.updated_at|timesince }}</span></span><span class="b-badge review">Needs a reply</span></li>
       {% endfor %}
       {% if ballava_support_more %}<li><a href="{% url 'admin:kitchen_supportrequest_changelist' %}">…and {{ ballava_support_more }} more support request{{ ballava_support_more|pluralize }}</a></li>{% endif %}
+      {% for m in ballava_missing %}
+      <li class="b-missing"><span>🥕 <b>{{ m.name }}</b> isn't in Ballava yet<br><span class="b-muted">In {{ m.families }} famil{{ m.families|pluralize:"y's kitchen,ies' kitchens" }} · last added {{ m.last_seen|timesince }} ago</span></span><a class="b-badge review" href="{{ m.add_url }}">➕ Add to Ballava</a></li>
+      {% endfor %}
+      {% if ballava_missing_more %}<li><a href="{% url 'admin:kitchen_missingingredient_changelist' %}">…and {{ ballava_missing_more }} more new item{{ ballava_missing_more|pluralize }} to add</a></li>{% endif %}
       {% for r in ballava_review %}
       <li><a href="{% url 'admin:kitchen_recipe_change' r.pk %}">{{ r.name }}</a><span class="b-badge review">Waiting for review</span></li>
       {% endfor %}
@@ -46,7 +51,7 @@
       {% endfor %}
     </ul>
     {% else %}
-    <p class="b-empty">All clear. No recipes wait for review, and no support requests wait for a reply.</p>
+    <p class="b-empty">All clear. No recipes wait for review, no support requests wait for a reply, and no new kitchen items wait to be added.</p>
     {% endif %}
   </section>
 
@@ -97,7 +102,7 @@
   </section>
 </div>
 
-<p class="help" style="margin-bottom:16px">Family kitchens, diets, health goals and meal diaries are private and are not shown in this portal.</p>
+<p class="help" style="margin-bottom:16px">Family kitchens, diets, health goals and meal diaries are private and are not shown in this portal. Kitchen items Ballava doesn't know yet are shown by name, with how many families added them, never which.</p>
 
 <div class="b-manage">
   <h2>Manage everything</h2>
