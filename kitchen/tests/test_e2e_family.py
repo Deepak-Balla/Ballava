@@ -66,7 +66,7 @@ def test_guest_data_moves_into_a_new_account(page):
     page.get_by_text('Cook now').wait_for()
     more(page, 'Account')
     page.get_by_role('button', name='Sign in').click()
-    page.get_by_role('button', name='Create account').click()
+    page.get_by_role('button', name='Create one here').click()
     page.get_by_label('Your name').fill(ASHA['name'])
     page.get_by_label('Email').fill(ASHA['email'])
     page.get_by_label('Password').fill(ASHA['password'])
@@ -265,7 +265,7 @@ def test_family_member_joins_and_changes_reach_both_phones(page, device, site):
     snap(page, '26-account')
     ravi = device()
     ravi.goto(site)
-    ravi.get_by_role('button', name='Create account').click()
+    ravi.get_by_role('button', name='Create one here').click()
     ravi.get_by_label('Your name').fill('Ravi')
     ravi.get_by_label('Email').fill('ravi@ballava.test')
     ravi.get_by_label('Password').fill('kadai-masala-42')
@@ -635,10 +635,10 @@ def test_everything_is_still_there_after_signing_in_again(device, site):
     p.context.close()
 
 
-def test_admin_signs_in_from_the_admin_tab(device, site):
+def test_admin_signs_in_from_the_admin_link(device, site):
     p = device()
     p.goto(site)
-    p.get_by_role('button', name='Admin', exact=True).click()
+    p.get_by_role('button', name='Admin sign-in').click()
     snap(p, '21-login-admin-tab')
     p.get_by_label('Admin username').fill(ADMIN['email'])
     p.get_by_label('Admin password').fill(ADMIN['password'])

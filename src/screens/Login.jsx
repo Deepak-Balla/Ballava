@@ -16,7 +16,7 @@ const csrfToken = () => (document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/) ||
 // Admins sign in to the admin portal (Django's /admin), never to the family app. This form sends them straight there.
 // It's the only admin sign-in page: /admin, a wrong password and signing out of the portal all come back here.
 const ADMIN_PROBLEMS = {
-  wrong: 'That admin username or password is not right. (Family accounts sign in on the Sign in tab.)',
+  wrong: 'That admin username or password is not right. (Family accounts use the sign-in on the main page.)',
   locked: 'Too many tries. Please wait 15 minutes and try again.',
 };
 // The admin page they were going to, from /?next=/admin/... (only pages of the admin portal).
@@ -117,9 +117,11 @@ export default function Login({ onDone, onGuest, onChoose, server, accounts = []
     });
   };
 
-  const tab = (id, label) => (
-    <button type="button" className={'seg' + (mode === id ? ' on' : '')} aria-pressed={mode === id} onClick={() => { setMode(id); setError(''); setCodeSent(false); }}>{label}</button>
-  );
+  const switchTo = id => { setMode(id); setError(''); setCodeSent(false); };
+  // Under the form: a small way to the other one.
+  const other = mode === 'signup'
+    ? <p className="login-switch">Already have an account? <button type="button" className="btn link inline" onClick={() => switchTo('signin')}>Sign in</button></p>
+    : mode === 'signin' ? <p className="login-switch">Don't have an account? <button type="button" className="btn link inline" onClick={() => switchTo('signup')}>Create one here</button></p> : null;
 
   return (
     <div className="app no-nav login-page">
@@ -141,17 +143,16 @@ export default function Login({ onDone, onGuest, onChoose, server, accounts = []
 
         {accounts.length > 0 && mode !== 'admin' && <ChooseAccount accounts={accounts} onChoose={onChoose} />}
 
-        <div className="segments login-tabs" role="group" aria-label="Who is signing in">
-          {tab('signin', 'Sign in')}{tab('signup', 'Create account')}{tab('admin', 'Admin')}
-        </div>
-
         {mode === 'admin' ? <AdminSignIn admin={admin} problem={problem} /> : !config ? <p className="muted center" role="status">One moment…</p> : config.supabase && mode !== 'phone' ? (
           <>
             {config.phone && <div className="chips method"><button type="button" className="chip" onClick={() => setMode('phone')}>Use my phone number instead</button></div>}
             <SupabaseSignIn config={config.supabase} mode={mode} setMode={setMode} onDone={onDone} Consent={Consent} />
+            {other}
           </>
         ) : (
+        <>
         <form className="card form" onSubmit={submit}>
+          {mode !== 'phone' && <h3>{mode === 'signup' ? 'Create your account' : 'Sign in'}</h3>}
           {config.phone && (
             <div className="chips method" role="group" aria-label="Sign in with">
               <button type="button" className={'chip' + (mode !== 'phone' ? ' on' : '')} aria-pressed={mode !== 'phone'} onClick={() => { setMode(mode === 'phone' ? 'signin' : mode); setCodeSent(false); setError(''); }}>Email</button>
@@ -179,10 +180,19 @@ export default function Login({ onDone, onGuest, onChoose, server, accounts = []
           </button>
           {mode === 'phone' && <p className="muted small">New or returning, the same code works: a new number creates an account.</p>}
         </form>
+        {other}
+        </>
         )}
 
-        <button className="btn link center-btn" onClick={onGuest}>Continue without an account</button>
-        <p className="muted small center">Without an account, your data stays on this device only and can't be shared with family.</p>
+        {mode === 'admin' ? (
+          <button type="button" className="btn link center-btn" onClick={() => switchTo('signin')}>← Back to the family sign-in</button>
+        ) : (
+          <>
+            <button className="btn link center-btn" onClick={onGuest}>Continue without an account</button>
+            <p className="muted small center">Without an account, your data stays on this device only and can't be shared with family.</p>
+            <p className="login-admin"><button type="button" className="btn link inline" onClick={() => switchTo('admin')}>Admin sign-in</button></p>
+          </>
+        )}
         </div>
       </main>
     </div>

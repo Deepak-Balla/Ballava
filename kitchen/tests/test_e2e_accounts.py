@@ -71,7 +71,7 @@ def test_two_people_and_an_admin_in_one_browser(device, site, people, errors):
     # An admin signs in, in a third tab, from the same sign-in page. Nobody is signed out.
     admin = new_tab(asha, errors)
     admin.goto(site + 'admin/')
-    expect(admin.get_by_role('button', name='Admin', exact=True)).to_have_attribute('aria-pressed', 'true')
+    expect(admin.get_by_label('Admin username')).to_be_visible()  # /admin opens the admin sign-in straight away
     admin.get_by_label('Admin username').fill(ADMIN['email'])
     admin.get_by_label('Admin password').fill(ADMIN['password'])
     admin.get_by_role('button', name='Sign in to admin').click()
@@ -79,16 +79,16 @@ def test_two_people_and_an_admin_in_one_browser(device, site, people, errors):
     signed_in_as(asha, 'Asha')
     signed_in_as(ravi, 'Ravi')
 
-    # Signing out of the admin portal goes to the one sign-in page (Sign in, Create account, Admin), and the family
+    # Signing out of the admin portal goes to the one sign-in page (sign in, a link to create an account, a link for admins),
+    # and the family
     # accounts are still signed in there.
     admin.get_by_role('button', name='Log out').click()
     admin.wait_for_url(re.compile(r'#/login$'))
     chooser = admin.locator('.account-chooser')
     chooser.get_by_text('Asha', exact=True).wait_for()
     chooser.get_by_text('Ravi', exact=True).wait_for()
-    tabs = admin.get_by_role('group', name='Who is signing in')
-    for name in ('Sign in', 'Create account', 'Admin'):
-        expect(tabs.get_by_role('button', name=name, exact=True)).to_be_visible()
+    for name in ('Sign in', 'Create one here', 'Admin sign-in'):
+        expect(admin.get_by_role('button', name=name, exact=True)).to_be_visible()
     snap(admin, '20b-login-after-admin')
     signed_in_as(asha, 'Asha')
 
