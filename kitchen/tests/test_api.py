@@ -227,6 +227,9 @@ class FakeGemini:
         if self.error:
             raise self.error
         is_scan = len(contents) > 1
+        if isinstance(self.text, list):  # one answer per call, the last one again after that
+            text = self.text.pop(0) if len(self.text) > 1 else self.text[0]
+            return SimpleNamespace(text=text, prompt_feedback=SimpleNamespace(block_reason=None), candidates=[SimpleNamespace(finish_reason=self.finish)])
         text = self.text if self.text is not None else (
             '{"ingredients": ["tomato", "paneer", "dragon fruit"]}' if is_scan else
             '{"name":"Paneer Pepper Fry","time":20,"spice":2,"ingredients":[{"name":"paneer","quantity":"200 g"}],'
@@ -460,10 +463,11 @@ def test_ai_estimates_calories_for_food_from_outside(api, gemini):
 
 
 def test_calorie_dashboard(api):
+    day = day_key()  # today: the dashboard shows the last 7 days, so a fixed date stops working a week later
     status, d = api.post_json('brain/calories', {'days': 7, 'tz': -330, 'history': [
-        {'id': 'a', 'recipeId': 'dal_tadka', 'name': 'Dal Tadka', 'date': '2026-11-21', 'slot': 'lunch', 'at': 1},
-        {'id': 'b', 'name': 'Pizza from outside', 'date': '2026-11-21', 'slot': 'dinner', 'at': 2, 'nutrition': {'kcal': 700, 'protein': 25, 'source': 'ai'}},
-        {'id': 'c', 'name': 'Mystery', 'date': '2026-11-21', 'slot': 'dinner', 'at': 3}]})
+        {'id': 'a', 'recipeId': 'dal_tadka', 'name': 'Dal Tadka', 'date': day, 'slot': 'lunch', 'at': 1},
+        {'id': 'b', 'name': 'Pizza from outside', 'date': day, 'slot': 'dinner', 'at': 2, 'nutrition': {'kcal': 700, 'protein': 25, 'source': 'ai'}},
+        {'id': 'c', 'name': 'Mystery', 'date': day, 'slot': 'dinner', 'at': 3}]})
     assert status == 200 and len(d['days']) == 7 and set(d['macros']['split']) == {'protein', 'carbs', 'fat'}
     names = {m['name']: m for m in d['meals']}
     assert names['Pizza from outside']['kcal'] == 700 and names['Pizza from outside']['source'] == 'ai'

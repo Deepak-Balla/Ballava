@@ -10,6 +10,7 @@ minutes, exactly as the browser reports it (India is -330). It defaults to India
 import re
 from datetime import date as Date, datetime, timedelta, timezone
 
+from . import dishnames
 from .data.ingredients import ASSUMED, BY_ID
 from .data.rescue import RESCUES
 from .engine import (FLAVOURINGS, LIGHT_KCAL, PROTEIN_G, RECIPE_BY_ID, find_rescue, household_check, match_recipe, now_ms,
@@ -54,9 +55,30 @@ def slot_now(t=None, tz=INDIA):
     return 'breakfast' if h < 11 else 'lunch' if h < 16 else 'dinner'
 
 
+def _when(h):
+    """An entry's timestamp in milliseconds, or None if it has no usable one."""
+    at = h.get('at')
+    return at if isinstance(at, (int, float)) and not isinstance(at, bool) and 0 < at < 1e14 else None
+
+
+def _is_day(value):
+    try:
+        return isinstance(value, str) and bool(Date.fromisoformat(value)) and len(value) == 10
+    except ValueError:
+        return False
+
+
 def normalize_log(history=(), tz=INDIA):
-    """Older history entries only have a timestamp, so fill in the day and the meal."""
-    return [{**h, 'date': h.get('date') or day_key(h['at'], tz), 'slot': h.get('slot') or slot_now(h['at'], tz)} for h in history]
+    """Older history entries only have a timestamp, so fill in the day and the meal. An entry with neither a real date nor a
+    timestamp (from an old or damaged copy on a phone) is left out, rather than breaking the screen."""
+    out = []
+    for h in history:
+        at = _when(h)
+        date = h['date'] if _is_day(h.get('date')) else day_key(at, tz) if at is not None else None
+        if date:
+            slot = h.get('slot') if isinstance(h.get('slot'), str) and h.get('slot') else slot_now(at, tz) if at is not None else 'dinner'
+            out.append({**h, 'date': date, 'slot': slot})
+    return out
 
 
 # ---------------------------------------------------- what is in a dish
@@ -783,13 +805,35 @@ def recipe_names(r):
 
 
 def mentioned_recipe(q, extra_recipes=(), hidden=()):
-    """The recipe a question names ('calories in dal tadka?', 'how do I make chole'), preferring the longest name that matches."""
+    """The recipe a question names ('calories in dal tadka?', 'how do I make chole'), preferring the longest name that matches.
+    A name inside a longer dish's name doesn't count: 'masala dosa' is not Dosa, and 'chole bhature' is not Chole."""
+    q = str(q or '').lower()
     best = None
     for r in recipes_from(extra_recipes, hidden):
         for name in recipe_names(r):
-            if (not best or len(name) > best[0]) and re.search(rf'(?<![a-z]){re.escape(name)}(?![a-z])', q):
+            if (not best or len(name) > best[0]) and dishnames.names_exactly(q, name):
                 best = (len(name), r)
     return best[1] if best else None
+
+
+def not_in_book(dish, ai_busy=False, **ctx):
+    """The built-in answer for a dish that isn't in the recipe book by that name. If the book has kinds of it ('paratha': Aloo
+    Paratha...), those. Otherwise say so honestly: never a different dish in its place, at most a plainer form of it that the
+    book has (Dosa for masala dosa), clearly named as that."""
+    diners = [{**m, 'fasting': False} for m in ctx.get('members') or []]
+    book = [r for r in recipes_from(ctx.get('extra_recipes') or (), ctx.get('hidden') or ()) if household_check(r, diners)['ok']]
+    kinds = [r for r in book if dishnames.dish_matches(dish, r['name'], r.get('alt'))][:3]
+    if kinds:
+        names = [r['name'] for r in kinds]
+        listed = names[0] if len(names) == 1 else ', '.join(names[:-1]) + ' and ' + names[-1]
+        return {'reply': f"The recipe book has {listed}. Tap one for the full recipe and steps.", 'dishes': [r['id'] for r in kinds]}
+    plainer = dishnames.simpler_dishes(dish, book, recipe_names)[:2]
+    lines = [f"{dish[:1].upper() + dish[1:]} isn't in the recipe book yet, so I can't give you its exact recipe from here.",
+             "Please ask again in a minute: Chef's AI will give you the full recipe." if ai_busy
+             else "With Chef's AI switched on, I can give you its full recipe and tell you what to buy."]
+    if plainer:
+        lines.append(f"A plainer dish in the recipe book: {' or '.join(r['name'] for r in plainer)}.")
+    return {'reply': '\n'.join(lines), 'dishes': [r['id'] for r in plainer]}
 
 
 def _nice_names(people):
@@ -797,10 +841,10 @@ def _nice_names(people):
     return names[0] if len(names) == 1 else ', '.join(names[:-1]) + ' and ' + names[-1]
 
 
-def assistant_reply(text, plan=None, now=None, tz=INDIA, current=None, **ctx):
+def assistant_reply(text, plan=None, now=None, tz=INDIA, current=None, ai_busy=False, **ctx):
     """The built-in assistant (used when AI is off or busy). It knows the family, the plan, the kitchen and
     the calories of every dish. ctx: pantry, members, ratings, log, pins, extra_recipes, hidden, extra.
-    `current` is the recipe the user is looking at, if any."""
+    `current` is the recipe the user is looking at, if any. `ai_busy`: the AI is on but couldn't answer just now."""
     q = str(text or '').lower()
     plan = plan or {}
     now = now or now_ms()
@@ -827,12 +871,19 @@ def assistant_reply(text, plan=None, now=None, tz=INDIA, current=None, **ctx):
 
     asks = lambda *words: any(w in q for w in words)  # noqa: E731
     named = mentioned_recipe(q, ctx.get('extra_recipes') or (), ctx.get('hidden') or ())
+    # A dish they named that isn't in the book ('chicken biryani'): answered honestly, never with a dish that shares a word.
+    wanted = None if named else dishnames.asked_dish(q)
+    new_dish = wanted if wanted and (dishnames.is_dish(wanted) or dishnames.asked_recipe_of(q)) else None
     found_now = parse_ingredients(q)['found']
     wants_list = asks('high protein', 'high-protein', 'protein rich', 'protein-rich', 'more protein', 'low calorie', 'low-calorie',
                       'less calorie', 'light ', 'lose weight', 'weight loss', 'diet food')
 
     if asks(*NUTRITION_WORDS) and not wants_list:
         # "Calories in dal tadka?" (a named dish), "calories in paneer?" (an ingredient), or "calories in this?" (the open recipe)
+        if new_dish and dishnames.is_dish(new_dish):
+            return {'reply': f"{new_dish[:1].upper() + new_dish[1:]} isn't in the recipe book yet, so I don't have its calories. "
+                             + ("Ask again in a minute and Chef's AI will estimate them." if ai_busy else "Chef's AI can estimate them when it's on."),
+                    'dishes': []}
         about = named or (None if found_now else current)
         if about and about.get('nutrition'):
             n = about['nutrition']
@@ -868,6 +919,8 @@ def assistant_reply(text, plan=None, now=None, tz=INDIA, current=None, **ctx):
         if not house['ok']:
             lines.insert(1, f"Please note: {house['reason']}.")
         return {'reply': '\n'.join(lines), 'dishes': [named['id']]}
+    if new_dish:
+        return not_in_book(new_dish, ai_busy, **ctx)
     if asks(*HOW_WORDS) and not named:
         fixes = find_rescue(q)
         if fixes and len(fixes) < len(RESCUES):
@@ -925,16 +978,5 @@ def assistant_reply(text, plan=None, now=None, tz=INDIA, current=None, **ctx):
             return {'reply': f"With {', '.join(_name(i) for i in found)} you could make:\n"
                              + '\n'.join(f"{n}. {r['recipe']['name']} ({r['recipe']['time']} min{status(r)})" for n, r in enumerate(pick, 1)),
                     'dishes': [r['recipe']['id'] for r in pick]}
-    if asks('recipe', 'how do i make', 'how to make', 'give me', 'i want', 'cook'):
-        # A dish that isn't in the book ("chicken biryani"): say so honestly, and offer the closest ones we have.
-        words = {w for w in q.replace('?', ' ').split() if len(w) > 3} - {'recipe', 'make', 'give', 'want', 'cook', 'please', 'tonight', 'today'}
-        close = [r for r in recipes_from(ctx.get('extra_recipes') or (), ctx.get('hidden') or ())
-                 if words & set(r['name'].lower().split()) and household_check(r, ctx.get('members') or [])['ok']][:3]
-        if close:
-            return {'reply': "That exact dish isn't in the recipe book yet, and new recipes need AI switched on. "
-                             f"The closest dishes I have: {', '.join(r['name'] for r in close)}.", 'dishes': [r['id'] for r in close]}
-        if words:
-            return {'reply': "That dish isn't in the recipe book yet. With AI switched on I can give you the exact recipe and tell you "
-                             'what to buy. Meanwhile, try "What should I cook tonight?"'}
     return {'reply': 'I can answer simple questions right now. Try "What should I cook tonight?", "Tiffin ideas", '
                      '"Calories in dal tadka?", "High protein dinner", "Rice is too sticky" or "I have paneer and spinach".'}

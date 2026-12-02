@@ -10,7 +10,7 @@ Without AI (or when the AI is busy), planner.assistant_reply answers instead.
 """
 import re
 
-from . import engine, planner
+from . import dishnames, engine, planner
 
 SCREENS = {
     'home': 'Cook (home: dishes to cook now)', 'plan': 'weekly Plan', 'track': 'Food diary (Track)', 'pantry': 'My kitchen',
@@ -59,9 +59,9 @@ CHEF_LENGTH = {'short': 'Keep answers short: under 80 words unless they ask for 
 CHEF_LANGUAGE = {'en': 'English', 'hi': 'Hindi', 'te': 'Telugu', 'ta': 'Tamil'}
 
 
-def context_text(ctx, body, current=None, now=None, named=None, made=None, festivals=(), fasts=None):
-    """Everything the AI should know, as plain text. `named` is a recipe-book dish the question names;
-    `made` is a plan the app drafted because they asked to plan."""
+def context_text(ctx, body, current=None, now=None, named=None, made=None, festivals=(), fasts=None, wanted=None):
+    """Everything the AI should know, as plain text. `named` is a recipe-book dish the question names; `wanted` is a dish they
+    named that is NOT in the recipe book; `made` is a plan the app drafted because they asked to plan."""
     tz = ctx['tz']
     today = planner.day_key(now, tz)
     slot = planner.slot_now(now, tz)
@@ -104,6 +104,9 @@ def context_text(ctx, body, current=None, now=None, named=None, made=None, festi
                 'They are missing: ' + (', '.join(missing) or 'nothing, they have everything') + '.']
         if not house['ok']:
             out.append(f"Family rule it breaks: {house['reason']}. Give it anyway, say so kindly, and suggest a version that suits them.")
+    if wanted and not named:
+        out.append(f'THE USER NAMED A DISH THAT IS NOT IN THE RECIPE BOOK: "{wanted}". Put exactly this dish in "recipe", named that way and made '
+                   'the real way. Do not answer with a recipe-book dish or a different dish instead.')
 
     soon = [engine.name_of(p['id']) for p in engine.use_soon(ctx['pantry'])]
     out.append('Kitchen (what they have): ' + (', '.join(engine.name_of(i) for i in pantry_ids[:120]) or 'nothing added yet')
@@ -191,8 +194,9 @@ def adjust_plan(made, wanted, ctx, reply=''):
     return {**made, 'days': {date: day}}
 
 
-def clean_reply(data, ctx, current=None, question='', named=None, made=None):
-    """Check the AI's answer before the phone sees it."""
+def clean_reply(data, ctx, current=None, question='', named=None, made=None, wanted=None):
+    """Check the AI's answer before the phone sees it. `wanted`: a dish they named that isn't in the recipe book. Only a recipe
+    for exactly that dish is kept, and no recipe-book dishes are offered in its place."""
     reply = str(data.get('reply') or '').strip()
     reply = re.sub(r'\*\*|__|^#+\s*', '', reply, flags=re.M)  # plain text only
     book = engine.recipes_from(ctx['extra_recipes'], ctx['hidden'])
@@ -201,6 +205,8 @@ def clean_reply(data, ctx, current=None, question='', named=None, made=None):
     if named:
         # They asked for a recipe-book dish by name: that exact dish always comes first.
         dishes = [named['id']] + [d for d in dishes if d != named['id']]
+    elif wanted:
+        dishes = []  # they named a dish the book doesn't have: other dishes from the book are not the answer
     elif not dishes:
         # The AI named dishes in its answer but forgot their ids: find them by name, in the order they appear.
         # Skip the dish already open, and anything eaten today or yesterday ("since you had dal tadka for lunch...").
@@ -220,6 +226,8 @@ def clean_reply(data, ctx, current=None, question='', named=None, made=None):
             recipe = None
         if recipe and named and engine.names_dish(question, named['name']):
             recipe = None  # the book already has exactly the dish they asked for
+        if recipe and wanted and not dishnames.dish_matches(wanted, recipe['name'], recipe.get('alt')):
+            recipe = None  # a different dish from the one they named is never given as the answer
         if recipe:
             house = engine.household_check(recipe, [{**m, 'fasting': False} for m in ctx['members']])
             asked = recipe.get('requested') or engine.names_dish(question, recipe['name'])

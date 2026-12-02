@@ -10,6 +10,14 @@ CATEGORIES = ['Vegetables', 'Fruits', 'Dairy & Eggs', 'Meat & Fish', 'Grains & F
 # Always assumed to be in every kitchen, never counted as "missing".
 ASSUMED = ['salt', 'oil', 'water']
 
+# Things named after something they are not: almond milk is not milk, peanut butter is not butter, rice flour is not rice.
+# They stay whole (an item of the family's own, or a recipe line that isn't counted), so a kitchen with almond milk never
+# counts as having dairy milk. If admins add one of them as an ingredient, that wins.
+NOT_THE_PARTS = ['peanut butter', 'almond milk', 'oat milk', 'soya milk', 'soy milk', 'coconut water', 'rice flour', 'corn flour',
+                 'corn starch', 'milk powder', 'onion powder', 'garlic powder', 'ginger powder', 'chilli sauce', 'chili sauce', 'ice cream',
+                 'cream cheese', 'chicken stock', 'vegetable stock', 'veg stock', 'chicken nuggets', 'fish fingers', 'potato chips',
+                 'banana chips', 'lemon grass', 'butter milk']
+
 RAW = [
     # Vegetables
     ('onion', 'Onion', 'Vegetables', 30, 'pyaz, pyaaz, kanda, ullipaya, ullipayalu, vengayam, onions'),
@@ -85,8 +93,8 @@ RAW = [
     ('besan', 'Besan', 'Grains & Flours', None, 'gram flour, chickpea flour, senaga pindi, kadalai maavu'),
     ('sooji', 'Sooji (rava)', 'Grains & Flours', None, 'suji, rava, rawa, semolina, upma rava, bombay rava', {'allergens': ['gluten']}),
     ('poha', 'Poha', 'Grains & Flours', None, 'flattened rice, beaten rice, aval, atukulu, avalakki'),
-    ('bread', 'Bread', 'Grains & Flours', 4, 'pav, bread slices, loaf', {'allergens': ['gluten']}),
-    ('noodles', 'Noodles', 'Grains & Flours', None, 'maggi, instant noodles, hakka noodles, chowmein', {'allergens': ['gluten']}),
+    ('bread', 'Bread', 'Grains & Flours', 4, 'pav, bread slices, loaf, brown bread, white bread, multigrain bread, garlic bread', {'allergens': ['gluten']}),
+    ('noodles', 'Noodles', 'Grains & Flours', None, 'maggi, instant noodles, hakka noodles, chowmein, egg noodles, rice noodles', {'allergens': ['gluten']}),
     ('pasta', 'Pasta', 'Grains & Flours', None, 'penne, macaroni, spaghetti, fusilli', {'allergens': ['gluten']}),
     ('oats', 'Oats', 'Grains & Flours', None, 'rolled oats, oatmeal'),
     ('sabudana', 'Sabudana', 'Grains & Flours', None, 'tapioca pearls, sago, saggubiyyam, javvarisi'),
@@ -134,7 +142,8 @@ RAW = [
     ('sesame', 'Sesame seeds', 'Spices', None, 'til, nuvvulu, ellu'),
     # Basics & Sauces
     ('salt', 'Salt', 'Basics & Sauces', None, 'namak, uppu'),
-    ('oil', 'Cooking oil', 'Basics & Sauces', None, 'tel, nune, enna, sunflower oil, mustard oil, groundnut oil, cooking oil'),
+    ('oil', 'Cooking oil', 'Basics & Sauces', None, 'tel, nune, enna, sunflower oil, mustard oil, groundnut oil, cooking oil, coconut oil, '
+                                                    'sesame oil, gingelly oil, rice bran oil, olive oil, vegetable oil, refined oil'),
     ('water', 'Water', 'Basics & Sauces', None, 'pani, paani, neellu'),
     ('sugar', 'Sugar', 'Basics & Sauces', None, 'cheeni, chini, shakkar, panchadara'),
     ('jaggery', 'Jaggery', 'Basics & Sauces', None, 'gud, gur, bellam, vellam'),

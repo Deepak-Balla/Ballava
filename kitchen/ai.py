@@ -334,7 +334,7 @@ def invent_recipe(pantry=(), household=(), wish='', meal=None, avoid=None, fasti
         from .engine import VRAT_FOODS
         content += f"\nEveryone is fasting (vrat) today, so use only fasting foods: {VRAT_FOODS}. (A dish they name is still given exactly.)"
     if avoid:
-        content += f'\nYour last idea was rejected because: {avoid}. Make a different dish that follows every family rule.'
+        content += f'\nYour last idea was rejected because: {avoid}. Give a recipe that fixes this, and follow every family rule.'
     return extract_json(call_ai(invent_system(), content, max_tokens=6000))
 
 

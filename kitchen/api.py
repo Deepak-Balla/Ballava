@@ -24,7 +24,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 
-from . import accounts, ai, assistant, catalog, cooking, engine, missing, planner, retention, supabase
+from . import accounts, ai, assistant, catalog, cooking, dishnames, engine, missing, planner, retention, supabase
 from .models import AiUsage, ChatThread, FamilyData, Household, Poll, Profile, SupportMessage, SupportRequest, Vote
 from .security import ApiError, auth_config, check_code, clear_limit, client_ip, limited, request_code
 
@@ -694,6 +694,12 @@ def _dict(value):
     return value if isinstance(value, dict) else {}
 
 
+def kitchen_items(body):
+    """The kitchen the phone sent, as {id, ...} items. Plain ids are fine too; empty or odd entries are left out."""
+    items = [{'id': p} if isinstance(p, str) else p for p in _list(body.get('pantry'))]
+    return [p for p in items if isinstance(p, dict) and isinstance(p.get('id'), str) and p['id']]
+
+
 def context(body):
     """Turns what the phone sent into the arguments the planner functions take."""
     live = catalog.live()
@@ -711,7 +717,7 @@ def context(body):
         if h.get('rating') and h.get('recipeId'):
             ratings[h['recipeId']] = h['rating']
     ai_recipes = {k: v for k, v in _dict(body.get('aiRecipes')).items() if isinstance(v, dict) and v.get('ingredients')}
-    pantry = [p if isinstance(p, dict) else {'id': str(p)} for p in _list(body.get('pantry'))]
+    pantry = kitchen_items(body)
     # Who fasts today decides who can eat what today. (No family added yet? Then it's the one person using the app.)
     members = [m for m in _list(body.get('members')) if isinstance(m, dict)]
     today = planner.day_key(None, tz)
@@ -719,7 +725,7 @@ def context(body):
     if members or fast:
         members = [{**m, 'fasting': bool(fast) and (fast['all'] or m.get('name') in fast['who'])} for m in members or [{'name': 'Everyone'}]]
     return {
-        'pantry': [p for p in pantry if p.get('id')],
+        'pantry': pantry,
         'members': members,
         'pins': [p for p in _list(body.get('pins')) if isinstance(p, dict) and 'recipeId' in p and 'weekday' in p],
         'log': planner.normalize_log(history, tz), 'ratings': ratings, 'tz': tz,
@@ -758,8 +764,8 @@ def parse_view(request, body):
 @endpoint(limit=STATE)
 def suggest_view(request, body):
     live = catalog.live()
-    pantry = [{'id': p} if isinstance(p, str) else p for p in _list(body.get('pantry'))]
-    result = engine.suggest(pantry=pantry, members=_list(body.get('members')), filters=_dict(body.get('filters')),
+    members = [m for m in _list(body.get('members')) if isinstance(m, dict)]
+    result = engine.suggest(pantry=kitchen_items(body), members=members, filters=_dict(body.get('filters')),
                             extra_recipes=live['recipes'], hidden=live['hidden'])
     slim = lambda r: {'id': r['recipe']['id'], 'name': r['recipe']['name'], 'time': r['recipe']['time'],  # noqa: E731
                       'missing': r['missing'], 'usesSoon': r['usesSoon'], 'notes': r['notes']}
@@ -984,7 +990,7 @@ def _ai_allowed(request):
     if limited('ai:' + who, settings.AI_RATE_LIMIT, 60):
         raise ApiError(429, 'Too many AI requests. Please wait a minute.')
     row, _ = AiUsage.objects.get_or_create(day=timezone.localdate(), who=who)
-    AiUsage.objects.filter(pk=row.pk).update(calls=row.calls + 1)
+    AiUsage.objects.filter(pk=row.pk).update(calls=F('calls') + 1)  # counted in the database, so two at once are both counted
 
 
 @endpoint()
@@ -1000,13 +1006,18 @@ def ai_invent(request, body):
     diners = [{**m, 'fasting': False} for m in household]
     fast = body.get('fasting') is True or (bool(household) and all(m.get('fasting') for m in household))  # everyone fasts today
     args = dict(pantry=_list(body.get('pantry')), household=household, wish=wish, meal=body.get('meal'), fasting=fast)
+    wanted = dishnames.asked_dish(wish)
+    wanted = wanted if wanted and dishnames.is_dish(wanted) else None
     avoid = None
-    for _attempt in range(2):  # if an invented idea breaks a family rule, ask once more, saying why
+    for attempt in range(2):  # if an invented idea breaks a family rule, or isn't the dish they named, ask once more, saying why
         raw = ai.invent_recipe(**args, avoid=avoid)
         try:
             recipe = engine.normalize_ai_recipe(raw)
         except ValueError as err:
             raise ApiError(502, f'{err}. Please try again.') from err
+        if wanted and attempt == 0 and not dishnames.dish_matches(wanted, recipe['name'], recipe.get('alt')):
+            avoid = f'they asked for exactly "{wanted}", and you gave {recipe["name"]}. Give exactly "{wanted}", named that way'
+            continue
         house = engine.household_check(recipe, diners)
         if house['ok'] and fast and 'vrat' not in recipe['tags']:
             house = {'ok': False, 'reason': "Everyone is fasting today, and this isn't a fasting (vrat) dish"}
@@ -1039,19 +1050,24 @@ def ai_chat(request, body):
     ctx = context(body)
     current = planner.lookup(str(body.get('recipeId') or ''), ctx['extra']) if body.get('recipeId') else None
     named = planner.mentioned_recipe(question.lower(), ctx['extra_recipes'], ctx['hidden'])  # "how do I make dal tadka?"
+    # A dish they named that the recipe book doesn't have ("chicken biryani"): the answer is exactly that dish, never another.
+    wanted = None if named else dishnames.asked_dish(question)
+    new_dish = wanted if wanted and dishnames.is_dish(wanted) else None
+    if new_dish and any(dishnames.dish_matches(new_dish, r['name'], r.get('alt')) for r in engine.recipes_from(ctx['extra_recipes'], ctx['hidden'])):
+        new_dish = None  # 'paratha': the book has kinds of it (Aloo Paratha...), so the AI may suggest those
     # "Plan my day" / "plan my week": make a real plan (the Plan tab's rules), which the phone can add with one tap.
     today = planner.day_key(None, ctx['tz'])
     fasts = fasting(body, ctx['members'], today, today, 8)
     made = planner.chat_plan(question, plan=_dict(body.get('plan')), fasts=fasts, **ctx)
     if made:
-        named = None
+        named = new_dish = None
 
     def built_in(note=None):
         if made:
             head = 'Here is your week, with no repeats' if made['kind'] == 'week' else "Here's a plan"
             reply = f"{head}:\n{planner.plan_summary(made, ctx['extra'], today)}\nTap “Add to my plan” to use it."
             return {'reply': reply, 'dishes': [], 'recipe': None, 'shopping': [], 'plan': made, 'source': 'builtin', 'note': note}
-        r = planner.assistant_reply(question, plan=_dict(body.get('plan')), current=current, **ctx)
+        r = planner.assistant_reply(question, plan=_dict(body.get('plan')), current=current, ai_busy=bool(note), **ctx)
         return {'reply': r['reply'], 'dishes': r.get('dishes', []), 'recipe': None, 'shopping': [], 'source': 'builtin', 'note': note}
 
     if not ai.ai_key():
@@ -1063,11 +1079,38 @@ def ai_chat(request, body):
     history = [('assistant' if m.get('from') == 'bot' else 'user', str(m.get('text') or '')[:1500])
                for m in _list(body.get('messages'))[-8:] if isinstance(m, dict) and m.get('text')]
     try:
-        data = ai.chat(question, assistant.context_text(ctx, body, current, named=named, made=made, festivals=catalog.festivals(), fasts=fasts), history)
+        data = ai.chat(question, assistant.context_text(ctx, body, current, named=named, made=made, festivals=catalog.festivals(), fasts=fasts,
+                                                        wanted=new_dish), history)
     except ApiError as err:
         log.warning('AI chat fell back to the built-in answers: %s', err.message)
         return built_in(err.message)
-    return assistant.clean_reply(data, ctx, current, question=question, named=named, made=made)
+    out = assistant.clean_reply(data, ctx, current, question=question, named=named, made=made, wanted=new_dish)
+    if new_dish and not out['recipe']:
+        # The AI answered about something else: ask once more, for exactly the dish they named.
+        recipe = _exact_recipe(request, new_dish, ctx)
+        if recipe:
+            out.update(recipe=recipe, dishes=[], reply=f"Here's {recipe['name']}. Tap the recipe below for the ingredients and steps; "
+                                                       "it shows what you need to buy.")
+        elif not dishnames.dish_matches(new_dish, out['reply']):
+            out['reply'] = planner.not_in_book(new_dish, ai_busy=True, **ctx)['reply']
+    return out
+
+
+def _exact_recipe(request, dish, ctx):
+    """One recipe for exactly this dish, from the AI, or None. A family rule it breaks becomes a warning (they asked for it).
+    Family members are described without their names, as in the chat."""
+    try:
+        _ai_allowed(request)
+        raw = ai.invent_recipe(pantry=[engine.name_of(p['id']) for p in ctx['pantry']],
+                               household=[assistant.describe_member(n, m) for n, m in enumerate(ctx['members'][:12], 1)], wish=dish)
+        recipe = engine.normalize_ai_recipe(raw)
+    except (ApiError, ValueError, TypeError, KeyError) as err:
+        log.warning('No exact recipe for %r: %s', dish, getattr(err, 'message', err))
+        return None
+    if not dishnames.dish_matches(dish, recipe['name'], recipe.get('alt')):
+        return None
+    house = engine.household_check(recipe, [{**m, 'fasting': False} for m in ctx['members']])
+    return recipe if house['ok'] else {**recipe, 'requested': True, 'warning': house['reason']}
 
 
 # ---------------------------------------------------------------- Cook mode: hands-free questions and the camera check

@@ -9,7 +9,7 @@ import math
 import re
 import time
 
-from .data.ingredients import ASSUMED, BY_ID, INGREDIENTS, JAIN_BLOCKED, ONION_GARLIC
+from .data.ingredients import ASSUMED, BY_ID, INGREDIENTS, JAIN_BLOCKED, NOT_THE_PARTS, ONION_GARLIC
 from .data.recipes import RECIPES
 from .data.rescue import RESCUES
 from .nutrition import recipe_nutrition
@@ -113,15 +113,21 @@ def _build_aliases():
 
 
 ALIASES = _build_aliases()
+ALIAS_NAMES = {a for a, _ in ALIASES}
 
 FILLER = set('''and some a an the few of little bit kg g gm grams packet packets bunch piece pieces cup cups i have got in my
 fridge aur hai kuch thoda with also fresh from only just there is are we left over leftover yesterday today for what can cook make'''.split())
 
 
 def parse_ingredients(text):
-    """'2 tamatar, pyaz and leftover chawal' -> {'found': ['tomato', 'onion', 'leftover_rice'], 'unknown': []}"""
+    """'2 tamatar, pyaz and leftover chawal' -> {'found': ['tomato', 'onion', 'leftover_rice'], 'unknown': []}
+    'Almond milk' stays whole, as unknown: it isn't milk (NOT_THE_PARTS)."""
     rest = ' ' + normalize(text) + ' '
-    found = []
+    found, whole = [], []
+    for phrase in NOT_THE_PARTS:
+        if phrase not in ALIAS_NAMES and ' ' + phrase + ' ' in rest:
+            whole.append(phrase)
+            rest = ' | '.join(rest.split(' ' + phrase + ' '))
     for alias, id_ in ALIASES:
         if not alias:
             continue
@@ -136,7 +142,7 @@ def parse_ingredients(text):
         words = [w for w in chunk.strip().split(' ') if w and w not in FILLER]
         if words and ' '.join(words) not in unknown:
             unknown.append(' '.join(words))
-    return {'found': found, 'unknown': unknown}
+    return {'found': found, 'unknown': whole + [u for u in unknown if u not in whole]}
 
 
 # ------------------------------------------------------------------- items not in the ingredient list
@@ -605,7 +611,7 @@ _BUILTIN_RESCUES = len(RESCUES)
 
 def apply_catalog(ingredients=(), rescues=()):
     """Add what admins published (new ingredients and Bachao fixes) to the built-in catalog."""
-    global ALIASES
+    global ALIASES, ALIAS_NAMES
     for old in INGREDIENTS[_BUILTIN_INGREDIENTS:]:
         BY_ID.pop(old['id'], None)
     del INGREDIENTS[_BUILTIN_INGREDIENTS:]
@@ -616,6 +622,7 @@ def apply_catalog(ingredients=(), rescues=()):
         INGREDIENTS.append(item)
         BY_ID[item['id']] = item
     ALIASES = _build_aliases()
+    ALIAS_NAMES = {a for a, _ in ALIASES}
     del RESCUES[_BUILTIN_RESCUES:]
     RESCUES.extend(rescues)
 

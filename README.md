@@ -124,7 +124,7 @@ After 5 wrong admin passwords, that login is locked for 15 minutes.
 .venv\Scripts\python -m pip install -r requirements-dev.txt
 .venv\Scripts\python -m pytest
 ```
-This runs **324 checks** in about two minutes: the recipe book has no typos, a vegetarian never sees chicken, a week has 21 different meals, families can't see each other's data, admins can't see family health details, wrong passwords get locked out, and much more. You should see `324 passed`. The tests never call a real AI or use your keys.
+This runs **383 checks** in about two minutes: the recipe book has no typos, a vegetarian never sees chicken, a week has 21 different meals, families can't see each other's data, admins can't see family health details, wrong passwords get locked out, and much more. You should see `383 passed`. The tests never call a real AI or use your keys.
 
 **Real-browser checks (about a minute):**
 ```
@@ -175,7 +175,7 @@ What the Docker setup does: it builds the phone screens with Node.js, installs P
 - **Calories for food from outside:** on the Dashboard, **✨ Estimate** asks the AI for the calories of a meal like "pizza from outside" (or type them yourself).
 - Every AI answer is checked before you see it: only real recipes are linked, and the AI never *suggests* a new dish that breaks a family rule (diet, Jain, allergies, diabetes). A dish you ask for by name always comes, with a clear warning if it breaks one. Diet and allergens of AI recipes are worked out from the ingredients, not just from what the AI claims, and calories are counted by Ballava when it knows the ingredients.
 
-**Without AI** (or when the free limit is used up), Chef still answers simple questions on its own: any recipe-book dish by name with what you're missing, what to cook, tiffin ideas, the plan, calories of any dish or ingredient, protein-rich or light ideas, and fixes for common mistakes.
+**Without AI** (or when the free limit is used up), Chef still answers simple questions on its own: any recipe-book dish by name with what you're missing, what to cook, tiffin ideas, the plan, calories of any recipe-book dish or ingredient, protein-rich or light ideas, and fixes for common mistakes. A dish that isn't in the recipe book (say chicken biryani) is never swapped for one that only shares a word with it: Chef says it isn't in the book, names a plainer version if the book has one (Dosa for masala dosa), and the full recipe comes when the AI is back.
 
 **The Dashboard tab** (works with or without AI):
 - **Today:** a ring showing calories against your daily goal (default 1,800 kcal per person; tap to change), plus protein, carbs and fat, and the calories of today's and tomorrow's plan.
