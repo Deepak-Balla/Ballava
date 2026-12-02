@@ -28,6 +28,8 @@ const options = {
   jsx: 'automatic',
   target: ['es2020', 'chrome90', 'safari15'],
   define: { 'process.env.NODE_ENV': watch ? '"development"' : '"production"' },
+  loader: { '.woff2': 'file' }, // the fonts, copied to dist/fonts/
+  assetNames: 'fonts/[name]-[hash]',
   logLevel: 'info',
 };
 

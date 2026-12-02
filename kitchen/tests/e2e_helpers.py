@@ -93,7 +93,7 @@ def device(browser, errors):
 
 
 def snap(page, name):
-    page.screenshot(path=str(SHOTS / f'{name}.png'))
+    page.screenshot(path=str(SHOTS / f'{name}.png'), animations='disabled')  # pages fade in: show them as they end up
 
 
 def tab(page, name):
