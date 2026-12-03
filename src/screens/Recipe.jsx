@@ -11,6 +11,17 @@ const TAGS = {
   'no-cook': 'No cooking', 'leftover': 'Uses leftovers', 'sweet': 'Sweet', 'comfort': 'Comfort food',
 };
 
+// Who took the photo: the photographers share them freely, on condition that they're named.
+function PhotoCredit({ credit }) {
+  if (!credit.link) return <p className="photo-credit">📷 {credit.by}</p>;
+  const license = credit.licenseUrl ? <a href={credit.licenseUrl} target="_blank" rel="noopener license">{credit.license}</a> : credit.license;
+  return (
+    <p className="photo-credit">
+      📷 {t('Photo: {by}', { by: credit.by })} · {license} · <a href={credit.link} target="_blank" rel="noopener">{credit.source}</a>
+    </p>
+  );
+}
+
 export default function Recipe({ recipe, pantry, addToShopping, notify, ratings, pins, setPins, family, isSaved, toggleSave, openAssistant }) {
   const [weekday, setWeekday] = useState(0);
   // Python (kitchen/api.py -> recipe_info): can the family eat it, portion tips, and when it was last made.
@@ -34,6 +45,7 @@ export default function Recipe({ recipe, pantry, addToShopping, notify, ratings,
       <div className="recipe-cols">
       <div className="recipe-left">
       <DishPhoto recipe={recipe} size="large" className="hero" />
+      {info.data?.photo && <PhotoCredit credit={info.data.photo} />}
       <h2 className="recipe-title"><DietDot diet={recipe.diet} /> {recipe.name}</h2>
       {recipe.alt && <p className="dish-alt">{recipe.alt}</p>}
       <div className="meta-row">

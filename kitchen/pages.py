@@ -1,4 +1,5 @@
-"""Plain web pages outside the app: the privacy policy (/privacy), and dish photos (/photos/...)."""
+"""Plain web pages outside the app: the privacy policy (/privacy), who took the dish photos (/photo-credits), and the dish
+photos admins uploaded (/photos/...)."""
 from django.conf import settings
 from django.http import Http404, HttpResponse
 from django.shortcuts import render
@@ -17,6 +18,14 @@ def privacy(request):
         'owner': settings.SITE_OWNER, 'contact': settings.PRIVACY_CONTACT,
         'ai_name': ai.provider_label() if ai.ai_key() else '', 'supabase': bool(settings.SUPABASE_AUTH_URL), 'phone': security.twilio_ready(),
     })
+
+
+def photo_credits(request):
+    """Who took each built-in dish photo, and its licence: the credit the photographers asked for."""
+    from . import engine, photos
+    names = {r['id']: r['name'] for r in engine.ALL_RECIPES}
+    rows = sorted(({'id': rid, 'name': names.get(rid, rid), **p} for rid, p in photos.BUILT_IN.items()), key=lambda x: x['name'].lower())
+    return render(request, 'kitchen/photo_credits.html', {'rows': rows})
 
 
 @require_GET

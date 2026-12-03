@@ -249,7 +249,7 @@ class BallavaAdminSite(admin.AdminSite):
         q = p['q'].lower()
         with_photo = photos.versions()
         for e in entries:
-            e['photo'] = with_photo.get(e['id'])
+            e['photo'], e['built_in_photo'] = with_photo.get(e['id']), photos.BUILT_IN.get(e['id'])
 
         def matches(e):
             r = e['r']
@@ -257,10 +257,11 @@ class BallavaAdminSite(admin.AdminSite):
                              *(engine.name_of(i) for it in r['ingredients'] for i in it['options'])]).lower()
             return ((not q or q in text) and (not p['meal'] or p['meal'] in r['meal']) and (not p['diet'] or r['diet'] == p['diet'])
                     and (not p['source'] or e['source_key'] == p['source']) and (not p['state'] or e['state'] == p['state'])
-                    and (not p['photo'] or bool(e['photo']) == (p['photo'] == 'yes')))
+                    and (not p['photo'] or bool(e['photo'] or e['built_in_photo']) == (p['photo'] == 'yes')))
         shown = sorted(filter(matches, entries), key=self.SORTS.get(p['sort'], self.SORTS['name'])[1])
         counts = {k: sum(1 for e in entries if k in (e['source_key'], e['state'])) for k in ('builtin', 'edited', 'custom', 'live', 'hidden', 'draft')}
-        counts['photos'] = sum(1 for e in entries if e['photo'])
+        counts['photos'] = sum(1 for e in entries if e['photo'] or e['built_in_photo'])
+        counts['uploaded'] = sum(1 for e in entries if e['photo'])
         return TemplateResponse(request, 'kitchen/recipe_book.html', {
             **self.each_context(request), 'title': 'Recipe book', 'entries': shown, 'total': len(entries), 'counts': counts,
             'builtin_total': len(BUILT_IN), 'params': p, 'meal_choices': self.MEAL_CHOICES, 'diet_choices': list(DIETS.items()),
@@ -291,11 +292,11 @@ class BallavaAdminSite(admin.AdminSite):
             'hide_url': (reverse('admin:kitchen_hiddenrecipe_add') + '?' + urlencode({'recipe_id': recipe_id}))
             if request.user.has_perm('kitchen.add_hiddenrecipe') else None,
             'hidden_url': reverse('admin:kitchen_hiddenrecipe_delete', args=[hidden.pk]) if hidden else None,
-            'photo': RecipePhoto.objects.filter(recipe_id=recipe_id).defer('large', 'small').first(), 'ai_photos': ai.can_make_photos(),
+            'photo': RecipePhoto.objects.filter(recipe_id=recipe_id).defer('large', 'small').first(), 'built_in_photo': photos.BUILT_IN.get(recipe_id),
         })
 
     def recipe_photo(self, request, recipe_id):
-        """Add, replace or remove a dish's photo: uploaded, or made by the AI. Users see the change within a minute."""
+        """Upload a dish's photo (it replaces the built-in one), or remove it again. Users see the change within a minute."""
         if request.method != 'POST':
             return HttpResponseNotAllowed(['POST'])
         if not request.user.has_perm('kitchen.change_recipe'):
@@ -310,21 +311,16 @@ class BallavaAdminSite(admin.AdminSite):
                 if photo:
                     LogEntry.objects.log_actions(request.user.pk, [photo], DELETION, change_message='Removed the photo', single_object=True)
                     photo.delete()
-                messages.success(request, f'The photo of {name} is removed. The app shows its picture tile again.')
+                back = 'its built-in photo' if recipe_id in photos.BUILT_IN else 'its picture tile'
+                messages.success(request, f'Your photo of {name} is removed. The app shows {back} again.')
             else:
-                if action == 'ai':
-                    api._ai_allowed(request)
-                    data, source, credit, done = ai.make_dish_photo(e['r']), RecipePhoto.AI, 'Made with AI', 'Made a photo with AI. Check that it looks right: users see it now.'
-                else:
-                    upload = request.FILES.get('photo')
-                    data, source, credit, done = upload.read() if upload else b'', RecipePhoto.UPLOAD, request.POST.get('credit', '').strip(), f'Photo added to {name}. Users see it within a minute.'
+                upload = request.FILES.get('photo')
                 existed = RecipePhoto.objects.filter(recipe_id=recipe_id).exists()
-                photo = photos.save(recipe_id, data, source=source, credit=credit)
-                LogEntry.objects.log_actions(request.user.pk, [photo], CHANGE if existed else ADDITION,
-                                             change_message='Made with AI' if source == RecipePhoto.AI else 'Uploaded a photo', single_object=True)
-                messages.success(request, done)
-        except (photos.PhotoError, ApiError) as err:
-            messages.error(request, getattr(err, 'message', None) or str(err))
+                photo = photos.save(recipe_id, upload.read() if upload else b'', credit=request.POST.get('credit', '').strip())
+                LogEntry.objects.log_actions(request.user.pk, [photo], CHANGE if existed else ADDITION, change_message='Uploaded a photo', single_object=True)
+                messages.success(request, f'Photo added to {name}. Users see it within a minute.')
+        except photos.PhotoError as err:
+            messages.error(request, str(err))
         return HttpResponseRedirect(reverse('admin:recipe_detail', args=[recipe_id]) + '#photo')
 
     def recipe_publish(self, request, recipe_id):

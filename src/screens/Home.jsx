@@ -102,7 +102,7 @@ export function TodayCard(ctx) {
         return (
           <div key={(vrat ? 'v' : '') + s} className="plan-row">
             <span className="plan-slot">{vrat && '🪔 '}{t(SLOT_LABEL[s])}</span>
-            <button className="plan-dish" onClick={() => go('recipe/' + r.id)}><DietDot diet={r.diet} /> {r.name}</button>
+            <button className="plan-dish" onClick={() => go('recipe/' + r.id)}><DishPhoto recipe={r} className="mini" /><span><DietDot diet={r.diet} /> {r.name}</span></button>
             <span className="plan-actions">
               {done ? <span className="pill good">✓</span> : <button className="icon-btn sm" aria-label={t("Mark {name} as cooked", { name: r.name })} onClick={() => { logMeal({ recipeId: r.id, name: r.name, date: today, slot: s }); notify(t("Logged {name}", { name: r.name })); }}>✓</button>}
             </span>

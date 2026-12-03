@@ -5,7 +5,7 @@ import { currentSpace } from './account.js';
 import { t, currentLang, tRecipeName, tIngredient } from './i18n.js';
 
 const EMPTY = { recipes: [], hidden: [], ingredients: [], categories: [], kits: [], assumed: ['salt', 'oil', 'water'], rescues: [],
-  announcements: [], festivals: [], goals: [], ageGroups: [], photos: {} };
+  announcements: [], festivals: [], goals: [], ageGroups: [], photos: {}, builtInPhotos: {} };
 
 // `raw` is the catalog as the server sent it (in English, and what's kept on the device); `current` is what the screens
 // show, with the dishes' names in the app's language.
@@ -58,10 +58,13 @@ export function newToBallava(ids) {
 }
 export const recipeById = id => byId.recipes[id];
 
-// ---- Dish photos (admins add them: kitchen/photos.py). The catalog says which dishes have one, and its version.
+// ---- Dish photos (kitchen/photos.py): a photo an admin uploaded, or else the dish's built-in photo. The catalog says which
+// dishes have which, with a version, so each picture is downloaded once and kept.
 export function photoUrl(id, size = 'small') {
-  const v = id && current.photos?.[id];
-  return v ? `photos/${encodeURIComponent(id)}-${size}.webp?v=${v}` : null;
+  if (!id) return null;
+  const mine = current.photos?.[id], builtIn = current.builtInPhotos?.[id];
+  return mine ? `photos/${encodeURIComponent(id)}-${size}.webp?v=${mine}`
+    : builtIn ? `dishes/${encodeURIComponent(id)}-${size}.webp?v=${builtIn}` : null;
 }
 // Until a dish has a photo, it gets a tile with a fitting emoji and colour, so every dish has a picture.
 const LOOKS = [

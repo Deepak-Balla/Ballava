@@ -55,20 +55,19 @@
   <h3>📷 Photo</h3>
   <div class="b-photo-row">
     {% if photo %}<img class="b-photo" src="/photos/{{ r.id }}-large.webp?v={{ photo.version }}" alt="Photo of {{ r.name }}">
+    {% elif built_in_photo %}<img class="b-photo" src="/dishes/{{ r.id }}-large.webp?v={{ built_in_photo.v }}" alt="Photo of {{ r.name }}">
     {% else %}<div class="b-photo b-photo-empty">No photo yet.<br>The app shows a picture tile until there is one.</div>{% endif %}
     <div class="b-photo-tools">
-      {% if photo %}<p class="b-muted">{{ photo.get_source_display }}{% if photo.credit and photo.credit != 'Made with AI' %} · {{ photo.credit }}{% endif %} · {{ photo.updated_at|date:"j M Y" }}</p>{% endif %}
+      {% if photo %}<p class="b-muted">Your photo{% if photo.credit %} · {{ photo.credit }}{% endif %} · {{ photo.updated_at|date:"j M Y" }}</p>
+      {% elif built_in_photo %}<p class="b-muted">Built-in photo by {{ built_in_photo.by }}, {% if built_in_photo.license_url %}<a href="{{ built_in_photo.license_url }}" target="_blank" rel="noopener">{{ built_in_photo.license }}</a>{% else %}{{ built_in_photo.license }}{% endif %}, from <a href="{{ built_in_photo.link }}" target="_blank" rel="noopener">{{ built_in_photo.source }}</a>. Upload your own to replace it.</p>{% endif %}
       {% if can_change %}
       <form method="post" enctype="multipart/form-data" action="{% url 'admin:recipe_photo' r.id %}" class="b-photo-form">{% csrf_token %}
         <label>Photo (JPEG, PNG or WebP) <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required></label>
         <label>Credit (optional) <input type="text" name="credit" maxlength="120" placeholder="e.g. Photo: Asha"></label>
-        <button type="submit" name="action" value="upload" class="re-btn primary">⬆️ {% if photo %}Replace the photo{% else %}Add a photo{% endif %}</button>
+        <button type="submit" name="action" value="upload" class="re-btn primary">⬆️ {% if photo or built_in_photo %}Replace the photo{% else %}Add a photo{% endif %}</button>
       </form>
-      <div class="b-split">
-        {% if ai_photos %}<form method="post" action="{% url 'admin:recipe_photo' r.id %}">{% csrf_token %}<button type="submit" name="action" value="ai" class="re-btn">✨ Make a photo with AI</button></form>{% endif %}
-        {% if photo %}<form method="post" action="{% url 'admin:recipe_photo' r.id %}">{% csrf_token %}<button type="submit" name="action" value="remove" class="re-btn">Remove the photo</button></form>{% endif %}
-      </div>
-      <p class="b-muted">Use your own photos, or ones you have the right to use. Photos are cropped to 4:3 around the middle.{% if ai_photos %} AI photos need a paid Gemini plan.{% endif %}</p>
+      {% if photo %}<div class="b-split"><form method="post" action="{% url 'admin:recipe_photo' r.id %}">{% csrf_token %}<button type="submit" name="action" value="remove" class="re-btn">{% if built_in_photo %}Remove your photo (back to the built-in one){% else %}Remove the photo{% endif %}</button></form></div>{% endif %}
+      <p class="b-muted">Use a real photo of the dish: your own, or one you have the right to use. Photos are cropped to 4:3 around the middle.</p>
       {% endif %}
     </div>
   </div>

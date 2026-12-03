@@ -1,16 +1,21 @@
-"""Dish photos: admins upload one (or have the AI make one), and the app shows it on the dish's card and recipe page."""
+"""Dish photos: every recipe-book dish has a real, credited photo built in; admins can upload their own instead."""
 import html
 import io
-from types import SimpleNamespace
+import re
+from pathlib import Path
 
 import pytest
+from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from PIL import Image
 
-from kitchen import ai, photos
+from kitchen import engine, photos
 from kitchen.models import RecipePhoto
 from .conftest import Api
-from .test_api import gemini_error, gemini_errors
+
+PUBLIC = Path(settings.BASE_DIR) / 'public' / 'dishes'
+SOURCES = {'Wikimedia Commons': 'https://commons.wikimedia.org/wiki/File:', 'Flickr': 'https://www.flickr.com/photos/'}
+FREE = re.compile(r'^(CC0|Public domain|CC BY(-SA)? [1-4]\.0)$')
 
 pytestmark = pytest.mark.django_db
 
@@ -44,20 +49,21 @@ def test_an_admin_adds_a_photo_and_everyone_sees_it(admin_client, client):
     page = html.unescape(upload(admin_client).content.decode())
     assert 'Photo added to Dal Tadka' in page and '/photos/dal_tadka-large.webp?v=' in page and 'Photo: Asha' in page
     photo = RecipePhoto.objects.get()
-    assert photo.source == 'upload' and photo.credit == 'Photo: Asha'
+    assert photo.credit == 'Photo: Asha'
 
     catalog = Api().get_json('catalog')[1]
-    assert catalog['photos'] == {'dal_tadka': photo.version}, 'phones learn which dishes have a photo'
+    assert catalog['photos'] == {'dal_tadka': photo.version}, 'phones learn which dishes have their own photo'
+    assert Api().post_json('brain/recipe', {'recipeId': 'dal_tadka'})[1]['photo'] == {'by': 'Photo: Asha'}, 'credited under the photo'
     r = client.get(f'/photos/dal_tadka-small.webp?v={photo.version}')
     assert r.status_code == 200 and r['Content-Type'] == 'image/webp' and 'immutable' in r['Cache-Control']
     assert sizes(b''.join(r))[1] == (480, 360)
     assert 'immutable' not in client.get('/photos/dal_tadka-large.webp')['Cache-Control'], 'without its version, only kept briefly'
     assert client.get('/photos/no_such_dish-small.webp').status_code == 404
 
-    book = admin_client.get('/admin/recipe-book/?photo=yes').content.decode()
-    assert 'Dal Tadka' in book and 'Jeera Rice' not in book and '1 of' in book
+    book = admin_client.get('/admin/recipe-book/').content.decode()
+    assert '(1 your own)' in book and '/photos/dal_tadka-small.webp' in book and '/dishes/dal_tadka-small.webp' not in book
     page = html.unescape(admin_client.post('/admin/recipe-book/dal_tadka/photo/', {'action': 'remove'}, follow=True).content.decode())
-    assert 'The photo of Dal Tadka is removed' in page and not RecipePhoto.objects.exists()
+    assert 'Your photo of Dal Tadka is removed. The app shows its built-in photo again.' in page and not RecipePhoto.objects.exists()
 
 
 def test_bad_photos_are_explained_and_nothing_changes(admin_client):
@@ -73,50 +79,37 @@ def test_family_accounts_cannot_change_photos(make_user):
     assert r.status_code == 302 and not RecipePhoto.objects.exists(), 'sent to sign in as an admin'
 
 
-class FakeImageAI:
-    def __init__(self, data=None, error=None):
-        self.data, self.error, self.calls, self.models = data, error, [], self
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def generate_content(self, *, model, contents, config):
-        self.calls.append({'model': model, 'prompt': contents, 'config': config})
-        if self.error:
-            raise self.error
-        part = SimpleNamespace(inline_data=SimpleNamespace(data=self.data, mime_type='image/png'))
-        return SimpleNamespace(candidates=[SimpleNamespace(content=SimpleNamespace(parts=[part]))])
+def test_every_recipe_book_dish_has_a_real_credited_photo():
+    assert set(photos.BUILT_IN) == {r['id'] for r in engine.ALL_RECIPES}
+    for rid, p in photos.BUILT_IN.items():
+        assert FREE.match(p['license']), (rid, p['license'])
+        assert p['by'] and p['link'].startswith(SOURCES[p['source']]), rid
+        assert p['license_url'] or p['license'] in ('CC0', 'Public domain'), rid
+        for size, shape in (('large', (1200, 900)), ('small', (480, 360))):
+            assert sizes((PUBLIC / f'{rid}-{size}.webp').read_bytes()) == ('WEBP', shape), (rid, size)
+    assert sorted(f.name for f in PUBLIC.iterdir()) == sorted(f'{rid}-{size}.webp' for rid in photos.BUILT_IN for size in ('large', 'small')), \
+        'no stray pictures'
 
 
-@pytest.fixture
-def image_ai(monkeypatch, settings):
-    def install(**kw):
-        fake = FakeImageAI(**kw)
-        settings.AI_PROVIDER = 'gemini'
-        monkeypatch.setenv('GEMINI_API_KEY', 'test-key')
-        monkeypatch.setattr(ai, '_gemini_client', lambda: fake)
-        return fake
-    return install
+def test_phones_get_the_built_in_photos_and_their_credit(api):
+    catalog = api.get_json('catalog')[1]
+    assert catalog['builtInPhotos']['dal_tadka'] == photos.BUILT_IN['dal_tadka']['v'] and catalog['photos'] == {}
+    credit = api.post_json('brain/recipe', {'recipeId': 'dal_tadka'})[1]['photo']
+    built_in = photos.BUILT_IN['dal_tadka']
+    assert credit == {'by': built_in['by'], 'license': built_in['license'], 'licenseUrl': built_in['license_url'], 'link': built_in['link'],
+                      'source': built_in['source']}
 
 
-def test_an_admin_can_have_the_ai_make_a_photo(admin_client, image_ai, settings):
-    fake = image_ai(data=jpeg(1024, 768))
+def test_the_photo_credits_page_names_every_photographer(client):
+    page = html.unescape(client.get('/photo-credits').content.decode())
+    for p in photos.BUILT_IN.values():
+        assert p['by'] in page and p['link'] in page
+    assert '/dishes/dal_tadka-small.webp?v=' in page
+
+
+def test_admins_see_the_built_in_photo_and_can_replace_it(admin_client):
     page = html.unescape(admin_client.get('/admin/recipe-book/dal_tadka/').content.decode())
-    assert 'Make a photo with AI' in page
-    page = html.unescape(admin_client.post('/admin/recipe-book/dal_tadka/photo/', {'action': 'ai'}, follow=True).content.decode())
-    assert 'Made a photo with AI' in page and RecipePhoto.objects.get().source == 'ai'
-    call = fake.calls[0]
-    assert call['model'] == settings.GEMINI_IMAGE_MODEL and 'Dal Tadka' in call['prompt'] and 'No text' in call['prompt']
-
-
-def test_the_free_gemini_plan_says_photos_need_a_paid_plan(admin_client, image_ai):
-    image_ai(error=gemini_error(gemini_errors.ClientError, 429, 'Quota exceeded for metric: free_tier_requests, limit: 0, model: x'))
-    page = html.unescape(admin_client.post('/admin/recipe-book/dal_tadka/photo/', {'action': 'ai'}, follow=True).content.decode())
-    assert 'needs a paid Gemini plan' in page and not RecipePhoto.objects.exists()
-
-
-def test_no_ai_photo_button_without_gemini(admin_client):
-    assert 'Make a photo with AI' not in admin_client.get('/admin/recipe-book/dal_tadka/').content.decode()
+    assert '/dishes/dal_tadka-large.webp?v=' in page and 'Built-in photo by' in page and 'Replace the photo' in page
+    assert 'with AI' not in page, 'no AI-made photos'
+    book = admin_client.get('/admin/recipe-book/').content.decode()
+    assert f'{len(photos.BUILT_IN)} of {len(photos.BUILT_IN)} have a photo' in book and '/dishes/jeera_rice-small.webp' in book

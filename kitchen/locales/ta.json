@@ -1055,6 +1055,7 @@
 "Phone": "தொலைபேசி",
 "Phone sign-in is not set up on this server yet. Please use email.": "இந்த சர்வரில் தொலைபேசி உள்நுழைவு இன்னும் அமைக்கப்படவில்லை. மின்னஞ்சலைப் பயன்படுத்துங்கள்.",
 "Photo of your pan": "உங்கள் வாணலியின் படம்",
+"Photo: {by}": "புகைப்படம்: {by}",
 "Pick from the list": "பட்டியலிலிருந்து தேர்ந்தெடு",
 "Pick up where you left off": "நிறுத்திய இடத்திலிருந்து தொடருங்கள்",
 "Plan": "திட்டம்",

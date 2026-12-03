@@ -44,7 +44,7 @@ def public_catalog():
         'rescues': engine.RESCUES,
         'announcements': [{'id': str(a.pk), 'text': a.text} for a in Announcement.objects.filter(active=True)],
         'festivals': festivals(),
-        'photos': photos.versions(),
+        'photos': photos.versions(), 'builtInPhotos': photos.built_in_versions(),
         'goals': GOALS, 'ageGroups': AGE_GROUPS,
     }
 

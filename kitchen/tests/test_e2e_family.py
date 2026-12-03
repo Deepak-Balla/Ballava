@@ -150,6 +150,10 @@ def test_menu_for_the_cook_in_hindi(page):
 def test_one_meal_many_plates(page, site):
     page.goto(site + '#/recipe/kanda_poha')
     page.get_by_text('One meal, many plates').wait_for()
+    # A real photo of the dish, with who took it.
+    assert page.locator('.dish-photo.hero img').get_attribute('src').startswith('dishes/kanda_poha-large.webp?v=')
+    page.locator('.photo-credit', has_text='Wikimedia Commons').wait_for()
+    page.wait_for_function("() => document.querySelector('.dish-photo.hero img')?.naturalWidth === 1200")  # it really loads
     page.locator('.plates').get_by_text('Dadaji:').wait_for()
     page.locator('.plates').get_by_text(re.compile('smaller portion')).wait_for()
     snap(page, '23-plates')
@@ -314,7 +318,7 @@ def vrat_names(p):
 def meals_of(p, day):
     """The day's three main dishes (not tiffins or the fasting people's own meals)."""
     return day.evaluate("""d => [...d.querySelectorAll('.plan-row')].filter(r => ['Breakfast', 'Lunch', 'Dinner'].includes(r.querySelector('.plan-slot').textContent))
-      .map(r => [...r.querySelector('.plan-dish').childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim())""")
+      .map(r => [...r.querySelector('.plan-dish > span').childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim())""")
 
 
 def test_festival_added_by_an_admin_shows_without_a_reload(page, device, site):

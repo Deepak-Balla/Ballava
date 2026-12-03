@@ -43,7 +43,7 @@
   <span class="b-badge custom">{{ counts.custom }} added by admins</span>
   <span class="b-badge hidden">{{ counts.hidden }} hidden</span>
   <span class="b-badge draft">{{ counts.draft }} drafts not live</span>
-  <a class="b-badge" href="?photo=no">📷 {{ counts.photos }} of {{ total }} have a photo</a>
+  <a class="b-badge" href="?photo=no">📷 {{ counts.photos }} of {{ total }} have a photo{% if counts.uploaded %} ({{ counts.uploaded }} your own){% endif %}</a>
 </div>
 
 <div class="b-table-wrap">
@@ -52,7 +52,7 @@
   <tbody>
   {% for e in entries %}
     <tr>
-      <td class="b-thumb-cell">{% if e.photo %}<img class="b-thumb" src="/photos/{{ e.id }}-small.webp?v={{ e.photo }}" alt="" loading="lazy">{% else %}<a class="b-thumb b-thumb-empty" href="{% url 'admin:recipe_detail' e.id %}#photo" title="Add a photo">📷</a>{% endif %}</td>
+      <td class="b-thumb-cell">{% if e.photo %}<img class="b-thumb" src="/photos/{{ e.id }}-small.webp?v={{ e.photo }}" alt="" loading="lazy">{% elif e.built_in_photo %}<img class="b-thumb" src="/dishes/{{ e.id }}-small.webp?v={{ e.built_in_photo.v }}" alt="" loading="lazy">{% else %}<a class="b-thumb b-thumb-empty" href="{% url 'admin:recipe_detail' e.id %}#photo" title="Add a photo">📷</a>{% endif %}</td>
       <td><a class="b-name" href="{% url 'admin:recipe_detail' e.id %}">{{ e.r.name }}</a><div class="b-sub">{% if e.r.alt %}{{ e.r.alt }} · {% endif %}{{ e.r.cuisine }} · <code>{{ e.id }}</code></div></td>
       <td>{{ e.meals }}</td>
       <td class="num">{{ e.r.time }} min</td>

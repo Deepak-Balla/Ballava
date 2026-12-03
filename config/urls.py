@@ -11,6 +11,7 @@ urlpatterns = [
     # Short voting links, as shared on WhatsApp: /v/<ballot> or /v/<ballot>/<meal>-<dish>
     path('v/<slug:group>', api.vote_link),
     path('privacy', pages.privacy, name='privacy'),
+    path('photo-credits', pages.photo_credits, name='photo_credits'),
     re_path(r'^photos/(?P<recipe_id>[\w-]{1,40})-(?P<size>large|small)\.webp$', pages.photo, name='photo'),
     re_path(r'^v/(?P<group>[\w-]+)/(?P<choice>\d+-\d+)$', api.vote_link),
     # Browsers ask for /favicon.ico on every page, including the admin portal.

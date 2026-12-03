@@ -17,7 +17,6 @@ class Migration(migrations.Migration):
                 ('recipe_id', models.CharField(max_length=40, unique=True, verbose_name='Recipe')),
                 ('large', models.BinaryField()),
                 ('small', models.BinaryField()),
-                ('source', models.CharField(choices=[('upload', 'Uploaded'), ('ai', 'Made with AI')], default='upload', max_length=10)),
                 ('credit', models.CharField(blank=True, help_text='Who took it, if they should be credited.', max_length=120)),
                 ('updated_at', models.DateTimeField(auto_now=True)),
             ],

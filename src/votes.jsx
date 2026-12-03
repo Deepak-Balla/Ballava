@@ -3,7 +3,7 @@
 // favourites, with no account needed. (WhatsApp doesn't let other apps create its own polls or read their results.)
 // Results show in the app as they come in, and one tap puts the winners in the plan.
 import React, { useEffect, useRef, useState } from 'react';
-import { SLOTS, SLOT_LABEL, addDays, dayKey, slotNow } from './catalog.js';
+import { SLOTS, SLOT_LABEL, addDays, dayKey, photoUrl, slotNow } from './catalog.js';
 import { api, brain, go, whatsappLink } from './lib.js';
 import { dayLabel } from './fasting.jsx';
 import { DietDot } from './ui.jsx';
@@ -94,6 +94,7 @@ export function MealVote({ meal, onVote, title = mealLabel(meal), facts = false 
       {meal.options.map(o => (
         <button key={o.id} className={'vote-option' + (meal.mine === o.id ? " on" : '')} disabled={meal.closed || !onVote} aria-pressed={meal.mine === o.id} onClick={() => onVote(meal, o.id)}>
           <span className="vote-bar" style={{ width: `${(o.votes / most) * 100}%` }} aria-hidden="true" />
+          {photoUrl(o.id) && <img className="vote-photo" src={photoUrl(o.id)} alt="" loading="lazy" decoding="async" />}
           <span className="vote-name">
             <span>{meal.leaders.includes(o.id) ? '🏆 ' : ''}{o.name}</span>
             {facts && o.time != null && <small><DietDot diet={o.diet} /> {o.kcal != null ? `${t('{kcal} kcal', { kcal: o.kcal })} · ` : ''}{t('{time} min', { time: o.time })}</small>}

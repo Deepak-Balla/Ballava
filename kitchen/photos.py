@@ -1,14 +1,24 @@
-"""Dish photos: an admin uploads one (or has the AI make one), and every phone shows it on the dish's card and recipe page.
+"""Dish photos: real photos, so anyone can see what a dish looks like.
 
-Each photo is cropped to 4:3 and stored twice, as WebP: 1200 x 900 for the recipe page and 480 x 360 for cards. The catalog
-tells phones which dishes have a photo (and its version), and they load /photos/<recipe>-<size>.webp?v=<version>, which
-browsers and the offline cache keep until it changes.
+Every recipe-book dish has a built-in photo: freely licensed (Creative Commons or public domain), from Wikimedia Commons or
+Flickr, with who took it, its licence and where it came from in kitchen/data/dish_photos.json. The pictures themselves are public/dishes/<recipe>-<size>.webp.
+
+An admin can upload their own photo of any dish (in the admin portal): it replaces the built-in one, and removing it brings the
+built-in one back. Uploads are cropped to 4:3 and stored twice, as WebP, in the database: 1200 x 900 for the recipe page and
+480 x 360 for cards, served at /photos/<recipe>-<size>.webp.
+
+The catalog tells phones which dishes have which photo, with a version, so browsers and the offline cache keep each one until
+it changes.
 """
 import io
+import json
+from pathlib import Path
 
 from django.db import transaction
 
 from .models import RecipePhoto
+
+BUILT_IN = json.loads((Path(__file__).resolve().parent / 'data' / 'dish_photos.json').read_text(encoding='utf-8'))
 
 SIZES = {'large': (1200, 900), 'small': (480, 360)}
 MOST_BYTES = 15 * 1024 * 1024
@@ -47,14 +57,28 @@ def prepare(data):
     return out
 
 
-def save(recipe_id, data, source=RecipePhoto.UPLOAD, credit=''):
-    """Store a dish's photo (replacing any it had). Returns the RecipePhoto."""
+def save(recipe_id, data, credit=''):
+    """Store an admin's photo of a dish (replacing any they added before). Returns the RecipePhoto."""
     sizes = prepare(data)
     with transaction.atomic():
-        photo, _ = RecipePhoto.objects.update_or_create(recipe_id=recipe_id, defaults={**sizes, 'source': source, 'credit': credit[:120]})
+        photo, _ = RecipePhoto.objects.update_or_create(recipe_id=recipe_id, defaults={**sizes, 'credit': credit[:120]})
     return photo
 
 
 def versions():
-    """{recipe id: version} for every dish with a photo: what the phone needs to show them."""
+    """{recipe id: version} for every dish with an uploaded photo."""
     return {pid: int(at.timestamp()) for pid, at in RecipePhoto.objects.values_list('recipe_id', 'updated_at')}
+
+
+def built_in_versions():
+    """{recipe id: version} for every dish with a built-in photo."""
+    return {pid: p['v'] for pid, p in BUILT_IN.items()}
+
+
+def credit(recipe_id):
+    """Who to thank for the photo the app shows for this dish, for the line under it. None when there's nothing to say."""
+    row = RecipePhoto.objects.filter(recipe_id=recipe_id).values('credit').first()
+    if row is not None:
+        return {'by': row['credit']} if row['credit'] else None
+    p = BUILT_IN.get(recipe_id)
+    return p and {'by': p['by'], 'license': p['license'], 'licenseUrl': p['license_url'], 'link': p['link'], 'source': p['source']}

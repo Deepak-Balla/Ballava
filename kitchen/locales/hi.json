@@ -1055,6 +1055,7 @@
 "Phone": "फ़ोन",
 "Phone sign-in is not set up on this server yet. Please use email.": "इस सर्वर पर अभी फ़ोन से साइन इन चालू नहीं है। कृपया ईमेल इस्तेमाल करें।",
 "Photo of your pan": "आपकी कड़ाही की फ़ोटो",
+"Photo: {by}": "फ़ोटो: {by}",
 "Pick from the list": "सूची से चुनें",
 "Pick up where you left off": "जहाँ छोड़ा था वहीं से शुरू करें",
 "Plan": "योजना",

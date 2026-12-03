@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { SLOTS, SLOT_LABEL, WEEKDAYS, addDays, dayKey, getCatalog } from '../catalog.js';
-import { Header, DietDot, Empty, ingName } from '../ui.jsx';
+import { Header, DietDot, DishPhoto, Empty, ingName } from '../ui.jsx';
 import { brain, go, useBrain, whatsappLink } from '../lib.js';
 import { FastToggle, FestivalCard, fastingActions, fastsText, festivalsOn, planNeedsFast } from '../fasting.jsx';
 import { ShareSheet, VoteResults, ballotOf, useBallots } from '../votes.jsx';
@@ -81,7 +81,10 @@ function Row({ label, recipe, locked, onLock, onSwap, onCooked, cooked }) {
     <div className="plan-row">
       <span className="plan-slot">{label}</span>
       {recipe ? (
-        <button className="plan-dish" onClick={() => go('recipe/' + recipe.id)}><DietDot diet={recipe.diet} /> {recipe.name} <span className="muted small">{t('{time} min', { time: recipe.time })}</span></button>
+        <button className="plan-dish" onClick={() => go('recipe/' + recipe.id)}>
+          <DishPhoto recipe={recipe} className="mini" />
+          <span><DietDot diet={recipe.diet} /> {recipe.name} <span className="muted small">{t('{time} min', { time: recipe.time })}</span></span>
+        </button>
       ) : <span className="muted plan-dish">{t("Nothing suitable found")}</span>}
       <span className="plan-actions">
         {onCooked && recipe && (cooked ? <span className="pill good" title={t("Logged")}>✓</span> : <button className="icon-btn sm" onClick={onCooked} aria-label={t("Mark {name} as cooked", { name: recipe.name })}>✓</button>)}

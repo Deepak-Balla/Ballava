@@ -174,7 +174,6 @@ LOGGING = {
 AI_PROVIDER = os.environ.get('AI_PROVIDER', 'claude').strip().lower()
 ANTHROPIC_MODEL = os.environ.get('ANTHROPIC_MODEL', 'claude-sonnet-5-5')
 GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-3.5-flash-lite')
-GEMINI_IMAGE_MODEL = os.environ.get('GEMINI_IMAGE_MODEL', 'gemini-3.1-flash-image')  # dish photos (admins); needs a paid Gemini plan
 AI_RATE_LIMIT = int(os.environ.get('AI_RATE_LIMIT', '10'))
 SIGNUP_RATE_LIMIT = int(os.environ.get('SIGNUP_RATE_LIMIT', '20'))
 # The address other people can open, for links shared on WhatsApp (e.g. https://ballava.example.com).

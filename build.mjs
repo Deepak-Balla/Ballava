@@ -21,7 +21,7 @@ function copyPublic() {
   for (const f of readdirSync('public')) {
     const src = join('public', f), dst = join(out, f);
     if (/\.(html|js|webmanifest)$/.test(f)) writeFileSync(dst, readFileSync(src, 'utf8').replaceAll('__BUILD__', stamp));
-    else cpSync(src, dst);
+    else cpSync(src, dst, { recursive: true });  // folders too: public/dishes/ holds the dish photos
   }
 }
 

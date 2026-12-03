@@ -199,13 +199,11 @@ class Ingredient(models.Model):
 
 
 class RecipePhoto(models.Model):
-    """A photo of a dish, built-in or added by admins (kitchen/photos.py). Kept in the database, already resized, so it survives
-    redeploys and is in backups. Until a dish has one, the app shows a tile with a fitting emoji."""
-    UPLOAD, AI = 'upload', 'ai'
+    """A dish photo an admin uploaded (kitchen/photos.py). It replaces the dish's built-in photo, if it has one. Kept in the
+    database, already resized, so it survives redeploys and is in backups."""
     recipe_id = models.CharField('Recipe', max_length=40, unique=True)
     large = models.BinaryField(editable=False)  # 1200 x 900 WebP, for the recipe page
     small = models.BinaryField(editable=False)  # 480 x 360 WebP, for dish cards
-    source = models.CharField(max_length=10, choices=[(UPLOAD, 'Uploaded'), (AI, 'Made with AI')], default=UPLOAD)
     credit = models.CharField(max_length=120, blank=True, help_text='Who took it, if they should be credited.')
     updated_at = models.DateTimeField(auto_now=True)
 

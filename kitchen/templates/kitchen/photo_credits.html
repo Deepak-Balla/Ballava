@@ -1,0 +1,67 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo credits · Ballava</title>
+<meta name="description" content="Who took the dish photos in Ballava, and their licences.">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+@font-face { font-family: 'Fraunces Variable'; font-weight: 100 900; font-display: swap; src: url({% static 'kitchen/fonts/fraunces-latin.woff2' %}) format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans Variable'; font-weight: 200 800; font-display: swap; src: url({% static 'kitchen/fonts/plus-jakarta-sans-latin.woff2' %}) format('woff2'); }
+:root { --bg: #fbf6f0; --ink: #2b2420; --muted: #6f625a; --accent: #b4532a; --line: rgba(120, 70, 35, .12); --card: rgba(255, 255, 255, .86); color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root { --bg: #16120f; --ink: #f1e8df; --muted: #b3a59a; --accent: #e8935f; --line: rgba(255, 255, 255, .09); --card: rgba(40, 32, 26, .8); } }
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; color: var(--ink); font: 1rem/1.65 'Plus Jakarta Sans Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: radial-gradient(44rem 30rem at -10% -10%, rgba(180, 83, 42, .14), transparent 70%), radial-gradient(36rem 26rem at 110% 0%, rgba(240, 178, 88, .16), transparent 70%) no-repeat var(--bg); }
+main { max-width: 760px; margin: 0 auto; padding: 28px 18px 64px; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font: 650 1.3rem 'Fraunces Variable', Georgia, serif; }
+.mark { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; color: #fff; background: linear-gradient(140deg, #d0773e, #b4532a 55%, #8f3f1e); font-size: 1.05rem; }
+.back { color: var(--accent); font-weight: 650; text-decoration: none; }
+h1 { font: 650 2.3rem/1.15 'Fraunces Variable', Georgia, serif; letter-spacing: -.02em; margin: 8px 0 6px; }
+h2 { font: 650 1.35rem/1.3 'Fraunces Variable', Georgia, serif; margin: 0 0 8px; }
+.lead { color: var(--muted); margin: 0 0 22px; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; margin: 14px 0; }
+ul { padding-left: 20px; margin: 8px 0; }
+li { margin: 4px 0; }
+p { margin: 8px 0; }
+a { color: var(--accent); text-underline-offset: 3px; }
+.short { background: linear-gradient(135deg, rgba(180, 83, 42, .12), rgba(240, 178, 88, .1)); }
+.muted { color: var(--muted); font-size: .9rem; }
+.credits { list-style: none; padding: 0; display: grid; gap: 10px; }
+.credits li { display: grid; grid-template-columns: 96px 1fr; gap: 14px; align-items: center; background: var(--card); border: 1px solid var(--line);
+  border-radius: 16px; padding: 10px; margin: 0; }
+.credits img { width: 96px; height: 72px; object-fit: cover; border-radius: 10px; display: block; }
+.credits b { display: block; }
+.credits span { color: var(--muted); font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <a class="brand" href="/"><span class="mark" aria-hidden="true">B</span>Ballava</a>
+    <a class="back" href="/">Back to the app</a>
+  </div>
+
+  <h1>Photo credits</h1>
+  <p class="lead">The dish photos in Ballava are real photos, taken by the people below and shared under free licences on Wikimedia Commons and Flickr.
+    Thank you to every one of them. Ballava crops and resizes them; photos under a "BY-SA" licence are shared on under the same licence.</p>
+
+  <ul class="credits">
+  {% for p in rows %}
+    <li id="{{ p.id }}">
+      <img src="/dishes/{{ p.id }}-small.webp?v={{ p.v }}" alt="" loading="lazy" width="96" height="72">
+      <div>
+        <b>{{ p.name }}</b>
+        <span>Photo by {{ p.by }} · {% if p.license_url %}<a href="{{ p.license_url }}" rel="noopener license">{{ p.license }}</a>{% else %}{{ p.license }}{% endif %}
+          · <a href="{{ p.link }}" rel="noopener">{{ p.source }}</a></span>
+      </div>
+    </li>
+  {% endfor %}
+  </ul>
+  <p class="muted">Photos that admins of this Ballava upload themselves are credited under the photo in the app.</p>
+</main>
+</body>
+</html>

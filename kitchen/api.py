@@ -24,7 +24,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 
-from . import accounts, ai, assistant, catalog, cooking, dishnames, engine, i18n, missing, planner, retention, supabase
+from . import accounts, ai, assistant, catalog, cooking, dishnames, engine, i18n, missing, photos, planner, retention, supabase
 from .models import AiUsage, ChatThread, FamilyData, Household, Poll, Profile, SupportMessage, SupportRequest, Vote
 from .security import ApiError, auth_config, check_code, clear_limit, client_ip, limited, request_code
 
@@ -964,6 +964,7 @@ def recipe_info(request, body):
         'lastDays': planner.repeat_check(recipe, ctx['log'], today, (), ctx['extra'])['lastDays'],
         'leftovers': planner.leftover_chains(recipe),
         'shareText': engine.recipe_text(recipe),
+        'photo': photos.credit(recipe['id']),
     }
 
 

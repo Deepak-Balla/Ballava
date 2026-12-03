@@ -245,9 +245,16 @@ You can type kitchen items in Hindi, Telugu or Tamil, like "टमाटर, प
 
 ## Dish photos
 
-Admins add photos in the admin portal: **Recipe book → a dish → 📷 Photo**. Upload a JPEG, PNG or WebP (at least 600 pixels wide, at most 15 MB). Ballava makes a large and a small version and saves them in the database, so they survive restarts on Render too. The app shows the photo within a minute. Dishes without a photo keep their picture tile.
+Every recipe-book dish shows a **real photo**, so anyone can see what it looks like before they cook it. You see them on the dish cards, on each recipe's page, in Chef's answers and in the family vote.
 
-**✨ Make a photo with AI** draws a photo of the dish. It needs Gemini on a **paid** plan, because the free tier doesn't make pictures. Check every AI photo before you leave it up: it shows what the dish *could* look like, not a photo of your cook's food. Choose the model with `GEMINI_IMAGE_MODEL`.
+- **Where they come from:** Wikimedia Commons and Flickr (found through [Openverse](https://openverse.org)). The photographers share them under free licences (Creative Commons or public domain) that allow use in apps, on condition that they are named. Photos under "non-commercial" or "no changes" licences were left out.
+- **Credits:** each recipe's page names the photographer and the licence under the photo. **/photo-credits** lists them all, and the privacy page links to it.
+- **The files:** `public/dishes/` holds the photos (a large and a small WebP of each), and `kitchen/data/dish_photos.json` holds who took each one.
+- **No AI pictures:** none of the photos are AI-made, and the admin portal no longer makes them.
+
+**Your own photo:** in the admin portal, open **Recipe book → a dish → 📷 Photo**. Upload a JPEG, PNG or WebP, at least 600 pixels wide and at most 15 MB. It replaces the built-in photo, and the app shows it within a minute. Ballava saves a large and a small version in the database, so they survive restarts on Render too. **Remove your photo** brings the built-in one back. Only upload photos you took, or have the right to use.
+
+Dishes added by admins, and dishes the AI writes in Recipe Studio, show a picture tile until an admin uploads a photo.
 
 ## Privacy policy
 
@@ -255,7 +262,7 @@ Ballava has a privacy page at **/privacy**. It is linked from the sign-in screen
 
 Have a lawyer read it before the app is used by people outside your family. India's DPDP Act applies to health details like diets and allergies.
 
-**Updating from an older version:** photos need a new library (Pillow) and a new table.
+**Updating from an older version:** photo uploads need a new library (Pillow) and a new table.
 - **Without Docker:** run `.venv\Scripts\pip install -r requirements.txt`, then `.venv\Scripts\python manage.py migrate`.
 - **Docker and Render:** both happen on their own when you rebuild (`docker compose up --build`) or deploy.
 
@@ -337,7 +344,7 @@ ballava/
 │   ├── data/              ← recipes, ingredients (with Hindi/Telugu/Tamil names), nutrition per 100 g, Bachao fixes
 │   ├── locales/           ← the app in Hindi, Telugu and Tamil (used by the server and the phone screens)
 │   ├── i18n.py            ← picks the words for each request's language
-│   ├── pages.py, photos.py ← the privacy page, and dish photos (resized and kept in the database)
+│   ├── pages.py, photos.py ← the privacy and photo-credits pages; dish photos (built-in ones, and ones admins upload)
 │   ├── templates/, static/ ← the admin portal's look, dashboard, recipe book and ingredient pages, the privacy page
 │   ├── engine.py          ← understanding what people type, matching dishes, family rules
 │   ├── planner.py         ← weekly plans, no repeats, goals, plates, tiffins, dashboard, Chef's built-in answers (when AI is off)
@@ -350,7 +357,7 @@ ballava/
 │   ├── security.py        ← rate limits and phone codes
 │   └── tests/             ← pytest checks and real-browser tests
 ├── src/                   ← the phone screens (React, JavaScript)
-├── public/                ← page skeleton, icons, offline support
+├── public/                ← page skeleton, icons, offline support, and dishes/ (the built-in dish photos)
 ├── dist/                  ← the built screens Django serves (made by `npm run build`)
 ├── data/                  ← the database and secret key (created when you run it; back it up)
 └── legacy_js/             ← the old JavaScript server, kept for reference (safe to delete)
