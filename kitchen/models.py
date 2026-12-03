@@ -198,6 +198,25 @@ class Ingredient(models.Model):
         return raw
 
 
+class RecipePhoto(models.Model):
+    """A photo of a dish, built-in or added by admins (kitchen/photos.py). Kept in the database, already resized, so it survives
+    redeploys and is in backups. Until a dish has one, the app shows a tile with a fitting emoji."""
+    UPLOAD, AI = 'upload', 'ai'
+    recipe_id = models.CharField('Recipe', max_length=40, unique=True)
+    large = models.BinaryField(editable=False)  # 1200 x 900 WebP, for the recipe page
+    small = models.BinaryField(editable=False)  # 480 x 360 WebP, for dish cards
+    source = models.CharField(max_length=10, choices=[(UPLOAD, 'Uploaded'), (AI, 'Made with AI')], default=UPLOAD)
+    credit = models.CharField(max_length=120, blank=True, help_text='Who took it, if they should be credited.')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f'Photo of {self.recipe_id}'
+
+    @property
+    def version(self):
+        return int(self.updated_at.timestamp())
+
+
 class MissingIngredient(models.Model):
     """Something families put in their kitchen that isn't in Ballava's ingredient list yet ('kohlrabi'), so admins can
     add it (kitchen/missing.py). Admins see how many families added it, never which ones."""

@@ -158,6 +158,7 @@ What the Docker setup does: it builds the phone screens with Node.js, installs P
 - **Add or change a recipe:** use the admin portal, with no code at all. (The built-in ones are in `kitchen/data/recipes.py` and `recipes_more.py`; the format is explained at the top of the file.) Then run `pytest`. It tells you if a recipe has a typo or a wrong tag.
 - **Add an ingredient or a local name:** `kitchen/data/ingredients.py`, as comma-separated other names. Give every new ingredient a row in `kitchen/data/nutrition.py` too (calories per 100 g and what a cup or piece weighs); a test checks that none are missing.
 - **Add a Bachao fix:** `kitchen/data/rescue.py`.
+- **Change a translation:** `kitchen/locales/hi.json`, `te.json` and `ta.json` (Hindi, Telugu, Tamil). Each line is `"English": "translation"`. Keep `{words in braces}` and `<b>…</b>` exactly as they are. Then run `pytest`, which checks every file, and `npm run build`. A new recipe, or a step an admin changes, shows in English until it has a line of its own.
 - **Change how dishes are chosen:** `kitchen/engine.py` (matching) and `kitchen/planner.py` (weekly plans, no repeats, family goals, dashboard).
 - **Change a screen or colours:** files in `src/` (colours are at the top of `src/styles.css`). This needs **Node.js** (https://nodejs.org, LTS). Once: `npm install`. Then `npm run build` (or `npm run dev` to rebuild every time you save). Refresh the browser to see changes.
 - **Change the database tables:** edit `kitchen/models.py`, then run `python manage.py makemigrations` and `python manage.py migrate`.
@@ -222,6 +223,41 @@ Saved in your account, so they follow you to every device:
 - **Food and health:** vegetarian dishes only, daily calorie goal, and a link to family diets and allergies.
 - **Chef:** short, normal or detailed answers; reply in English, Hindi, Telugu or Tamil (or the language you write in); delete all chats.
 - **Your data:** the 6-month rule, and download or delete your data. **Reset settings** puts everything back.
+
+## Hindi, Telugu and Tamil
+
+Pick a language in **More** (or Settings). The whole app changes:
+- menus, buttons, messages and errors from the server;
+- every recipe-book dish: its name, ingredients, amounts, steps and safety notes;
+- Bachao fixes, festivals, day and month names;
+- the steps read aloud in cook mode, the hands-free answers and the camera check.
+
+Chef already answers in the language you choose under Settings → Chef.
+
+Three things stay in English for now:
+- **Hands-free commands** are still said in English (or Hinglish): next, back, timer, whistle, done.
+- **Dishes the AI writes** in Recipe Studio stay in English.
+- **New recipes and edited steps** show in English until they are translated (see "Change a translation" above).
+
+You can type kitchen items in Hindi, Telugu or Tamil, like "टमाटर, प्याज़", "ఉల్లిపాయ, టమాటా" or "வெங்காயம், தக்காளி".
+
+**Before you publish:** the translations were written by AI. Ask a native speaker of each language to read through them, especially the recipe steps and safety notes.
+
+## Dish photos
+
+Admins add photos in the admin portal: **Recipe book → a dish → 📷 Photo**. Upload a JPEG, PNG or WebP (at least 600 pixels wide, at most 15 MB). Ballava makes a large and a small version and saves them in the database, so they survive restarts on Render too. The app shows the photo within a minute. Dishes without a photo keep their picture tile.
+
+**✨ Make a photo with AI** draws a photo of the dish. It needs Gemini on a **paid** plan, because the free tier doesn't make pictures. Check every AI photo before you leave it up: it shows what the dish *could* look like, not a photo of your cook's food. Choose the model with `GEMINI_IMAGE_MODEL`.
+
+## Privacy policy
+
+Ballava has a privacy page at **/privacy**. It is linked from the sign-in screen, the agree box, **More** and **Account**. It follows how your server is set up: which AI, which sign-in services and how long data is kept. In `.env`, set `SITE_OWNER` (you, or your company) and `PRIVACY_CONTACT` (an email for data requests). Without them, the page names no one and sends people to **More → Help & support** in the app.
+
+Have a lawyer read it before the app is used by people outside your family. India's DPDP Act applies to health details like diets and allergies.
+
+**Updating from an older version:** photos need a new library (Pillow) and a new table.
+- **Without Docker:** run `.venv\Scripts\pip install -r requirements.txt`, then `.venv\Scripts\python manage.py migrate`.
+- **Docker and Render:** both happen on their own when you rebuild (`docker compose up --build`) or deploy.
 
 ## Use Ballava on your phone
 
@@ -299,7 +335,10 @@ ballava/
 │   └── urls.py            ← /admin, /api/…, and the app itself
 ├── kitchen/               ← the Ballava Django app (all Python)
 │   ├── data/              ← recipes, ingredients (with Hindi/Telugu/Tamil names), nutrition per 100 g, Bachao fixes
-│   ├── templates/, static/ ← the admin portal's look, dashboard, recipe book and ingredient pages
+│   ├── locales/           ← the app in Hindi, Telugu and Tamil (used by the server and the phone screens)
+│   ├── i18n.py            ← picks the words for each request's language
+│   ├── pages.py, photos.py ← the privacy page, and dish photos (resized and kept in the database)
+│   ├── templates/, static/ ← the admin portal's look, dashboard, recipe book and ingredient pages, the privacy page
 │   ├── engine.py          ← understanding what people type, matching dishes, family rules
 │   ├── planner.py         ← weekly plans, no repeats, goals, plates, tiffins, dashboard, Chef's built-in answers (when AI is off)
 │   ├── nutrition.py       ← calories: turns "1/2 cup", "2 cloves" into grams, then kcal per serving

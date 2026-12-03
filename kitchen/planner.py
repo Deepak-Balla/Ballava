@@ -10,7 +10,7 @@ minutes, exactly as the browser reports it (India is -330). It defaults to India
 import re
 from datetime import date as Date, datetime, timedelta, timezone
 
-from . import dishnames
+from . import dishnames, i18n
 from .data.ingredients import ASSUMED, BY_ID
 from .data.rescue import RESCUES
 from .engine import (FLAVOURINGS, LIGHT_KCAL, PROTEIN_G, RECIPE_BY_ID, find_rescue, household_check, match_recipe, now_ms,
@@ -107,7 +107,7 @@ def _category(id_):
 
 
 def _name(id_):
-    return BY_ID.get(id_, {}).get('name', id_)
+    return i18n.ingredient(id_, BY_ID.get(id_, {}).get('name', id_))
 
 
 def mains_of(recipe):
@@ -149,7 +149,7 @@ def groups_of(recipe):
 
 # ---------------------------------------------------- no-repeat scoring
 def _nice_list(ids):
-    return ' and '.join(_name(i).lower() for i in ids)
+    return i18n.t(' and ').join(_name(i).lower() for i in ids)
 
 
 def repeat_check(recipe, log, date, pins=(), extra=None):
@@ -174,12 +174,13 @@ def repeat_check(recipe, log, date, pins=(), extra=None):
         if shared:
             main_hit += 16 if gap <= 1 else 8
             if gap <= 1 and not reasons:
-                reasons.append(f"Had {_nice_list(shared)} {'today' if gap == 0 else 'recently'}")
+                reasons.append(i18n.t('Had {items} today', items=_nice_list(shared)) if gap == 0 else i18n.t('Had {items} recently', items=_nice_list(shared)))
         if gap == 0 and base and base_of(other) == base:
             base_hit += 10
     if last_days is not None and not pinned:
         penalty += 90 if last_days <= 2 else 55 if last_days <= 6 else 20
-        reasons.insert(0, 'Already on the menu today' if last_days == 0 else f"Made {last_days} day{'s' if last_days > 1 else ''} ago")
+        reasons.insert(0, i18n.t('Already on the menu today') if last_days == 0
+                       else i18n.t('Made {days} days ago', days=last_days) if last_days > 1 else i18n.t('Made 1 day ago'))
     penalty += min(main_hit, 32) + min(base_hit, 20)
     return {'penalty': penalty, 'reasons': reasons, 'lastDays': last_days}
 
@@ -198,32 +199,33 @@ def goal_score(recipe, members=()):
         if text not in why:
             why.append(text)
 
+    t = i18n.t
     for m in members:
         goals = m.get('goals') or []
-        who = m.get('name') or 'someone'
+        who = m.get('name') or t('someone')
         if m.get('diabetic') and 'diabetic-friendly' in tags:
             bonus += 10
-            note(f"Good for {who}'s sugar")
+            note(t("Good for {who}'s sugar", who=who))
         if 'bp' in goals and any(uses(i) for i in SALTY):
             bonus -= 14
         if 'weight' in goals:
             if 'high-protein' in tags:
                 bonus += 6
-                note(f'Filling and light for {who}')
+                note(t('Filling and light for {who}', who=who))
             if 'sweet' in tags:
                 bonus -= 15
         if 'pcos' in goals and ('diabetic-friendly' in tags or 'high-protein' in tags):
             bonus += 6
-            note(f'Balanced for {who}')
+            note(t('Balanced for {who}', who=who))
         if 'pregnancy' in goals and ('high-protein' in tags or 'greens' in groups):
             bonus += 6
-            note(f'Protein and iron for {who}')
+            note(t('Protein and iron for {who}', who=who))
         if m.get('age') in ('toddler', 'child') and 'kid-friendly' in tags:
             bonus += 8
-            note(f'{who} will like this')
+            note(t('{who} will like this', who=who))
         if any(uses(i) for i in m.get('likes') or []):
             bonus += 6
-            note(f'{who} loves this')
+            note(t('{who} loves this', who=who))
         if any(uses(i) for i in m.get('dislikes') or []):
             bonus -= 22
     return {'bonus': bonus, 'why': why}
@@ -244,32 +246,33 @@ def plates_for(recipe, members=()):
         return any((optional is None or it['optional'] == optional) and any(i in ids for i in it['options']) for it in recipe['ingredients'])
 
     base = base_of(recipe)
+    t = i18n.t
     for m in members:
-        who = m.get('name') or 'Someone'
+        who = m.get('name') or t('Someone')
         goals = m.get('goals') or []
         if m.get('spice') and m['spice'] < recipe['spice'] and recipe['hasChilli']:
-            add(who, 'Take out their portion before adding chilli.')
+            add(who, t('Take out their portion before adding chilli.'))
         if m.get('age') == 'toddler':
-            add(who, 'Take out their portion before salt and chilli go in, and mash it well.')
+            add(who, t('Take out their portion before salt and chilli go in, and mash it well.'))
             if uses(['peanuts', 'cashew']):
-                add(who, 'Leave out whole nuts, as they can cause choking.')
+                add(who, t('Leave out whole nuts, as they can cause choking.'))
         if m.get('age') == 'senior' and recipe['time'] > 0 and uses(['rice', 'leftover_rice', 'toor_dal', 'moong_dal', 'chana_dal']):
-            add(who, 'Cook their portion a little softer if chewing is hard.')
+            add(who, t('Cook their portion a little softer if chewing is hard.'))
         if 'bp' in goals:
-            add(who, 'Salt their portion lightly and add lemon for flavour instead.')
+            add(who, t('Salt their portion lightly and add lemon for flavour instead.'))
         if m.get('diabetic') and base in ('rice', 'wheat'):
-            add(who, 'Serve a smaller portion of rice or roti, with more dal and sabzi.')
+            add(who, t('Serve a smaller portion of rice or roti, with more dal and sabzi.'))
         if 'weight' in goals and uses(['ghee', 'butter', 'cream']):
-            add(who, 'Use less ghee, butter or cream on their plate.')
+            add(who, t('Use less ghee, butter or cream on their plate.'))
         if 'pregnancy' in goals and recipe['diet'] != 'veg':
-            add(who, 'Make sure meat, fish and eggs are fully cooked.')
+            add(who, t('Make sure meat, fish and eggs are fully cooked.'))
         for id_ in m.get('dislikes') or []:
             if uses([id_], True):
-                add(who, f'Leave out {_name(id_).lower()} from their portion.')
+                add(who, t('Leave out {item} from their portion.', item=_name(id_).lower()))
         opt_allergen = next((a for a in m.get('allergies') or [] if any(
             it['optional'] and any(a in BY_ID.get(i, {}).get('allergens', []) for i in it['options']) for it in recipe['ingredients'])), None)
         if opt_allergen:
-            add(who, f'Skip the optional {opt_allergen} items, they are allergic.')
+            add(who, t('Skip the optional {allergen} items, they are allergic.', allergen=t(opt_allergen)))
     return plates
 
 
@@ -336,16 +339,16 @@ def recommend(pantry=(), members=(), ratings=None, log=(), pins=(), filters=None
                 score -= 20 if slot in ('lunch', 'dinner') else 8
         why = []
         if only_vrat:
-            why.append('Good for your fast')
+            why.append(i18n.t('Good for your fast'))
         if pin:
-            why.append(f'Your {WEEKDAYS[weekday]} favourite')
+            why.append(i18n.t('Your {day} favourite', day=i18n.t(WEEKDAYS[weekday])))
         if m['usesSoon']:
-            why.append(f"Uses up {_nice_list(m['usesSoon'])}")
+            why.append(i18n.t('Uses up {items}', items=_nice_list(m['usesSoon'])))
         why.extend(goal['why'])
         if rating and rating >= 4:
-            why.append('Your family rated this highly')
+            why.append(i18n.t('Your family rated this highly'))
         if not m['majorMissing']:
-            why.append('You have everything')
+            why.append(i18n.t('You have everything'))
         out.append({'recipe': recipe, **m, 'coverage': coverage, 'score': score, 'why': why[:3], 'repeat': rep, 'notes': house['notes']})
     out.sort(key=lambda r: (-r['score'], r['recipe']['time']))
     return out
@@ -632,18 +635,18 @@ def dashboard(history=(), now=None, days=7, extra=None, tz=INDIA):
         for g in ('greens', 'vegetables', 'protein'):
             gap = last_group.get(g)
             if gap is None:
-                insights.append({'kind': 'tip', 'text': f'No {GROUP_TEXT[g]} logged yet. Want to add some this week?', 'group': g})
+                insights.append({'kind': 'tip', 'text': i18n.t('No {group} logged yet. Want to add some this week?', group=i18n.t(GROUP_TEXT[g])), 'group': g})
             elif gap >= 4:
-                insights.append({'kind': 'tip', 'text': f'No {GROUP_TEXT[g]} in {gap} days. Want to add some tomorrow?', 'group': g})
+                insights.append({'kind': 'tip', 'text': i18n.t('No {group} in {days} days. Want to add some tomorrow?', group=i18n.t(GROUP_TEXT[g]), days=gap), 'group': g})
         for r in repeats[:1]:
-            insights.append({'kind': 'tip', 'text': f"{r['name']} was made {r['week']} times this week. Time for a change?"})
+            insights.append({'kind': 'tip', 'text': i18n.t('{dish} was made {count} times this week. Time for a change?', dish=i18n.dish(r['id'], r['name']), count=r['week'])})
         for r in missed[:2]:
-            insights.append({'kind': 'idea', 'text': f"You haven't made {r['name']} in {days_between(r['last'], today)} days. It was a family favourite.",
-                             'recipeId': r['id']})
+            insights.append({'kind': 'idea', 'text': i18n.t("You haven't made {dish} in {days} days. It was a family favourite.", dish=i18n.dish(r['id'], r['name']),
+                                                            days=days_between(r['last'], today)), 'recipeId': r['id']})
         if variety is not None and variety >= 80 and len(recent) >= 5:
-            insights.append({'kind': 'good', 'text': f'Lovely variety! {len(recent_names)} different dishes this week.'})
+            insights.append({'kind': 'good', 'text': i18n.t('Lovely variety! {count} different dishes this week.', count=len(recent_names))})
         if groups['greens'] + groups['vegetables'] >= 4:
-            insights.append({'kind': 'good', 'text': 'Plenty of vegetables on the table this week.'})
+            insights.append({'kind': 'good', 'text': i18n.t('Plenty of vegetables on the table this week.')})
 
     by_day = {}
     for e in log:

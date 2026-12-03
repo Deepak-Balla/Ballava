@@ -5,28 +5,26 @@ import React, { useState } from 'react';
 import { WEEKDAYS, SLOTS, SLOT_LABEL, dayKey, daysLeft, useSoon } from '../catalog.js';
 import { Thinking, ingName, expiryLabel } from '../ui.jsx';
 import { api, go, useBrain, whatsappLink } from '../lib.js';
-import { t } from '../i18n.js';
+import { t, tb, dayName, monthName, dishName } from '../i18n.js';
 import { firstName } from '../Assistant.jsx';
 import Track from './Track.jsx';
 import { TodayCard, DEMO } from './Home.jsx';
 import { FestivalCard } from '../fasting.jsx';
 import { VoteResults, ballotOf, useBallots } from '../votes.jsx';
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const LONG_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 function greeting(hour) {
-  if (hour < 5) return ['Hello', "Up early? Here's your kitchen."];
-  if (hour < 12) return ['Good morning', "Breakfast time. Here's your day in the kitchen."];
-  if (hour < 17) return ['Good afternoon', "Lunch done? Here's how the day looks."];
-  return ['Good evening', "Dinner plans? Here's your kitchen tonight."];
+  if (hour < 5) return [t("Hello"), t("Up early? Here's your kitchen.")];
+  if (hour < 12) return [t("Good morning"), t("Breakfast time. Here's your day in the kitchen.")];
+  if (hour < 17) return [t("Good afternoon"), t("Lunch done? Here's how the day looks.")];
+  return [t("Good evening"), t("Dinner plans? Here's your kitchen tonight.")];
 }
 
 // Votes the family is casting right now, from plans shared on WhatsApp.
 function VoteCards(ctx) {
   const today = dayKey();
   const groups = [...new Set(Object.entries(ctx.plan).filter(([d]) => d >= today).map(([, day]) => ballotOf(day)).filter(Boolean))];
-  const [ballots, update] = useBallots(groups, n => ctx.notify(`🗳 ${n} new family vote${n > 1 ? 's' : ''}`));
+  const [ballots, update] = useBallots(groups, n => ctx.notify(n > 1 ? t('🗳 {n} new family votes', { n }) : t('🗳 1 new family vote')));
   return groups.map(g => ballots[g] && <section key={g} className="card vote-card"><VoteResults ballot={ballots[g]} ctx={ctx} onUpdate={update} /></section>);
 }
 
@@ -43,17 +41,17 @@ function Welcome(ctx) {
     <>
       <header className="dash-hello">
         <div>
-          <p className="dash-date">{LONG_DAYS[now.getDay()]}, {now.getDate()} {MONTHS[now.getMonth()]}</p>
+          <p className="dash-date">{dayName(now.getDay(), 'long')}, {now.getDate()} {monthName(now.getMonth())}</p>
           <h1>{hi}{name ? `, ${name}` : ''} <span aria-hidden="true">👋</span></h1>
           <p className="muted">{line}</p>
           {!auth.user && !name && (asking ? (
             <form className="row nowrap name-form" onSubmit={e => { e.preventDefault(); const v = String(new FormData(e.target).get('name') || '').trim().slice(0, 30); if (v) setPrefs(p => ({ ...p, name: v })); setAsking(false); }}>
-              <input name="name" aria-label="Your name" placeholder="Your name" autoFocus />
-              <button className="btn sm primary" type="submit">Save</button>
+              <input name="name" aria-label={t("Your name")} placeholder={t("Your name")} autoFocus />
+              <button className="btn sm primary" type="submit">{t("Save")}</button>
             </form>
-          ) : <button className="btn link sm" onClick={() => setAsking(true)}>What should I call you?</button>)}
+          ) : <button className="btn link sm" onClick={() => setAsking(true)}>{t("What should I call you?")}</button>)}
         </div>
-        <button className="btn primary chef-cta" onClick={openAssistant}><span aria-hidden="true">🧑‍🍳</span> Ask Chef</button>
+        <button className="btn primary chef-cta" onClick={openAssistant}><span aria-hidden="true">🧑‍🍳</span> {t("Ask Chef")}</button>
       </header>
 
       {catalog.announcements.map(a => <div key={a.id} className="note info">📣 {a.text}</div>)}
@@ -63,35 +61,35 @@ function Welcome(ctx) {
 
       {pantry.length === 0 ? (
         <section className="card welcome-card">
-          <h2 className="hero-brand small-brand">Ballava</h2>
-          <p className="hero-tag">Cooks with you today. For you tomorrow.</p>
-          <p>Tell me what's in your kitchen and I'll tell you what to cook, keep everyone's diet in mind, and count the calories for you.</p>
+          <h2 className="hero-brand small-brand">{t("Ballava")}</h2>
+          <p className="hero-tag">{t("Cooks with you today. For you tomorrow.")}</p>
+          <p>{t("Tell me what's in your kitchen and I'll tell you what to cook, keep everyone's diet in mind, and count the calories for you.")}</p>
           <div className="row">
-            <button className="btn primary" onClick={() => go('pantry')}>Add what I have</button>
-            <button className="btn ghost" onClick={() => { addToPantry(DEMO); notify('Loaded a sample Indian kitchen. Here is what you can cook.'); go('home'); }}>Try with a sample kitchen</button>
+            <button className="btn primary" onClick={() => go('pantry')}>{t("Add what I have")}</button>
+            <button className="btn ghost" onClick={() => { addToPantry(DEMO); notify(t("Loaded a sample Indian kitchen. Here is what you can cook.")); go('home'); }}>{t("Try with a sample kitchen")}</button>
           </div>
         </section>
       ) : (
         <div className="hub-grid">
           <TodayCard {...ctx} />
-          <section className="card quick-card" aria-label="Shortcuts">
-            <h3>Shortcuts</h3>
+          <section className="card quick-card" aria-label={t("Shortcuts")}>
+            <h3>{t("Shortcuts")}</h3>
             <div className="quick-grid">
-              <button onClick={() => go('home')}><span aria-hidden="true">🍳</span><b>What can I cook?</b><small>{pantry.length} items in your kitchen</small></button>
-              <button onClick={() => go('plan')}><span aria-hidden="true">🗓️</span><b>Plan my week</b><small>No repeats, family-friendly</small></button>
-              <button onClick={openAssistant}><span aria-hidden="true">🧑‍🍳</span><b>Ask Chef</b><small>Any recipe, calories, swaps</small></button>
-              <button onClick={() => go('list')}><span aria-hidden="true">🛒</span><b>Shopping list</b><small>{toBuy ? `${toBuy} to buy` : 'All done'}</small></button>
-              <button onClick={() => go('saved')}><span aria-hidden="true">❤️</span><b>Saved dishes</b><small>{savedDishes.length} saved</small></button>
-              <button onClick={() => go('ai')}><span aria-hidden="true">✨</span><b>Recipe Studio</b><small>Get or invent a recipe</small></button>
+              <button onClick={() => go('home')}><span aria-hidden="true">🍳</span><b>{t("What can I cook?")}</b><small>{t('{count} items in your kitchen', { count: pantry.length })}</small></button>
+              <button onClick={() => go('plan')}><span aria-hidden="true">🗓️</span><b>{t("Plan my week")}</b><small>{t("No repeats, family-friendly")}</small></button>
+              <button onClick={openAssistant}><span aria-hidden="true">🧑‍🍳</span><b>{t("Ask Chef")}</b><small>{t("Any recipe, calories, swaps")}</small></button>
+              <button onClick={() => go('list')}><span aria-hidden="true">🛒</span><b>{t("Shopping list")}</b><small>{toBuy ? t("{toBuy} to buy", { toBuy }) : t("All done")}</small></button>
+              <button onClick={() => go('saved')}><span aria-hidden="true">❤️</span><b>{t("Saved dishes")}</b><small>{t('{count} saved', { count: savedDishes.length })}</small></button>
+              <button onClick={() => go('ai')}><span aria-hidden="true">✨</span><b>{t("Recipe Studio")}</b><small>{t("Get or invent a recipe")}</small></button>
             </div>
           </section>
           {soon.length > 0 && (
             <section className="card soon-card">
-              <h3>⏳ Use these soon</h3>
+              <h3>{t("⏳ Use these soon")}</h3>
               {soon.slice(0, 5).map(p => (
                 <div key={p.id} className="row between"><span>{ingName(p.id)}</span><span className={'p-exp ' + expiryLabel(daysLeft(p)).cls}>{expiryLabel(daysLeft(p)).text}</span></div>
               ))}
-              <button className="btn link sm" onClick={() => go('home')}>Dishes that use them up →</button>
+              <button className="btn link sm" onClick={() => go('home')}>{t("Dishes that use them up →")}</button>
             </section>
           )}
         </div>
@@ -101,16 +99,16 @@ function Welcome(ctx) {
 }
 
 const DEFAULT_GOAL = 1800;
-const PERIODS = [[7, '7 days'], [14, '14 days'], [30, '30 days']];
-const dayLabel = (date, today) => (date === today ? 'Today' : `${WEEKDAYS[new Date(date + 'T12:00:00').getDay()]} ${Number(date.slice(8))}`);
+const PERIODS = [[7, '7 days'], [14, '14 days'], [30, '30 days']]; // labels translated where shown
+const dayLabel = (date, today) => (date === today ? t("Today") : `${dayName(new Date(date + 'T12:00:00').getDay())} ${Number(date.slice(8))}`);
 const fmt = n => (n == null ? '–' : Math.round(n).toLocaleString('en-IN'));
 
 function GoalRing({ kcal, goal }) {
   const pct = Math.min(100, Math.round((kcal / goal) * 100));
   const over = kcal > goal;
   return (
-    <div className={'goal-ring' + (over ? ' over' : '')} style={{ '--p': pct }} role="img" aria-label={`${kcal} of ${goal} kcal today`}>
-      <div><b>{fmt(kcal)}</b><span>of {fmt(goal)} kcal</span></div>
+    <div className={'goal-ring' + (over ? " over" : '')} style={{ '--p': pct }} role="img" aria-label={t("{kcal} of {goal} kcal today", { kcal, goal })}>
+      <div><b>{fmt(kcal)}</b><span>{t('of {goal} kcal', { goal: fmt(goal) })}</span></div>
     </div>
   );
 }
@@ -120,25 +118,25 @@ function MealKcal({ meal, ai, setHistory, notify }) {
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const save = nutrition => setHistory(h => h.map(x => (x.id && x.id === meal.id ? { ...x, nutrition } : x)));
-  if (meal.kcal != null) return <span className="kcal-cell">{fmt(meal.kcal)}{meal.source === 'ai' ? <small title="Estimated by AI"> ✨</small> : meal.source === 'manual' ? <small title="Typed by you"> ✎</small> : null}</span>;
+  if (meal.kcal != null) return <span className="kcal-cell">{fmt(meal.kcal)}{meal.source === 'ai' ? <small title={t("Estimated by AI")}> ✨</small> : meal.source === 'manual' ? <small title={t("Typed by you")}> ✎</small> : null}</span>;
   if (!meal.id) return <span className="muted small">–</span>;
   if (editing) {
     return (
-      <form className="kcal-edit" onSubmit={e => { e.preventDefault(); const n = Number(value); if (n > 0 && n < 5000) { save({ kcal: n, source: 'manual' }); notify(`Saved ${n} kcal for ${meal.name}`); } setEditing(false); }}>
-        <input type="number" inputMode="numeric" min="1" max="4999" aria-label={`Calories for ${meal.name}`} value={value} onChange={e => setValue(e.target.value)} autoFocus />
-        <button className="btn sm primary" type="submit">OK</button>
+      <form className="kcal-edit" onSubmit={e => { e.preventDefault(); const n = Number(value); if (n > 0 && n < 5000) { save({ kcal: n, source: 'manual' }); notify(t("Saved {n} kcal for {name}", { n, name: meal.name })); } setEditing(false); }}>
+        <input type="number" inputMode="numeric" min="1" max="4999" aria-label={t("Calories for {name}", { name: meal.name })} value={value} onChange={e => setValue(e.target.value)} autoFocus />
+        <button className="btn sm primary" type="submit">{t("OK")}</button>
       </form>
     );
   }
   return (
     <span className="kcal-actions">
-      <button className="btn link sm" onClick={() => setEditing(true)}>Add kcal</button>
+      <button className="btn link sm" onClick={() => setEditing(true)}>{t("Add kcal")}</button>
       {ai && (
-        <button className="btn link sm" disabled={busy} aria-label={`Estimate calories for ${meal.name} with AI`} onClick={async () => {
+        <button className="btn link sm" disabled={busy} aria-label={t("Estimate calories for {name} with AI", { name: meal.name })} onClick={async () => {
           setBusy(true);
-          try { const n = await api('ai/estimate', { name: meal.name }); save(n); notify(`About ${n.kcal} kcal for ${meal.name} (AI estimate)`); } catch (e) { notify(e.message); }
+          try { const n = await api('ai/estimate', { name: meal.name }); save(n); notify(t("About {kcal} kcal for {name} (AI estimate)", { kcal: n.kcal, name: meal.name })); } catch (e) { notify(e.message); }
           setBusy(false);
-        }}>{busy ? '…' : '✨ Estimate'}</button>
+        }}>{busy ? '…' : t("✨ Estimate")}</button>
       )}
     </span>
   );
@@ -151,15 +149,15 @@ function Overview({ history, setHistory, aiRecipes, plan, members, prefs, setPre
   const brain = useBrain('calories', { history, aiRecipes, plan, members, savedDishes, days });
   const d = brain.data;
   const today = dayKey();
-  if (!d) return <Thinking state={brain}>Adding up your calories…</Thinking>;
+  if (!d) return <Thinking state={brain}>{t("Adding up your calories…")}</Thinking>;
 
   const top = Math.max(goal, ...d.days.map(x => x.kcal), 1);
   const s = d.macros.split;
   const donut = `conic-gradient(var(--green) 0 ${s.protein}%, #e0a100 ${s.protein}% ${s.protein + s.carbs}%, var(--accent) ${s.protein + s.carbs}% 100%)`;
   const slotMax = Math.max(1, ...Object.values(d.bySlot));
   const left = goal - d.today.kcal;
-  const report = [`Ballava dashboard (${days} days)`, `Average: ${fmt(d.avgKcal)} kcal a day per person, protein ${fmt(d.avgProtein)} g`,
-    `Today: ${fmt(d.today.kcal)} of ${fmt(goal)} kcal`, ...d.dishes.slice(0, 3).map(x => `- ${x.name}: ${x.times}x, ${fmt(x.kcal)} kcal a serving`)].join('\n');
+  const report = [t("Ballava dashboard ({days} days)", { days }), t("Average: {n} kcal a day per person, protein {n2} g", { n: fmt(d.avgKcal), n2: fmt(d.avgProtein) }),
+    t("Today: {n} of {n2} kcal", { n: fmt(d.today.kcal), n2: fmt(goal) }), ...d.dishes.slice(0, 3).map(x => t("- {name}: {times}x, {n} kcal a serving", { name: x.name, times: x.times, n: fmt(x.kcal) }))].join('\n');
 
   return (
     <div className="ov">
@@ -167,41 +165,41 @@ function Overview({ history, setHistory, aiRecipes, plan, members, prefs, setPre
       <section className="card today-kcal">
         <GoalRing kcal={d.today.kcal} goal={goal} />
         <div className="today-kcal-text">
-          <h3>Today</h3>
-          <p className={left < 0 ? 'bad-text' : 'muted'}>{d.today.counted === 0 ? 'Nothing with calories logged yet today.' : left >= 0 ? `${fmt(left)} kcal left of your goal` : `${fmt(-left)} kcal over your goal`}</p>
-          <p className="muted small">Protein {fmt(d.today.protein)} g · Carbs {fmt(d.today.carbs)} g · Fat {fmt(d.today.fat)} g</p>
-          {d.planned.today && <p className="small">📅 Planned today: <b>{fmt(d.planned.today.kcal)} kcal</b> ({d.planned.today.meals} meal{d.planned.today.meals > 1 ? 's' : ''})</p>}
-          {d.planned.tomorrow && <p className="small">📅 Planned tomorrow: <b>{fmt(d.planned.tomorrow.kcal)} kcal</b></p>}
+          <h3>{t("Today")}</h3>
+          <p className={left < 0 ? 'bad-text' : 'muted'}>{d.today.counted === 0 ? t("Nothing with calories logged yet today.") : left >= 0 ? t("{n} kcal left of your goal", { n: fmt(left) }) : t("{n} kcal over your goal", { n: fmt(-left) })}</p>
+          <p className="muted small">{t('Protein {protein} g · Carbs {carbs} g · Fat {fat} g', { protein: fmt(d.today.protein), carbs: fmt(d.today.carbs), fat: fmt(d.today.fat) })}</p>
+          {d.planned.today && <p className="small">{tb(d.planned.today.meals > 1 ? '📅 Planned today: <b>{kcal} kcal</b> ({meals} meals)' : '📅 Planned today: <b>{kcal} kcal</b> (1 meal)', { kcal: fmt(d.planned.today.kcal), meals: d.planned.today.meals })}</p>}
+          {d.planned.tomorrow && <p className="small">{tb('📅 Planned tomorrow: <b>{kcal} kcal</b>', { kcal: fmt(d.planned.tomorrow.kcal) })}</p>}
           {editGoal ? (
             <form className="row nowrap goal-form" onSubmit={e => { e.preventDefault(); const v = Number(new FormData(e.target).get('goal')); if (v >= 800 && v <= 5000) setPrefs(p => ({ ...p, kcalGoal: v })); setEditGoal(false); }}>
-              <input name="goal" type="number" min="800" max="5000" step="50" defaultValue={goal} aria-label="Daily calorie goal per person" autoFocus />
-              <button className="btn sm primary" type="submit">Save</button>
+              <input name="goal" type="number" min="800" max="5000" step="50" defaultValue={goal} aria-label={t("Daily calorie goal per person")} autoFocus />
+              <button className="btn sm primary" type="submit">{t("Save")}</button>
             </form>
-          ) : <button className="btn link sm" onClick={() => setEditGoal(true)}>Daily goal: {fmt(goal)} kcal per person · change</button>}
+          ) : <button className="btn link sm" onClick={() => setEditGoal(true)}>{t('Daily goal: {kcal} kcal per person · change', { kcal: fmt(goal) })}</button>}
         </div>
       </section>
 
       <div className="dash-side">
-      <div className="chips" role="group" aria-label="Period">
-        {PERIODS.map(([n, label]) => <button key={n} className={'chip' + (days === n ? ' on' : '')} aria-pressed={days === n} onClick={() => setDays(n)}>{label}</button>)}
+      <div className="chips" role="group" aria-label={t("Period")}>
+        {PERIODS.map(([n, label]) => <button key={n} className={'chip' + (days === n ? " on" : '')} aria-pressed={days === n} onClick={() => setDays(n)}>{t(label)}</button>)}
       </div>
 
       <div className="dash-stats">
-        <div><span aria-hidden="true">🔥</span><b>{fmt(d.avgKcal)}</b><small>avg kcal a day</small></div>
-        <div><span aria-hidden="true">💪</span><b>{d.avgProtein == null ? '–' : `${fmt(d.avgProtein)} g`}</b><small>avg protein a day</small></div>
-        <div><span aria-hidden="true">🍽</span><b>{d.meals.length}</b><small>meals logged</small></div>
-        <div><span aria-hidden="true">📆</span><b>{d.daysLogged}/{days}</b><small>days logged</small></div>
-        <div><span aria-hidden="true">❤️</span><b>{savedDishes.length}</b><small>saved dishes</small></div>
-        <div><span aria-hidden="true">🧺</span><b>{pantry.length}</b><small>in your kitchen</small></div>
+        <div><span aria-hidden="true">🔥</span><b>{fmt(d.avgKcal)}</b><small>{t("avg kcal a day")}</small></div>
+        <div><span aria-hidden="true">💪</span><b>{d.avgProtein == null ? '–' : `${fmt(d.avgProtein)} g`}</b><small>{t("avg protein a day")}</small></div>
+        <div><span aria-hidden="true">🍽</span><b>{d.meals.length}</b><small>{t("meals logged")}</small></div>
+        <div><span aria-hidden="true">📆</span><b>{d.daysLogged}/{days}</b><small>{t("days logged")}</small></div>
+        <div><span aria-hidden="true">❤️</span><b>{savedDishes.length}</b><small>{t("saved dishes")}</small></div>
+        <div><span aria-hidden="true">🧺</span><b>{pantry.length}</b><small>{t("in your kitchen")}</small></div>
       </div>
       </div>
 
       <section className="card span-2">
-        <div className="row between"><h3>🔥 Calories per day</h3><span className="muted small">goal line {fmt(goal)}</span></div>
-        <div className={'kcal-bars' + (days > 14 ? ' many' : '')} style={{ '--cols': d.days.length }} role="img"
-          aria-label={`Calories per day: ${d.days.map(x => `${x.date.slice(5)} ${x.kcal}`).join(', ')}`}>
+        <div className="row between"><h3>{t("🔥 Calories per day")}</h3><span className="muted small">{t('goal line {kcal}', { kcal: fmt(goal) })}</span></div>
+        <div className={'kcal-bars' + (days > 14 ? " many" : '')} style={{ '--cols': d.days.length }} role="img"
+          aria-label={t('Calories per day: {days}', { days: d.days.map(x => `${x.date.slice(5)} ${x.kcal}`).join(', ') })}>
           {d.days.map(x => (
-            <div key={x.date} className={'kcal-col' + (x.kcal > goal ? ' over' : '')}>
+            <div key={x.date} className={'kcal-col' + (x.kcal > goal ? " over" : '')}>
               <span className="kcal-val">{x.kcal && days <= 14 ? fmt(x.kcal) : ''}</span>
               <span className="kcal-bar"><span style={{ height: `${(x.kcal / top) * 100}%` }} /><i className="goal-mark" style={{ bottom: `${(goal / top) * 100}%` }} /></span>
               <span className="kcal-day">{days <= 14 ? dayLabel(x.date, today).split(' ')[0] : Number(x.date.slice(8)) % 5 === 0 ? Number(x.date.slice(8)) : ''}</span>
@@ -213,19 +211,19 @@ function Overview({ history, setHistory, aiRecipes, plan, members, prefs, setPre
       {d.daysLogged > 0 && (
         <>
           <section className="card">
-            <h3>🥗 Where calories come from</h3>
+            <h3>{t("🥗 Where calories come from")}</h3>
             <div className="macro-wrap">
-              <div className="donut" style={{ background: donut }} role="img" aria-label={`Protein ${s.protein}%, carbs ${s.carbs}%, fat ${s.fat}%`}><span /></div>
+              <div className="donut" style={{ background: donut }} role="img" aria-label={t("Protein {protein}%, carbs {carbs}%, fat {fat}%", { protein: s.protein, carbs: s.carbs, fat: s.fat })}><span /></div>
               <ul className="macro-legend">
-                <li><i className="sw protein" /> Protein <b>{s.protein}%</b> <small>{fmt(d.macros.protein)} g</small></li>
-                <li><i className="sw carbs" /> Carbs <b>{s.carbs}%</b> <small>{fmt(d.macros.carbs)} g</small></li>
-                <li><i className="sw fat" /> Fat <b>{s.fat}%</b> <small>{fmt(d.macros.fat)} g</small></li>
+                <li><i className="sw protein" /> {t("Protein")} <b>{s.protein}%</b> <small>{fmt(d.macros.protein)} g</small></li>
+                <li><i className="sw carbs" /> {t("Carbs")} <b>{s.carbs}%</b> <small>{fmt(d.macros.carbs)} g</small></li>
+                <li><i className="sw fat" /> {t("Fat")} <b>{s.fat}%</b> <small>{fmt(d.macros.fat)} g</small></li>
               </ul>
             </div>
-            <p className="muted small">{s.protein < 12 ? 'Protein is on the low side: dals, paneer, eggs or sprouts help.' : s.fat > 35 ? 'Quite a lot from fat: try less oil or ghee in tadkas.' : 'A good balance. Keep it up!'}</p>
+            <p className="muted small">{s.protein < 12 ? t("Protein is on the low side: dals, paneer, eggs or sprouts help.") : s.fat > 35 ? t("Quite a lot from fat: try less oil or ghee in tadkas.") : t("A good balance. Keep it up!")}</p>
           </section>
           <section className="card">
-            <h3>🕒 Average by meal</h3>
+            <h3>{t("🕒 Average by meal")}</h3>
             {SLOTS.filter(x => d.bySlot[x] != null).map(x => (
               <div key={x} className="bar-row">
                 <span className="bar-label">{t(SLOT_LABEL[x])}</span>
@@ -233,25 +231,25 @@ function Overview({ history, setHistory, aiRecipes, plan, members, prefs, setPre
                 <b className="bar-count wide">{fmt(d.bySlot[x])}</b>
               </div>
             ))}
-            <p className="muted small">kcal for one serving, on average.</p>
+            <p className="muted small">{t("kcal for one serving, on average.")}</p>
           </section>
         </>
       )}
 
       {d.swap && (
         <section className="card swap-card">
-          <h3>💡 Lighter swap</h3>
-          <p><b>{d.swap.from.name}</b> added the most calories ({fmt(d.swap.from.kcal)} kcal a serving). Next time, try <b>{d.swap.to.name}</b> ({fmt(d.swap.to.kcal)} kcal) and save about <b>{fmt(d.swap.saves)} kcal</b>.</p>
-          <button className="btn sm" onClick={() => go('recipe/' + d.swap.to.id)}>See {d.swap.to.name}</button>
+          <h3>{t("💡 Lighter swap")}</h3>
+          <p>{tb('<b>{from}</b> added the most calories ({fromKcal} kcal a serving). Next time, try <b>{to}</b> ({toKcal} kcal) and save about <b>{saves} kcal</b>.', { from: dishName(d.swap.from), fromKcal: fmt(d.swap.from.kcal), to: dishName(d.swap.to), toKcal: fmt(d.swap.to.kcal), saves: fmt(d.swap.saves) })}</p>
+          <button className="btn sm" onClick={() => go('recipe/' + d.swap.to.id)}>{t('See {name}', { name: dishName(d.swap.to) })}</button>
         </section>
       )}
 
       <section className="card span-2">
-        <div className="row between"><h3>🍛 Meals and calories</h3><span className="muted small">{d.uncounted ? `${d.uncounted} without calories` : 'per serving'}</span></div>
-        {d.meals.length === 0 ? <p className="muted">Nothing logged in this period. Log meals in the Food diary, or finish cooking a recipe.</p> : (
+        <div className="row between"><h3>{t("🍛 Meals and calories")}</h3><span className="muted small">{d.uncounted ? t("{uncounted} without calories", { uncounted: d.uncounted }) : 'per serving'}</span></div>
+        {d.meals.length === 0 ? <p className="muted">{t("Nothing logged in this period. Log meals in the Food diary, or finish cooking a recipe.")}</p> : (
           <div className="table-wrap">
             <table className="meal-table">
-              <thead><tr><th>Day</th><th>Meal</th><th>Dish</th><th className="num">kcal</th><th className="num">Protein</th></tr></thead>
+              <thead><tr><th>{t("Day")}</th><th>{t("Meal")}</th><th>{t("Dish")}</th><th className="num">{t("kcal")}</th><th className="num">{t("Protein")}</th></tr></thead>
               <tbody>
                 {d.meals.map((m, i) => (
                   <tr key={(m.id || m.date + m.name) + i}>
@@ -266,24 +264,24 @@ function Overview({ history, setHistory, aiRecipes, plan, members, prefs, setPre
             </table>
           </div>
         )}
-        {d.uncounted > 0 && <p className="muted small">Food from outside or typed by name has no calories yet: add them yourself{aiStatus.ai ? ', or let AI estimate them' : ''}.</p>}
+        {d.uncounted > 0 && <p className="muted small">{aiStatus.ai ? t('Food from outside or typed by name has no calories yet: add them yourself, or let AI estimate them.') : t('Food from outside or typed by name has no calories yet: add them yourself.')}</p>}
       </section>
 
       {d.dishes.length > 0 && (
         <section className="card">
-          <h3>🏆 Dishes adding the most calories</h3>
+          <h3>{t("🏆 Dishes adding the most calories")}</h3>
           {d.dishes.slice(0, 6).map(x => (
             <div key={x.id || x.name} className="row between top-dish">
               <span>{x.name} <small className="muted">× {x.times}</small></span>
-              <span className="muted small">{fmt(x.kcal)} kcal each · <b>{fmt(x.totalKcal)}</b> total</span>
+              <span className="muted small">{tb('{each} kcal each · <b>{total}</b> total', { each: fmt(x.kcal), total: fmt(x.totalKcal) })}</span>
             </div>
           ))}
         </section>
       )}
 
       <div className="span-2 share-row">
-        <a className="btn whatsapp" href={whatsappLink(report)} target="_blank" rel="noreferrer">Share this summary on WhatsApp</a>
-        <p className="muted small center">Calories are one serving of each logged meal, from Ballava's recipe numbers. A rough guide per person, not medical advice.</p>
+        <a className="btn whatsapp" href={whatsappLink(report)} target="_blank" rel="noreferrer">{t("Share this summary on WhatsApp")}</a>
+        <p className="muted small center">{t("Calories are one serving of each logged meal, from Ballava's recipe numbers. A rough guide per person, not medical advice.")}</p>
       </div>
     </div>
   );
@@ -294,10 +292,10 @@ export default function Dashboard(props) {
   return (
     <div className="screen dashboard">
       {view === 'overview' && <Welcome {...props} />}
-      {view === 'diary' && <header className="dash-hello"><div><p className="dash-date">Dashboard</p><h1>Food diary</h1></div></header>}
-      <div className="segments" role="group" aria-label="Dashboard view">
-        <button className={'seg' + (view === 'overview' ? ' on' : '')} aria-pressed={view === 'overview'} onClick={() => go('dashboard')}>📊 Overview</button>
-        <button className={'seg' + (view === 'diary' ? ' on' : '')} aria-pressed={view === 'diary'} onClick={() => go('track')}>📖 Food diary</button>
+      {view === 'diary' && <header className="dash-hello"><div><p className="dash-date">{t("Dashboard")}</p><h1>{t("Food diary")}</h1></div></header>}
+      <div className="segments" role="group" aria-label={t("Dashboard view")}>
+        <button className={'seg' + (view === 'overview' ? " on" : '')} aria-pressed={view === 'overview'} onClick={() => go('dashboard')}>{t("📊 Overview")}</button>
+        <button className={'seg' + (view === 'diary' ? " on" : '')} aria-pressed={view === 'diary'} onClick={() => go('track')}>{t("📖 Food diary")}</button>
       </div>
       {view === 'diary' ? <Track {...props} embedded /> : <Overview {...props} />}
     </div>

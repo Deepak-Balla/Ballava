@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 // Hands-free cooking: what the cook says, turned into something to do.
 // The everyday commands are understood right here, instantly, in English and common Hindi words. Anything else that sounds
 // meant for us ("how much dal?", "can I use ghee instead?", "chef, skip to the tadka") goes to Python (kitchen/cooking.py),
@@ -62,9 +63,9 @@ export function stepIn(said) {
 // 150 -> "2 minutes 30 seconds" (to say) and "2 min 30 s" (on the timer).
 export function spokenTime(sec) {
   const m = Math.floor(sec / 60), s = sec % 60;
-  return [m && `${m} minute${m > 1 ? 's' : ''}`, s && `${s} second${s > 1 ? 's' : ''}`].filter(Boolean).join(' ');
+  return [m && (m > 1 ? t('{n} minutes', { n: m }) : t('1 minute')), s && (s > 1 ? t('{n} seconds', { n: s }) : t('1 second'))].filter(Boolean).join(' ');
 }
-export const shortTime = sec => [Math.floor(sec / 60) && `${Math.floor(sec / 60)} min`, sec % 60 && `${sec % 60} s`].filter(Boolean).join(' ');
+export const shortTime = sec => [Math.floor(sec / 60) && t('{n} min', { n: Math.floor(sec / 60) }), sec % 60 && t('{n} s', { n: sec % 60 })].filter(Boolean).join(' ');
 
 // "chef, how much dal" -> { wake: true, said: 'how much dal' }
 export function withoutWakeWord(said) {
@@ -85,40 +86,40 @@ export function understand(heard, s) {
   const question = QUESTION.test(said);
 
   if (has(/\b(stop|cancel|clear|band|bandh|off|remove)\b.*\btimers?\b|\btimers?\b.*\b(stop|cancel|off|band|bandh)\b/)) {
-    return { action: { type: 'stop_timers' }, label: 'timers off' };
+    return { action: { type: 'stop_timers' }, label: t('timers off') };
   }
   if (s.timersRunning && has(/\b(time left|how much time|how long left|how long is left|kitna time|kitni der|time remaining|remaining)\b/)) {
-    return { action: { type: 'time_left' }, label: 'time left' };
+    return { action: { type: 'time_left' }, label: t('time left') };
   }
-  if (has(/\b(how many whistles|kitni seeti|kitni siti|whistles (so far|done|left))\b/)) return { action: { type: 'whistle_count' }, label: 'whistles?' };
-  if (has(/\b(listen|count|gin)\w* (for |the |to )*(whistles?|seeti|siti|cooker)\b/)) return { action: { type: 'listen_whistles' }, label: 'listening for whistles' };
+  if (has(/\b(how many whistles|kitni seeti|kitni siti|whistles (so far|done|left))\b/)) return { action: { type: 'whistle_count' }, label: t('whistles?') };
+  if (has(/\b(listen|count|gin)\w* (for |the |to )*(whistles?|seeti|siti|cooker)\b/)) return { action: { type: 'listen_whistles' }, label: t('listening for whistles') };
   if (has(/\b(check|dekho|dekh lo|look at)\b/) || has(/\b(is|are) (it|this|that|they|these|the \w+)( \w+)? (done|ready|cooked|golden|brown|fried)\b/)
     || has(/\b(done|ready|ho gaya|pak gaya|ban gaya) (yet|kya)\b/) || has(/\bkya (ho|pak|ban) gaya\b/)) {
-    return { action: { type: 'check' }, label: 'camera check' };
+    return { action: { type: 'check' }, label: t('camera check') };
   }
-  if (has(/\b(help|commands)\b/)) return { action: { type: 'help' }, label: 'help' };
+  if (has(/\b(help|commands)\b/)) return { action: { type: 'help' }, label: t('help') };
 
   const secs = secondsIn(said);
   if ((has(/\b(timer|alarm|remind me)\b/) || (secs && has(/\b(set|start|for|ka|ke liye|lagao|laga)\b/))) && (secs || !question)) {
     const sec = secs || (s.step.minutes ? Math.round(s.step.minutes * 60) : null);
-    if (!sec) return { say: 'Say how long, for example: timer 5 minutes.', label: 'timer?' };
-    return { action: { type: 'timer', seconds: sec, label: secs ? '' : `Step ${s.i + 1}` }, label: `${shortTime(sec)} timer` };
+    if (!sec) return { say: t('Say how long, for example: timer 5 minutes.'), label: t('timer?') };
+    return { action: { type: 'timer', seconds: sec, label: secs ? '' : t('Step {n}', { n: s.i + 1 }) }, label: t('{time} timer', { time: shortTime(sec) }) };
   }
   const n = stepIn(said);
   if (n && (!question || has(/\b(go|jump|take|move|skip)\b/))) {
-    return n > s.n ? { say: `This recipe has ${s.n} steps.`, label: `no step ${n}` } : { action: { type: 'goto', step: n }, label: `step ${n}` };
+    return n > s.n ? { say: t('This recipe has {count} steps.', { count: s.n }), label: t('no step {n}', { n }) } : { action: { type: 'goto', step: n }, label: t('step {n}', { n }) };
   }
   if (question) return null; // "how long?", "what's next?", "how much salt?": the server knows the recipe
-  if (has(/\b(first step|start over|start again|from the (start|beginning)|shuru se|restart)\b/)) return { action: { type: 'goto', step: 1 }, label: 'first step' };
-  if (has(/\b(last step|final step|aakhri step|akhri step)\b/)) return { action: { type: 'goto', step: s.n }, label: 'last step' };
-  if (has(/\b(next|aage|agla|aagla|forward|continue|move on|go ahead|chalo)\b/)) return { action: { type: 'next' }, label: 'next step' };
-  if (has(/\b(back|previous|peeche|pichla|pichhe)\b/)) return { action: { type: 'back' }, label: 'previous step' };
-  if (has(/\b(repeat|again|dobara|phir se|say that|pardon)\b|^read$|\bread (it|that|the step|this)\b/)) return { action: { type: 'repeat' }, label: 'repeat' };
-  if (has(/\b(whistle|whistles|seeti|siti)\b/)) return { action: { type: 'whistle' }, label: 'whistle +1' };
-  if (has(/\b(done|finish|finished|khatam|ho gaya|complete)\b/)) return { action: { type: 'finish' }, label: s.last ? 'finish' : 'not yet' };
-  if (has(/\b(stop|quiet|chup|pause|shut up|bas|stove is off|turned (it )?off|switched (it )?off|band kar diya)\b/)) return { action: { type: 'quiet' }, label: 'quiet' };
-  if (has(/\b(slower|slow down|dheere|dheeme|aaram se)\b/)) return { action: { type: 'slower' }, label: 'slower' };
-  if (has(/\b(faster|speed up|quicker|jaldi|tez)\b/)) return { action: { type: 'faster' }, label: 'faster' };
+  if (has(/\b(first step|start over|start again|from the (start|beginning)|shuru se|restart)\b/)) return { action: { type: 'goto', step: 1 }, label: t('first step') };
+  if (has(/\b(last step|final step|aakhri step|akhri step)\b/)) return { action: { type: 'goto', step: s.n }, label: t('last step') };
+  if (has(/\b(next|aage|agla|aagla|forward|continue|move on|go ahead|chalo)\b/)) return { action: { type: 'next' }, label: t('next step') };
+  if (has(/\b(back|previous|peeche|pichla|pichhe)\b/)) return { action: { type: 'back' }, label: t('previous step') };
+  if (has(/\b(repeat|again|dobara|phir se|say that|pardon)\b|^read$|\bread (it|that|the step|this)\b/)) return { action: { type: 'repeat' }, label: t('repeat') };
+  if (has(/\b(whistle|whistles|seeti|siti)\b/)) return { action: { type: 'whistle' }, label: t('whistle +1') };
+  if (has(/\b(done|finish|finished|khatam|ho gaya|complete)\b/)) return { action: { type: 'finish' }, label: s.last ? t('finish') : t('not yet') };
+  if (has(/\b(stop|quiet|chup|pause|shut up|bas|stove is off|turned (it )?off|switched (it )?off|band kar diya)\b/)) return { action: { type: 'quiet' }, label: t('quiet') };
+  if (has(/\b(slower|slow down|dheere|dheeme|aaram se)\b/)) return { action: { type: 'slower' }, label: t('slower') };
+  if (has(/\b(faster|speed up|quicker|jaldi|tez)\b/)) return { action: { type: 'faster' }, label: t('faster') };
   return null;
 }
 

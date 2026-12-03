@@ -24,6 +24,11 @@
     <option value="">Any status</option>
     {% for value, label in state_choices %}<option value="{{ value }}"{% if params.state == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
   </select>
+  <select name="photo" aria-label="Photo">
+    <option value="">Photo: any</option>
+    <option value="yes"{% if params.photo == 'yes' %} selected{% endif %}>Has a photo</option>
+    <option value="no"{% if params.photo == 'no' %} selected{% endif %}>No photo yet</option>
+  </select>
   <select name="sort" aria-label="Sort by">
     {% for value, label in sort_choices %}<option value="{{ value }}"{% if params.sort == value %} selected{% endif %}>Sort: {{ label }}</option>{% endfor %}
   </select>
@@ -38,14 +43,16 @@
   <span class="b-badge custom">{{ counts.custom }} added by admins</span>
   <span class="b-badge hidden">{{ counts.hidden }} hidden</span>
   <span class="b-badge draft">{{ counts.draft }} drafts not live</span>
+  <a class="b-badge" href="?photo=no">📷 {{ counts.photos }} of {{ total }} have a photo</a>
 </div>
 
 <div class="b-table-wrap">
 <table class="b-table" id="recipe-book">
-  <thead><tr><th>Dish</th><th>Meals</th><th class="num">Time</th><th>Diet</th><th class="num">kcal / serving</th><th class="num">Protein</th><th>Source</th><th>Status</th></tr></thead>
+  <thead><tr><th aria-label="Photo"></th><th>Dish</th><th>Meals</th><th class="num">Time</th><th>Diet</th><th class="num">kcal / serving</th><th class="num">Protein</th><th>Source</th><th>Status</th></tr></thead>
   <tbody>
   {% for e in entries %}
     <tr>
+      <td class="b-thumb-cell">{% if e.photo %}<img class="b-thumb" src="/photos/{{ e.id }}-small.webp?v={{ e.photo }}" alt="" loading="lazy">{% else %}<a class="b-thumb b-thumb-empty" href="{% url 'admin:recipe_detail' e.id %}#photo" title="Add a photo">📷</a>{% endif %}</td>
       <td><a class="b-name" href="{% url 'admin:recipe_detail' e.id %}">{{ e.r.name }}</a><div class="b-sub">{% if e.r.alt %}{{ e.r.alt }} · {% endif %}{{ e.r.cuisine }} · <code>{{ e.id }}</code></div></td>
       <td>{{ e.meals }}</td>
       <td class="num">{{ e.r.time }} min</td>
@@ -56,7 +63,7 @@
       <td><span class="b-badge {{ e.state }}">{{ e.status }}</span>{% if e.pending %}<div class="b-sub">Edits waiting to be published</div>{% endif %}</td>
     </tr>
   {% empty %}
-    <tr><td colspan="8" class="b-empty">No recipes match. <a href="{% url 'admin:recipe_book' %}">Clear the filters</a>.</td></tr>
+    <tr><td colspan="9" class="b-empty">No recipes match. <a href="{% url 'admin:recipe_book' %}">Clear the filters</a>.</td></tr>
   {% endfor %}
   </tbody>
 </table>

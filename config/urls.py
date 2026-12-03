@@ -2,7 +2,7 @@
 from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 
-from kitchen import api
+from kitchen import api, pages
 from kitchen.admin import admin_site
 
 urlpatterns = [
@@ -10,6 +10,8 @@ urlpatterns = [
     path('api/', include('kitchen.urls')),
     # Short voting links, as shared on WhatsApp: /v/<ballot> or /v/<ballot>/<meal>-<dish>
     path('v/<slug:group>', api.vote_link),
+    path('privacy', pages.privacy, name='privacy'),
+    re_path(r'^photos/(?P<recipe_id>[\w-]{1,40})-(?P<size>large|small)\.webp$', pages.photo, name='photo'),
     re_path(r'^v/(?P<group>[\w-]+)/(?P<choice>\d+-\d+)$', api.vote_link),
     # Browsers ask for /favicon.ico on every page, including the admin portal.
     path('favicon.ico', RedirectView.as_view(url='/icon.svg', permanent=True)),

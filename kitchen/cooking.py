@@ -10,7 +10,7 @@ sees it, and the phone checks it again before doing it.
 """
 import re
 
-from . import engine, planner
+from . import engine, i18n, planner
 from .security import ApiError
 
 ACTIONS = ('next', 'back', 'goto', 'repeat', 'timer', 'stop_timers', 'whistle', 'finish', 'check')
@@ -63,12 +63,14 @@ def step_index(body, recipe):
 
 
 def line_name(it):
-    return it.get('custom') or ' or '.join(engine.name_of(o) for o in it['options'])
+    return it.get('custom') or i18n.t(' or ').join(engine.name_of(o) for o in it['options'])
 
 
 def spoken_amount(it):
-    """'1, chopped' + Tomato -> '1 tomato, chopped': how a person says it."""
+    """'1, chopped' + Tomato -> '1 tomato, chopped': how a person says it. In Hindi, Telugu or Tamil: 'टमाटर: 1, कटा हुआ'."""
     qty, name = str(it.get('qty') or '').strip(), line_name(it).lower()
+    if i18n.current() != 'en':
+        return f'{line_name(it)}: {i18n.text(qty)}' if qty else line_name(it)
     amount, _, how = qty.partition(',')
     return ' '.join(x for x in (amount.strip(), name) if x) + (f', {how.strip()}' if how.strip() else '')
 
@@ -90,7 +92,9 @@ def _mentions(step_text, ids):
 
 # ---------------------------------------------------------------- hands-free: built-in answers
 def builtin_reply(text, recipe, i):
-    """An answer to a cooking question about this recipe, without AI. None when it needs more thought (the AI)."""
+    """An answer to a cooking question about this recipe, without AI. None when it needs more thought (the AI).
+    Spoken in the app's language (the questions themselves are English or Hinglish, like the voice commands)."""
+    tr, step_text = i18n.t, lambda k: i18n.text(steps[k]['text'])
     t = ' ' + str(text).lower().strip() + ' '
     steps, lines = recipe['steps'], recipe['ingredients']
     n = len(steps)
@@ -100,38 +104,39 @@ def builtin_reply(text, recipe, i):
 
     if re.search(r"what'?s? (is )?(the )?next|what comes (next|after)|next step (kya|what)|aage kya|then what", t):
         if i + 1 >= n:
-            return _say('This is the last step. Say done when you finish.')
-        return _say(f"Next is step {i + 2}: {steps[i + 1]['text']}")
+            return _say(tr('This is the last step. Say done when you finish.'))
+        return _say(tr('Next is step {n}: {text}', n=i + 2, text=step_text(i + 1)))
     if re.search(r'how many (more )?steps|steps (are )?left|kitne steps?', t):
         left = n - i - 1
-        return _say(f"You're on step {i + 1} of {n}. " + ('This is the last one.' if not left else f'{left} more to go.'))
+        return _say(tr("You're on step {n} of {count}.", n=i + 1, count=n) + ' ' + (tr('This is the last one.') if not left else tr('{n} more to go.', n=left)))
     if asks_amount and named:
         it = named[0]
-        return _say(f'Use {spoken_amount(it)}.' + (' It is optional.' if it.get('optional') else ''))
+        return _say(tr('Use {amount}.', amount=spoken_amount(it)) + (' ' + tr('It is optional.') if it.get('optional') else ''))
     if asks_amount and mentioned:
-        return _say(f"This recipe doesn't use {', '.join(engine.name_of(m) for m in mentioned[:2])}.")
+        return _say(tr("This recipe doesn't use {items}.", items=', '.join(engine.name_of(m) for m in mentioned[:2])))
     if named and re.search(r'\bwhen\b|which step|what step|\bkab\b|where do', t):
         ids = {o for it in named for o in it['options']}
         at = [k for k, s in enumerate(steps) if _mentions(s['text'], ids)]
         if not at:
             return None
         k = at[0]
-        where = 'in this step' if k == i else f'at step {k + 1}'
-        return _say(f"{line_name(named[0])} goes in {where}: {steps[k]['text']}" + ('' if k == i else f' Say step {k + 1} to go there.'))
+        if k == i:
+            return _say(tr('{name} goes in in this step: {text}', name=line_name(named[0]), text=step_text(k)))
+        return _say(tr('{name} goes in at step {n}: {text}', name=line_name(named[0]), n=k + 1, text=step_text(k)) + ' ' + tr('Say step {n} to go there.', n=k + 1))
     if re.search(r'\b(ingredients?|what do i need|what all|saamaan|samaan|kya kya chahiye)\b', t) and not named:
         need = [spoken_amount(it) for it in lines if not it.get('optional')][:12]
         extra = [line_name(it).lower() for it in lines if it.get('optional')][:6]
         if not need:
             return None
-        return _say('You need ' + '; '.join(need) + '.' + (f" If you like: {', '.join(extra)}." if extra else ''))
+        return _say(tr('You need {items}.', items='; '.join(need)) + (' ' + tr('If you like: {items}.', items=', '.join(extra)) if extra else ''))
     if re.search(r'how long|kitni der|kitna time|how many minutes', t) and not re.search(r'\b(left|remaining|baaki|bacha)\b', t):
         step = steps[i]
         if step.get('minutes'):
             m = step['minutes']
-            return _say(f"About {m:g} minute{'s' if m != 1 else ''} for this step. Say timer to start one.")
+            return _say(tr('About 1 minute for this step. Say timer to start one.') if m == 1 else tr('About {n} minutes for this step. Say timer to start one.', n=f'{m:g}'))
         if step.get('whistles'):
             w = step['whistles']
-            return _say(f"Cook for {w:g} whistle{'s' if w != 1 else ''}. Say whistle each time you hear one.")
+            return _say(tr('Cook for 1 whistle. Say whistle each time you hear one.') if w == 1 else tr('Cook for {n} whistles. Say whistle each time you hear one.', n=f'{w:g}'))
     return None
 
 
@@ -197,11 +202,11 @@ def clean_check(data, recipe):
     verdict = data.get('verdict') if isinstance(data, dict) and data.get('verdict') in VERDICTS else 'unclear'
     say = re.sub(r'[*#_`]+', '', _text((data or {}).get('say') if isinstance(data, dict) else '', 300))
     if not say:
-        say = "I can't tell from this photo. Try again closer, with more light and less steam." if verdict == 'unclear' else VERDICTS[verdict] + '.'
+        say = i18n.t("I can't tell from this photo. Try again closer, with more light and less steam.") if verdict == 'unclear' else i18n.t(VERDICTS[verdict]) + '.'
     minutes = _number((data or {}).get('minutes') if isinstance(data, dict) else None, 0.5, 60)
     heat = data.get('heat') if isinstance(data, dict) and data.get('heat') in HEAT else None
     # A photo can't show that meat or eggs are cooked through: always say how to make sure.
     if recipe.get('diet') in ('nonveg', 'egg') and verdict == 'ready' and 'pink' not in say.lower():
-        say = f'{say} {MEAT_CHECK}'
-    return {'verdict': verdict, 'label': VERDICTS[verdict], 'say': say,
+        say = f'{say} {i18n.t(MEAT_CHECK)}'
+    return {'verdict': verdict, 'label': i18n.t(VERDICTS[verdict]), 'say': say,
             'minutes': max(1, round(minutes)) if minutes and verdict in ('not_yet', 'almost') else None, 'heat': heat}

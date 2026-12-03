@@ -7,6 +7,7 @@ import { SLOTS, SLOT_LABEL, addDays, dayKey, slotNow } from './catalog.js';
 import { api, brain, go, whatsappLink } from './lib.js';
 import { dayLabel } from './fasting.jsx';
 import { DietDot } from './ui.jsx';
+import { t } from './i18n.js';
 
 export function voterId() {
   try {
@@ -20,7 +21,7 @@ export const castVote = (meal, optionId, name) => api(`polls/${meal.token}/vote`
 export const ballotOf = day => day?.vote || day?.poll?.token || null; // `poll` is a vote started by an older version
 
 // "Dinner", or "Dinner (Nomulu)" on a day everyone fasts. (Votes from older versions had other titles.)
-export const slotTitle = meal => (meal.title?.startsWith(SLOT_LABEL[meal.slot]) ? meal.title : SLOT_LABEL[meal.slot] || meal.title);
+export const slotTitle = meal => (meal.title?.startsWith(SLOT_LABEL[meal.slot]) ? t(SLOT_LABEL[meal.slot]) + meal.title.slice(SLOT_LABEL[meal.slot].length) : t(SLOT_LABEL[meal.slot] || meal.title));
 export const mealLabel = meal => (meal.date ? `${slotTitle(meal)}, ${dayLabel(meal.date)}` : meal.title);
 
 // Links that only work on this computer, or only on the same Wi-Fi.
@@ -33,22 +34,22 @@ export function shareBaseFor(serverBase) {
   return linkReach(location.origin) !== 'anywhere' && serverBase ? serverBase : location.origin;
 }
 
-const orList = names => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`);
+const orList = names => (names.length < 2 ? names.join('') : t("{items} or {value}", { items: names.slice(0, -1).join(', '), value: names[names.length - 1] }));
 
 // Short enough to read at a glance: what it's about, the note, and the one link that has everything.
 export function voteMessage(ballot, base) {
   const { meals, note } = ballot;
   const days = [...new Set(meals.map(m => m.date))].sort();
-  const lines = ['🍽 *What should we eat?*'];
+  const lines = [t("🍽 *What should we eat?*")];
   if (note) lines.push(note);
   if (meals.length <= 3) {
     for (const m of meals) lines.push(`${mealLabel(m)}: ${orList(m.options.map(o => o.name))}`);
   } else {
-    const slots = SLOTS.filter(s => meals.some(m => m.slot === s)).map(s => SLOT_LABEL[s].toLowerCase());
-    const span = days.length > 1 ? `${dayLabel(days[0])} to ${dayLabel(days[days.length - 1])}` : dayLabel(days[0]);
-    lines.push(`${meals.length} meals, ${span} (${slots.join(', ')})`);
+    const slots = SLOTS.filter(s => meals.some(m => m.slot === s)).map(s => t(SLOT_LABEL[s]).toLowerCase());
+    const span = days.length > 1 ? t("{dayLabel} to {dayLabel2}", { dayLabel: dayLabel(days[0]), dayLabel2: dayLabel(days[days.length - 1]) }) : dayLabel(days[0]);
+    lines.push(t("{count} meals, {span} ({items})", { count: meals.length, span, items: slots.join(', ') }));
   }
-  lines.push('', `👉 Tap to vote: ${base}/v/${ballot.group}`);
+  lines.push('', t("👉 Tap to vote: {base}/v/{group}", { base, group: ballot.group }));
   return lines.join('\n');
 }
 
@@ -89,13 +90,13 @@ export function MealVote({ meal, onVote, title = mealLabel(meal), facts = false 
   const most = Math.max(1, ...meal.options.map(o => o.votes));
   return (
     <div className="meal-vote">
-      {title && <b className="meal-vote-title">{title} {meal.closed && <span className="pill">Closed</span>}</b>}
+      {title && <b className="meal-vote-title">{title} {meal.closed && <span className="pill">{t("Closed")}</span>}</b>}
       {meal.options.map(o => (
-        <button key={o.id} className={'vote-option' + (meal.mine === o.id ? ' on' : '')} disabled={meal.closed || !onVote} aria-pressed={meal.mine === o.id} onClick={() => onVote(meal, o.id)}>
+        <button key={o.id} className={'vote-option' + (meal.mine === o.id ? " on" : '')} disabled={meal.closed || !onVote} aria-pressed={meal.mine === o.id} onClick={() => onVote(meal, o.id)}>
           <span className="vote-bar" style={{ width: `${(o.votes / most) * 100}%` }} aria-hidden="true" />
           <span className="vote-name">
             <span>{meal.leaders.includes(o.id) ? '🏆 ' : ''}{o.name}</span>
-            {facts && o.time != null && <small><DietDot diet={o.diet} /> {o.kcal != null ? `${o.kcal} kcal · ` : ''}{o.time} min</small>}
+            {facts && o.time != null && <small><DietDot diet={o.diet} /> {o.kcal != null ? `${t('{kcal} kcal', { kcal: o.kcal })} · ` : ''}{t('{time} min', { time: o.time })}</small>}
             {o.voters.length > 0 && <small className="voters">{o.voters.join(', ')}</small>}
           </span>
           <b>{meal.mine === o.id && '✓ '}{o.votes}</b>
@@ -110,7 +111,7 @@ export function VoteResults({ ballot, date, ctx, onUpdate }) {
   const { plan, setPlan, findRecipe, notify, auth } = ctx;
   // Only meals still waiting for a result (using a winner takes that day out of the vote).
   const meals = ballot.meals.filter(m => (date ? m.date === date : m.date >= dayKey()) && ballotOf(plan[m.date]) === ballot.group);
-  const leading = m => m.options.filter(o => m.leaders.includes(o.id)).map(o => o.name).join(' or ');
+  const leading = m => m.options.filter(o => m.leaders.includes(o.id)).map(o => o.name).join(t(" or "));
   const total = meals.reduce((n, m) => n + m.total, 0);
   if (!meals.length) return null;
 
@@ -135,26 +136,26 @@ export function VoteResults({ ballot, date, ctx, onUpdate }) {
       const id = m.leaders.includes(now) ? now : m.leaders[0];
       return findRecipe(id)?.name || m.options.find(o => o.id === id)?.name;
     }))];
-    notify(`${names.join(', ')} it is! Your plan is updated.`);
+    notify(t("{items} it is! Your plan is updated.", { items: names.join(', ') }));
   }
   const base = shareBaseFor(ballot.shareBase);
   return (
     <div className="vote-box">
-      <div className="row between"><b>🗳 Family vote</b><span className="muted small">{total} vote{total === 1 ? '' : 's'} so far</span></div>
+      <div className="row between"><b>{t("🗳 Family vote")}</b><span className="muted small">{total === 1 ? t('1 vote so far') : t('{count} votes so far', { count: total })}</span></div>
       {meals.length <= 2 ? meals.map(m => <MealVote key={m.token} meal={m} onVote={vote} />) : meals.map(m => (
         <details key={m.token} className="vote-fold">
-          <summary><b>{mealLabel(m)}</b> <span className="muted small">{m.total ? `🏆 ${leading(m)} (${m.total} vote${m.total > 1 ? 's' : ''})` : 'No votes yet'}</span></summary>
+          <summary><b>{mealLabel(m)}</b> <span className="muted small">{m.total ? (m.total > 1 ? t('🏆 {dish} ({count} votes)', { dish: leading(m), count: m.total }) : t('🏆 {dish} (1 vote)', { dish: leading(m) })) : t("No votes yet")}</span></summary>
           <MealVote meal={m} onVote={vote} title="" />
         </details>
       ))}
       <div className="row">
-        {total > 0 && <button className="btn sm primary" onClick={applyWinners}>{meals.length > 1 ? 'Use the winners' : 'Use the winner'}</button>}
-        <a className="btn whatsapp sm" href={whatsappLink(voteMessage(ballot, base))} target="_blank" rel="noreferrer">Share vote</a>
+        {total > 0 && <button className="btn sm primary" onClick={applyWinners}>{meals.length > 1 ? t("Use the winners") : t("Use the winner")}</button>}
+        <a className="btn whatsapp sm" href={whatsappLink(voteMessage(ballot, base))} target="_blank" rel="noreferrer">{t("Share vote")}</a>
         <button className="btn link sm" onClick={() => setPlan(p => Object.fromEntries(Object.entries(p).map(([d, day]) => {
           if (!meals.some(m => m.date === d)) return [d, day];
           const { vote: _v, poll: _p, ...rest } = day;
           return [d, rest];
-        })))}>Remove</button>
+        })))}>{t("Remove")}</button>
       </div>
     </div>
   );
@@ -182,7 +183,7 @@ export function ShareSheet({ date = null, ctx, onClose }) {
     try {
       // Python picks the choices: your dish and two more that suit everyone (fasting dishes on a fasting day).
       const { meals: choices, offline } = await brain('vote-options', { ...family, plan, start: today, meals });
-      if (offline) throw new Error("You're offline. Connect to the internet to share a vote.");
+      if (offline) throw new Error(t("You're offline. Connect to the internet to share a vote."));
       const ballot = await api('ballots', { note: note.trim(), meals: choices });
       setPlan(p => {
         const next = { ...p };
@@ -196,41 +197,41 @@ export function ShareSheet({ date = null, ctx, onClose }) {
   }
 
   const reach = ready && linkReach(ready.base);
-  const chip = (key, on, onClick, label) => <button key={key} type="button" className={'chip' + (on ? ' on' : '')} aria-pressed={on} onClick={onClick}>{label}</button>;
+  const chip = (key, on, onClick, label) => <button key={key} type="button" className={'chip' + (on ? " on" : '')} aria-pressed={on} onClick={onClick}>{label}</button>;
   return (
-    <div className="sheet" role="dialog" aria-label="Share the plan on WhatsApp" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="sheet" role="dialog" aria-label={t("Share the plan on WhatsApp")} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="sheet-inner swap-picker share-sheet">
-        <div className="row between"><h3>Share on WhatsApp and vote</h3><button className="icon-btn" onClick={onClose} aria-label="Close">✕</button></div>
+        <div className="row between"><h3>{t("Share on WhatsApp and vote")}</h3><button className="icon-btn" onClick={onClose} aria-label={t("Close")}>✕</button></div>
         {!auth.user ? (
           <>
-            <p>Sign in to let your family vote: the votes come back to your account.</p>
-            <button className="btn primary" onClick={() => go('account')}>Sign in</button>
+            <p>{t("Sign in to let your family vote: the votes come back to your account.")}</p>
+            <button className="btn primary" onClick={() => go('account')}>{t("Sign in")}</button>
           </>
         ) : !ready ? (
           <>
-            <p className="muted small">Choose what to send. It all goes in one link, with your planned dish and two more ideas for every meal.</p>
-            <b className="small">Days</b>
-            <div className="chips wrap" role="group" aria-label="Days to vote on">
+            <p className="muted small">{t("Choose what to send. It all goes in one link, with your planned dish and two more ideas for every meal.")}</p>
+            <b className="small">{t("Days")}</b>
+            <div className="chips wrap" role="group" aria-label={t("Days to vote on")}>
               {all.map(d => chip(d, days.includes(d), () => setDays(toggle(days, d, all)), `${voted(d) ? '🗳 ' : ''}${dayLabel(d, today)}`))}
             </div>
-            <b className="small">Meals</b>
-            <div className="chips wrap" role="group" aria-label="Meals to vote on">
-              {SLOTS.map(s => chip(s, slots.includes(s), () => setSlots(toggle(slots, s, SLOTS)), SLOT_LABEL[s]))}
+            <b className="small">{t("Meals")}</b>
+            <div className="chips wrap" role="group" aria-label={t("Meals to vote on")}>
+              {SLOTS.map(s => chip(s, slots.includes(s), () => setSlots(toggle(slots, s, SLOTS)), t(SLOT_LABEL[s])))}
             </div>
-            <label className="small share-note">Add a note (optional)
-              <input value={note} maxLength={200} onChange={e => setNote(e.target.value)} placeholder="e.g. Guests on Sunday, choose by tonight!" />
+            <label className="small share-note">{t("Add a note (optional)")}
+              <input value={note} maxLength={200} onChange={e => setNote(e.target.value)} placeholder={t("e.g. Guests on Sunday, choose by tonight!")} />
             </label>
-            {again.length > 0 && <p className="note warn">{again.map(d => dayLabel(d, today)).join(', ')} already {again.length > 1 ? 'have' : 'has'} a vote (🗳). Sharing again starts a new one for {again.length > 1 ? 'those days' : 'that day'}.</p>}
-            <button className="btn primary big" disabled={busy || !meals.length} onClick={prepare}>{busy ? 'Getting the vote ready…' : meals.length ? `Make one link for ${meals.length} meal${meals.length > 1 ? 's' : ''}` : 'Choose at least one meal'}</button>
+            {again.length > 0 && <p className="note warn">{again.length > 1 ? t('{days} already have a vote (🗳). Sharing again starts a new one for those days.', { days: again.map(d => dayLabel(d, today)).join(', ') }) : t('{days} already has a vote (🗳). Sharing again starts a new one for that day.', { days: dayLabel(again[0], today) })}</p>}
+            <button className="btn primary big" disabled={busy || !meals.length} onClick={prepare}>{busy ? t("Getting the vote ready…") : meals.length > 1 ? t('Make one link for {count} meals', { count: meals.length }) : meals.length ? t('Make one link for 1 meal') : t("Choose at least one meal")}</button>
           </>
         ) : (
           <>
-            <p className="muted small">This is what your family will get. The link opens every meal, and their votes show up in Ballava.</p>
+            <p className="muted small">{t("This is what your family will get. The link opens every meal, and their votes show up in Ballava.")}</p>
             <pre className="share-preview">{ready.text}</pre>
-            {reach === 'wifi' && <p className="note warn">This link opens only on your home Wi-Fi ({ready.base}). For family elsewhere, open Ballava from its https address and share from there (README: "Use Ballava on your phone").</p>}
-            {reach === 'computer' && <p className="note warn">This link opens only on this computer. Open Ballava from its Wi-Fi or https address to share it (README: "Use Ballava on your phone").</p>}
-            <a className="btn whatsapp big" href={whatsappLink(ready.text)} target="_blank" rel="noreferrer" onClick={onClose}>Send on WhatsApp</a>
-            <button className="btn link" onClick={() => { const link = ready.text.slice(ready.text.lastIndexOf('http')); navigator.clipboard?.writeText(link).then(() => notify('Link copied'), () => notify(link)); }}>Copy just the link</button>
+            {reach === 'wifi' && <p className="note warn">{t('This link opens only on your home Wi-Fi ({address}). For family elsewhere, open Ballava from its https address and share from there (README: "Use Ballava on your phone").', { address: ready.base })}</p>}
+            {reach === 'computer' && <p className="note warn">{t("This link opens only on this computer. Open Ballava from its Wi-Fi or https address to share it (README: \"Use Ballava on your phone\").")}</p>}
+            <a className="btn whatsapp big" href={whatsappLink(ready.text)} target="_blank" rel="noreferrer" onClick={onClose}>{t("Send on WhatsApp")}</a>
+            <button className="btn link" onClick={() => { const link = ready.text.slice(ready.text.lastIndexOf('http')); navigator.clipboard?.writeText(link).then(() => notify(t("Link copied")), () => notify(link)); }}>{t("Copy just the link")}</button>
           </>
         )}
       </div>

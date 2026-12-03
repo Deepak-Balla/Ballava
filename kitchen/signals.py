@@ -1,10 +1,10 @@
-"""When admins change recipes, ingredients, fixes, announcements or festivals, tell every server process."""
+"""When admins change recipes, ingredients, fixes, announcements, festivals or dish photos, tell every server process (and phone)."""
 from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
-from .models import Announcement, Festival, HiddenRecipe, Ingredient, Recipe, Rescue
+from .models import Announcement, Festival, HiddenRecipe, Ingredient, Recipe, RecipePhoto, Rescue
 
-WATCHED = (Recipe, HiddenRecipe, Ingredient, Rescue, Announcement, Festival)
+WATCHED = (Recipe, HiddenRecipe, Ingredient, Rescue, Announcement, Festival, RecipePhoto)
 
 
 @receiver(post_save)

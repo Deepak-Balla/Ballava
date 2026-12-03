@@ -8,7 +8,9 @@ import difflib
 import math
 import re
 import time
+import unicodedata
 
+from . import i18n
 from .data.ingredients import ASSUMED, BY_ID, INGREDIENTS, JAIN_BLOCKED, NOT_THE_PARTS, ONION_GARLIC
 from .data.recipes import RECIPES
 from .data.rescue import RESCUES
@@ -96,17 +98,47 @@ def recipes_from(extra_recipes=(), hidden=()):
 
 
 # ---------------------------------------------------------- text -> ingredients
+# Letters of Indian scripts (Devanagari to Malayalam), vowel signs included: Python's \w leaves the signs out.
+INDIC = '\u0900-\u0d7f'
+
+
 def normalize(s):
-    s = str(s).lower()
+    # 'प्याज़' and 'प्याज' are the same word: people often type without the dot (nukta). 'गेहूँ' and 'गेहूं' are written
+    # both ways, and joiners are invisible.
+    s = unicodedata.normalize('NFC', str(s)).lower().replace('\u093c', '').replace('\u0901', '\u0902')
+    s = s.replace('\u200c', '').replace('\u200d', '')
     s = re.sub(r'\(.*?\)', ' ', s)
-    s = re.sub(r'[^a-zऀ-ൿ\s]', ' ', s)
+    s = re.sub(rf'[^a-z{INDIC}\s]', ' ', s)
     return re.sub(r'\s+', ' ', s).strip()
+
+
+def _local_names(id_):
+    """The ingredient's names in Hindi, Telugu and Tamil, so they can be typed or said: 'इडली/डोसा बैटर' gives
+    'इडली बैटर' and 'डोसा बैटर'."""
+    out = set()
+    for lang in i18n.LANGS:
+        for part in i18n.words(lang).get(f'i:{id_}', '').split(','):
+            pieces = [p.strip() for p in part.split('/') if p.strip()]
+            tail = pieces[-1].split(' ', 1)[1] if len(pieces) > 1 and ' ' in pieces[-1] else ''
+            out.update(f'{p} {tail}' if tail and not p.endswith(tail) else p for p in pieces)
+    return out | {n.strip() for n in LOCAL_ALIASES.get(id_, '').split(',') if n.strip()}
+
+
+# Everyday short names the translated names don't cover: people type 'नारियल', not 'नारियल (कद्दूकस)'.
+LOCAL_ALIASES = {
+    'coconut': 'नारियल, కొబ్బరి, தேங்காய்', 'coriander': 'धनिया, கொத்தமல்லி', 'turmeric': 'மஞ்சள்',
+    'atta': 'आटा, கோதுமை', 'bajra': 'बाजरा, సజ్జలు, கம்பு', 'jowar': 'ज्वार, జొన్నలు', 'ragi': 'रागी, రాగులు, கேழ்வரகு',
+    'kuttu': 'कुट्टू', 'rajgira': 'राजगिरा', 'singhara': 'सिंघाड़ा', 'samak': 'सामक, समक, सामा', 'sooji': 'रवा, రవ్వ, ரவா',
+    'peas': 'मटर, బఠాణీ, பட்டாணி', 'beans': 'बीन्स', 'cream': 'क्रीम, క్రీమ్, கிரீம்', 'chickpeas': 'छोले',
+    'dry_red_chilli': 'सूखी मिर्च, ఎండుమిర్చి', 'green_chilli': 'పచ్చి మిర్చి', 'besan': 'శనగ పిండి',
+    'chana_dal': 'శనగ పప్పు', 'toor_dal': 'కంది పప్పు', 'urad_dal': 'మినప పప్పు', 'moong_dal': 'పెసర పప్పు',
+}
 
 
 def _build_aliases():
     pairs = []
     for ing in INGREDIENTS:
-        names = {ing['id'].replace('_', ' '), ing['name'].lower(), *(a.lower() for a in ing['aliases'])}
+        names = {ing['id'].replace('_', ' '), ing['name'].lower(), *(a.lower() for a in ing['aliases']), *_local_names(ing['id'])}
         pairs.extend((normalize(n), ing['id']) for n in names)
     # Longest names first, so "leftover rice" beats "rice" and "hari mirch" beats "mirch".
     return sorted(pairs, key=lambda p: -len(p[0]))
@@ -116,7 +148,8 @@ ALIASES = _build_aliases()
 ALIAS_NAMES = {a for a, _ in ALIASES}
 
 FILLER = set('''and some a an the few of little bit kg g gm grams packet packets bunch piece pieces cup cups i have got in my
-fridge aur hai kuch thoda with also fresh from only just there is are we left over leftover yesterday today for what can cook make'''.split())
+fridge aur hai kuch thoda with also fresh from only just there is are we left over leftover yesterday today for what can cook make
+और है कुछ थोड़ा थोड़ी मेरे पास మరియు ఉంది కొంచెం నా దగ్గర மற்றும் உள்ளது கொஞ்சம் என்னிடம்'''.split())
 
 
 def parse_ingredients(text):
@@ -150,7 +183,7 @@ def parse_ingredients(text):
 # kohlrabi). It becomes an item of their own, with an id made from its name. Recipes don't count it, but it's on their
 # list, and if admins later add an ingredient with that id, the two link up by themselves.
 SHELF_BY_CATEGORY = {'Vegetables': 5, 'Fruits': 5, 'Dairy & Eggs': 5, 'Meat & Fish': 2, 'Leftovers': 2}
-_SPLIT_ITEMS = re.compile(r'[,;\n]|\s(?:and|aur|&|\+)\s', re.I)
+_SPLIT_ITEMS = re.compile(r'[,;\n]|\s(?:and|aur|और|మరియు|மற்றும்|&|\+)\s', re.I)
 _QUANTITY = re.compile(r'(?:\d+(?:[./]\d+)?\s*(?:kgs?|g|gm|gms|grams?|ltrs?|l|ml|pcs?|pieces?|dozen|packets?|cups?|x)?|half|one|two|three|four|five|dozen)$')
 _NOT_FOOD = set('please add buy need want get bring item items stuff things thing more lots lot new old good nice my our this that these those'.split())
 
@@ -175,7 +208,7 @@ def guess_category(name):
 
 def _food_name(raw):
     """'200g  kohlrabi ' -> 'Kohlrabi'. None when it doesn't look like the name of a food."""
-    words = [w for w in re.sub(r"[^\w\s'-]", ' ', str(raw)).split() if w]
+    words = [w for w in re.sub(rf"[^\w{INDIC}\s'-]", ' ', str(raw)).split() if w]
     words = [w for w in words if not _QUANTITY.fullmatch(w.lower()) and w.lower() not in FILLER and w.lower() not in _NOT_FOOD]
     name = ' '.join(words)
     if not words or len(words) > 4 or len(name) > 40 or not re.search(r'[^\W\d_]', name) or re.search(r'[\d_]', name):
@@ -198,7 +231,7 @@ def _close_match(raw):
 
 
 def item_id(name):
-    return re.sub(r'\W+', '_', str(name).lower()).strip('_')[:40]
+    return re.sub(rf'[^\w{INDIC}]+', '_', str(name).lower()).strip('_')[:40]
 
 
 def kitchen_items(names, leftovers=False):
@@ -268,36 +301,37 @@ def vrat_ok(recipe):
 def household_check(recipe, members=()):
     """Can everyone eat this? member: {name, diet, jain, noOnionGarlic, diabetic, fasting, allergies, spice, goals}"""
     notes = []
+    t = i18n.t
     for m in members:
-        who = m.get('name') or 'Someone'
+        who = m.get('name') or t('Someone')
         allergies = m.get('allergies') or []
         if DIET_RANK[recipe['diet']] > DIET_RANK.get(m.get('diet') or 'nonveg', 2):
-            return {'ok': False, 'reason': f"{who} doesn't eat {'egg' if recipe['diet'] == 'egg' else 'meat or fish'}"}
+            return {'ok': False, 'reason': t("{who} doesn't eat egg", who=who) if recipe['diet'] == 'egg' else t("{who} doesn't eat meat or fish", who=who)}
         allergy = next((a for a in allergies if a in recipe['allergens']), None)
         if allergy:
-            return {'ok': False, 'reason': f'{who} is allergic to {allergy}'}
+            return {'ok': False, 'reason': t('{who} is allergic to {allergy}', who=who, allergy=t(allergy))}
         if m.get('jain') and not recipe['jainOk']:
-            return {'ok': False, 'reason': f'Not Jain-friendly (for {who})'}
+            return {'ok': False, 'reason': t('Not Jain-friendly (for {who})', who=who)}
         if m.get('noOnionGarlic') and recipe['needsOnionGarlic']:
-            return {'ok': False, 'reason': f'{who} avoids onion and garlic'}
+            return {'ok': False, 'reason': t('{who} avoids onion and garlic', who=who)}
         if m.get('diabetic') and 'sweet' in recipe['tags']:
-            return {'ok': False, 'reason': f'Sweet dish ({who} is diabetic)'}
+            return {'ok': False, 'reason': t('Sweet dish ({who} is diabetic)', who=who)}
         if m.get('fasting') and 'vrat' not in recipe['tags']:
-            return {'ok': False, 'reason': f'{who} is fasting today'}
+            return {'ok': False, 'reason': t('{who} is fasting today', who=who)}
         if 'pregnancy' in (m.get('goals') or []) and recipe['time'] <= 15 and any(
                 not it['optional'] and 'sprouts' in it['options'] for it in recipe['ingredients']):
-            return {'ok': False, 'reason': f"Raw or lightly cooked sprouts aren't advised for {who} during pregnancy"}
+            return {'ok': False, 'reason': t("Raw or lightly cooked sprouts aren't advised for {who} during pregnancy", who=who)}
         # Things we can work around: give a tip instead of hiding the dish.
         opt_allergen = next((a for a in allergies if any(
             it['optional'] and any(a in BY_ID.get(i, {}).get('allergens', []) for i in it['options']) for it in recipe['ingredients'])), None)
         if opt_allergen:
-            notes.append(f'Skip the optional {opt_allergen} items for {who}.')
+            notes.append(t('Skip the optional {allergen} items for {who}.', allergen=t(opt_allergen), who=who))
         if m.get('jain'):
-            notes.append(f'For {who}: skip onion, garlic, ginger and root vegetables.')
+            notes.append(t('For {who}: skip onion, garlic, ginger and root vegetables.', who=who))
         elif m.get('noOnionGarlic') and any(it['optional'] and any(i in ONION_GARLIC for i in it['options']) for it in recipe['ingredients']):
-            notes.append(f'Skip onion and garlic for {who}.')
+            notes.append(t('Skip onion and garlic for {who}.', who=who))
         if m.get('spice') and m['spice'] < recipe['spice'] and recipe['hasChilli']:
-            notes.append(f'Take out a mild portion for {who} before adding chilli.')
+            notes.append(t('Take out a mild portion for {who} before adding chilli.', who=who))
     return {'ok': True, 'notes': list(dict.fromkeys(notes))}
 
 
@@ -416,11 +450,12 @@ def find_rescue(text):
 
 # ------------------------------------------------------------------- sharing
 def name_of(id_):
-    return BY_ID.get(id_, {}).get('name', id_)
+    """An ingredient's name, in the language of the request being answered (kitchen/i18n.py)."""
+    return i18n.ingredient(id_, BY_ID.get(id_, {}).get('name', id_))
 
 
 def shopping_text(items):
-    return 'Ballava shopping list:\n' + '\n'.join(f'- {name_of(i)}' for i in items)
+    return i18n.t('Ballava shopping list:') + '\n' + '\n'.join(f'- {name_of(i)}' for i in items)
 
 
 def recipe_text(recipe):

@@ -24,7 +24,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 
-from . import accounts, ai, assistant, catalog, cooking, dishnames, engine, missing, planner, retention, supabase
+from . import accounts, ai, assistant, catalog, cooking, dishnames, engine, i18n, missing, planner, retention, supabase
 from .models import AiUsage, ChatThread, FamilyData, Household, Poll, Profile, SupportMessage, SupportRequest, Vote
 from .security import ApiError, auth_config, check_code, clear_limit, client_ip, limited, request_code
 
@@ -41,29 +41,38 @@ def endpoint(methods=('POST',), limit=SMALL):
         def view(request, *args, **kwargs):
             if request.method not in methods:
                 return JsonResponse({'error': 'Use ' + ' or '.join(methods)}, status=405)
+            lang = i18n.use(request.headers.get('X-Ballava-Lang', 'en'))  # the screen's language, for the words we send back
             try:
-                body = {}
-                if request.method == 'POST':
-                    if len(request.body) > limit:
-                        raise ApiError(413, 'Request too large')
-                    try:
-                        body = json.loads(request.body or b'{}')
-                    except ValueError:
-                        raise ApiError(400, 'Invalid JSON') from None
-                    if not isinstance(body, dict):
-                        raise ApiError(400, 'Invalid JSON')
-                result = fn(request, body, *args, **kwargs)
-                return JsonResponse(result, safe=False)
-            except ApiError as err:
-                return JsonResponse(err.payload or {'error': err.message}, status=err.status)
-            except ValueError as err:
-                return JsonResponse({'error': str(err) or 'Something was not right with that request.'}, status=400)
-            except Exception:  # noqa: BLE001  never show internals to the user
-                log.exception('API error on %s', request.path)
-                return JsonResponse({'error': 'Something went wrong on the server.'}, status=500)
+                return _answer(request, fn, body_limit=limit, args=args, kwargs=kwargs)
+            finally:
+                i18n.done(lang)
         # Every API response also hands the browser its CSRF cookie, which it sends back on changes.
         return ensure_csrf_cookie(view)
     return wrap
+
+
+def _answer(request, fn, body_limit, args, kwargs):
+    """Run one API function and turn what happens into a JSON answer, with friendly errors in the screen's language."""
+    try:
+        body = {}
+        if request.method == 'POST':
+            if len(request.body) > body_limit:
+                raise ApiError(413, 'Request too large')
+            try:
+                body = json.loads(request.body or b'{}')
+            except ValueError:
+                raise ApiError(400, 'Invalid JSON') from None
+            if not isinstance(body, dict):
+                raise ApiError(400, 'Invalid JSON')
+        result = fn(request, body, *args, **kwargs)
+        return JsonResponse(result, safe=False)
+    except ApiError as err:
+        return JsonResponse(err.payload or {'error': i18n.t(err.message)}, status=err.status)
+    except ValueError as err:
+        return JsonResponse({'error': i18n.t(str(err) or 'Something was not right with that request.')}, status=400)
+    except Exception:  # noqa: BLE001  never show internals to the user
+        log.exception('API error on %s', request.path)
+        return JsonResponse({'error': i18n.t('Something went wrong on the server.')}, status=500)
 
 
 def app_user(request):
@@ -1128,13 +1137,13 @@ def cook_voice(request, body):
     if reply:
         return {**reply, 'source': 'builtin'}
     if not ai.ai_key():
-        return {'say': cooking.NOT_UNDERSTOOD, 'action': None, 'source': 'none'}
+        return {'say': i18n.t(cooking.NOT_UNDERSTOOD), 'action': None, 'source': 'none'}
     try:
         _ai_allowed(request)
         return cooking.clean_voice_reply(ai.cook_voice(text, cooking.voice_context(recipe, i, body)), recipe)
     except ApiError as err:
         log.warning('Hands-free fell back to the simple commands: %s', err.message)
-        return {'say': f"I can only do the simple commands right now. {err.message}", 'action': None, 'source': 'none'}
+        return {'say': i18n.t('I can only do the simple commands right now.') + ' ' + i18n.t(err.message), 'action': None, 'source': 'none'}
 
 
 @endpoint(limit=PHOTO)

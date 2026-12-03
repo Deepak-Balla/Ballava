@@ -375,6 +375,39 @@ Reply with ONLY JSON: {"name": "tidy name of the food", "kcal": number, "protein
 If it isn't a food, reply {"kcal": null}."""
 
 
+def can_make_photos():
+    return provider() == 'gemini' and bool(ai_key())
+
+
+def make_dish_photo(recipe):
+    """A realistic photo of a dish (4:3 image bytes), for the admin portal. Gemini only; Google's free plan doesn't include pictures."""
+    if not can_make_photos():
+        raise ApiError(503, 'Making photos needs Google Gemini (AI_PROVIDER=gemini and a GEMINI_API_KEY).')
+    from .engine import name_of
+    parts = ', '.join(it.get('custom') or name_of(it['options'][0]) for it in recipe.get('ingredients', [])[:10])
+    prompt = (f"A realistic, appetising photo of {recipe['name']}{' (' + recipe['alt'] + ')' if recipe.get('alt') else ''}, Indian home "
+              f"cooking{', made with ' + parts if parts else ''}. Served the way families serve it at home, on a simple plate or in a "
+              'steel or ceramic bowl, on a plain table. Soft daylight, 45-degree angle, shallow depth of field. No text, no hands, no people, no logos.')
+    config = gemini_types.GenerateContentConfig(response_modalities=['IMAGE'], image_config=gemini_types.ImageConfig(aspect_ratio='4:3'))
+    try:
+        with _gemini_client() as client:
+            response = client.models.generate_content(model=settings.GEMINI_IMAGE_MODEL, contents=prompt, config=config)
+    except gemini_errors.APIError as err:
+        if err.code == 429 and 'limit: 0' in (err.message or ''):
+            raise ApiError(503, "Making photos needs a paid Gemini plan: Google's free plan doesn't include pictures.") from err
+        raise _gemini_error(err) from err
+    except httpx2.TimeoutException as err:
+        raise ApiError(504, 'The AI took too long. Please try again.') from err
+    except httpx2.TransportError as err:
+        raise ApiError(502, 'Could not reach the AI service. Please check the internet connection.') from err
+    for candidate in getattr(response, 'candidates', None) or []:
+        for part in getattr(getattr(candidate, 'content', None), 'parts', None) or []:
+            data = getattr(getattr(part, 'inline_data', None), 'data', None)
+            if data:
+                return data
+    raise ApiError(502, "The AI didn't make a photo this time. Please try again.")
+
+
 def estimate_meal(name):
     """Calories for a meal that isn't in the recipe book ('pizza from outside', 'masala dosa at a hotel')."""
     data = extract_json(call_ai(ESTIMATE_SYSTEM, f'Food: {str(name)[:120]}', max_tokens=1500))
@@ -438,9 +471,16 @@ Reply with ONLY JSON:
 Use "unclear" when the photo is dark, blurry, full of steam, or doesn't show the food in the pan."""
 
 
+def _spoken_in():
+    """The app is in Hindi, Telugu or Tamil: the answer is read aloud in that language's voice, so ask for it in that language."""
+    from . import i18n
+    lang = i18n.spoken_language()
+    return f'\nThe app is set to {lang}: write "say" in {lang}, in its own script.' if lang else ''
+
+
 def cook_voice(said, context):
     """What the cook said, for this recipe and step. Returns the AI's dict: {say, action} or {ignore: true}."""
-    raw = call_ai(COOK_VOICE_SYSTEM + '\n\n' + context, f'The cook said: "{str(said)[:300]}"', max_tokens=800)
+    raw = call_ai(COOK_VOICE_SYSTEM + _spoken_in() + '\n\n' + context, f'The cook said: "{str(said)[:300]}"', max_tokens=800)
     try:
         return extract_json(raw)
     except ApiError:
@@ -450,7 +490,7 @@ def cook_voice(said, context):
 def check_doneness(image, media_type, context):
     """A photo of the pan: is this step done? Returns the AI's dict (see DONENESS_SYSTEM)."""
     _check_photo(image, media_type)
-    return extract_json(call_ai(DONENESS_SYSTEM + '\n\n' + context, 'Is it done? Look at the photo.', image=image, media_type=media_type, max_tokens=1000))
+    return extract_json(call_ai(DONENESS_SYSTEM + _spoken_in() + '\n\n' + context, 'Is it done? Look at the photo.', image=image, media_type=media_type, max_tokens=1000))
 
 
 def chat(question, context, history=()):

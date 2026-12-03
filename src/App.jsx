@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { useHashRoute, go, api, useBrain } from './lib.js';
 import { useSynced, startSync, rejoin, wipeDevice, openStore } from './sync.js';
 import { pinAccount, NONE, storeKey } from './account.js';
-import { setLang, t } from './i18n.js';
-import { defaultExpiry, dayKey, slotNow, getCatalog, setCatalog as storeCatalog, recipeById, hasCatalog, DAY } from './catalog.js';
+import { useLanguage, loadLanguage, t } from './i18n.js';
+import { defaultExpiry, dayKey, slotNow, getCatalog, setCatalog as storeCatalog, recipeById, hasCatalog, relabel, DAY } from './catalog.js';
 import Home from './screens/Home.jsx';
 import Pantry from './screens/Pantry.jsx';
 import Recipe from './screens/Recipe.jsx';
@@ -52,7 +52,13 @@ export default function App() {
   const [supportUnread, setSupportUnread] = useState(0); // replies from the Ballava team not opened yet
   const [guest, setGuest] = useState(() => isGuest() && !hasReturned() && !onSignInPage());
 
-  setLang(prefs.lang);
+  // The app's language: the words already on this device straight away, then the latest ones (a re-render shows them).
+  if (useLanguage(prefs.lang)) relabel();
+  const [, wordsArrived] = useState(0);
+  useEffect(() => {
+    setCatalog(getCatalog());
+    loadLanguage(prefs.lang).then(changed => { if (changed) { relabel(); setCatalog(getCatalog()); wordsArrived(n => n + 1); } });
+  }, [prefs.lang]);
   // Settings → Look (theme, colour, text size...), applied to the whole page, even before signing in.
   useEffect(() => { applyLook(prefs); }, [prefs.theme, prefs.accent, prefs.textSize, prefs.reduceMotion, prefs.showCalories, prefs.voiceRate]);
   // Settings → Open the app on: only when the app opens without a page in the address.
@@ -234,7 +240,7 @@ export default function App() {
     const on = savedIds.has(recipe.id);
     setSavedDishes(list => (on ? list.filter(s => s.id !== recipe.id) : [...list.filter(s => s.id !== recipe.id), { id: recipe.id, at: Date.now() }]));
     if (!on && recipe.ai) setAiRecipes(r => ({ ...r, [recipe.id]: recipe }));
-    notify(on ? `Removed ${recipe.name} from saved dishes` : `Saved ${recipe.name} ❤️`);
+    notify(on ? t("Removed {name} from saved dishes", { name: recipe.name }) : t("Saved {name} ❤️", { name: recipe.name }));
   }, [savedIds, setSavedDishes, setAiRecipes, notify]);
 
   const [screen, param, extraParam] = route;
@@ -257,7 +263,7 @@ export default function App() {
       <div className="splash">
         <div className="center">
           <span className="brand-mark">B</span>
-          <p className="muted">{catalogFailed ? 'Ballava needs an internet connection the first time it opens. Please connect and refresh.' : 'Loading recipes…'}</p>
+          <p className="muted">{catalogFailed ? t("Ballava needs an internet connection the first time it opens. Please connect and refresh.") : t("Loading recipes…")}</p>
         </div>
       </div>
     );
@@ -291,8 +297,8 @@ export default function App() {
   // The Dashboard comes first; 🧑‍🍳 Chef sits in the middle of the bar, one tap away on every screen.
   // On a computer the same bar becomes a sidebar on the left (see the end of styles.css).
   const tabs = [
-    ['dashboard', 'Dashboard', '📊'], ['home', 'Cook', '🍳'], ['plan', 'Plan', '🗓️'], ['chef', 'Chef', '🧑‍🍳'], ['pantry', 'Kitchen', '🧺'],
-    ['list', 'List', '🛒'], ['more', 'More', '☰'],
+    ['dashboard', t("Dashboard"), '📊'], ['home', t("Cook"), '🍳'], ['plan', t("Plan"), '🗓️'], ['chef', t("Chef"), '🧑‍🍳'], ['pantry', t("Kitchen"), '🧺'],
+    ['list', t("List"), '🛒'], ['more', t("More"), '☰'],
   ];
   const moreScreens = ['more', 'family', 'bachao', 'account', 'saved', 'settings', 'support'];
   const active = id => (id === 'more' ? moreScreens.includes(screen)
@@ -302,22 +308,22 @@ export default function App() {
   const listCount = shopping.filter(s => !s.done).length;
 
   return (
-    <div className={'app' + (hideNav ? ' no-nav' : '') + (chatOpen ? ' chat-open' : '')}>
+    <div className={'app' + (hideNav ? " no-nav" : '') + (chatOpen ? " chat-open" : '')}>
       <main>{body}</main>
       {chatOpen && <Assistant screen={screen} param={param} onClose={() => setChatOpen(false)} ctx={ctx} />}
       {toast && <div className="toast" role="status">{toast}</div>}
       {!hideNav && (
-        <nav className="tabbar" aria-label="Main">
-          <a className="nav-brand" href="#/dashboard" aria-label="Ballava, go to the dashboard"><span className="brand-mark" aria-hidden="true">B</span><span>Ballava</span></a>
+        <nav className="tabbar" aria-label={t("Main")}>
+          <a className="nav-brand" href="#/dashboard" aria-label={t("Ballava, go to the dashboard")}><span className="brand-mark" aria-hidden="true">B</span><span>{t("Ballava")}</span></a>
           {tabs.map(([id, label, icon]) => (id === 'chef' ? (
-            <button key={id} className={'ai-tab' + (chatOpen ? ' active' : '')} onClick={() => setChatOpen(o => !o)}
-              aria-label="Ballava Chef" aria-expanded={chatOpen}>
+            <button key={id} className={'ai-tab' + (chatOpen ? " active" : '')} onClick={() => setChatOpen(o => !o)}
+              aria-label={t("Ballava Chef")} aria-expanded={chatOpen}>
               <span className="ai-orb" aria-hidden="true">{icon}</span>
               <span>{label}</span>
             </button>
           ) : (
             <button key={id} className={active(id) && !chatOpen ? 'active' : ''} onClick={() => { setChatOpen(false); go(id); }}
-              aria-label={t(label) + (id === 'more' && supportUnread > 0 ? `, ${supportUnread} new ${supportUnread === 1 ? 'reply' : 'replies'} from the Ballava team` : '')}>
+              aria-label={t(label) + (id === 'more' && supportUnread > 0 ? ', ' + (supportUnread === 1 ? t('1 new reply from the Ballava team') : t('{count} new replies from the Ballava team', { count: supportUnread })) : '')}>
               <span className="tab-icon" aria-hidden="true">{icon}</span>
               <span>{t(label)}</span>
               {id === 'list' && listCount > 0 && <span className="badge">{listCount}</span>}

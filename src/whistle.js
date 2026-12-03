@@ -92,7 +92,7 @@ export async function listenForWhistles({ sensitivity, onWhistle, onLevel }) {
   tick.onaudioprocess = () => { analyser.getFloatFrequencyData(db); push(db, performance.now()); };
   return () => {
     tick.onaudioprocess = null;
-    stream.getTracks().forEach(t => t.stop());
+    stream.getTracks().forEach(track => track.stop());
     ctx.close().catch(() => {});
   };
 }

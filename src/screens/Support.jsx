@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Header, Empty } from '../ui.jsx';
 import { api, go } from '../lib.js';
+import { t } from '../i18n.js';
 
 // Help & support: tell the Ballava team about a problem, or ask a question. Admins answer in the admin portal,
 // and the answer shows here (and as a red dot on More). Private to you: your family doesn't see these.
@@ -40,18 +41,18 @@ export default function Support({ auth, notify, param, setSupportUnread }) {
   if (!signedIn) {
     return (
       <div className="screen">
-        <Header title="Help & support" back="more" />
+        <Header title={t("Help & support")} back="more" />
         <div className="card">
-          <h3>Sign in to contact the team</h3>
-          <p>The Ballava team answers you here in the app, so they need to know whose request it is.</p>
-          <button className="btn primary big" onClick={() => { try { localStorage.removeItem('ballava.guest'); } catch { /* ok */ } location.reload(); }}>Sign in</button>
+          <h3>{t("Sign in to contact the team")}</h3>
+          <p>{t("The Ballava team answers you here in the app, so they need to know whose request it is.")}</p>
+          <button className="btn primary big" onClick={() => { try { localStorage.removeItem('ballava.guest'); } catch { /* ok */ } location.reload(); }}>{t("Sign in")}</button>
         </div>
       </div>
     );
   }
 
   if (param === 'new') {
-    return <NewRequest notify={notify} onSent={r => { replace(r); go('support/' + r.id); notify('Sent. The team will answer here.'); }} />;
+    return <NewRequest notify={notify} onSent={r => { replace(r); go('support/' + r.id); notify(t("Sent. The team will answer here.")); }} />;
   }
 
   if (param) {
@@ -59,30 +60,30 @@ export default function Support({ auth, notify, param, setSupportUnread }) {
     if (r) return <Thread r={r} setList={setList} replace={replace} notify={notify} />;
     return (
       <div className="screen">
-        <Header title="Help & support" back="support" />
+        <Header title={t("Help & support")} back="support" />
         {error ? <div className="note warn">{error}</div>
-          : list ? <Empty title="Request not found">It may have been removed. <button className="btn link" onClick={() => go('support')}>See all requests</button></Empty>
-            : <p className="muted thinking" role="status">Loading…</p>}
+          : list ? <Empty title={t("Request not found")}>{t("It may have been removed.")} <button className="btn link" onClick={() => go('support')}>{t("See all requests")}</button></Empty>
+            : <p className="muted thinking" role="status">{t("Loading…")}</p>}
       </div>
     );
   }
 
   return (
     <div className="screen">
-      <Header title="Help & support" back="more" />
-      <p className="muted">Something not working, or a question? Tell the Ballava team, and they'll answer here.</p>
-      <button className="btn primary big" onClick={() => go('support/new')}>➕ New request</button>
-      {error && <div className="note warn">{error} <button className="btn link" onClick={load}>Try again</button></div>}
-      {!list && !error && <p className="muted thinking" role="status">Loading…</p>}
-      {list && !list.length && <Empty title="No requests yet">When you send one, you can follow it here.</Empty>}
+      <Header title={t("Help & support")} back="more" />
+      <p className="muted">{t("Something not working, or a question? Tell the Ballava team, and they'll answer here.")}</p>
+      <button className="btn primary big" onClick={() => go('support/new')}>{t("➕ New request")}</button>
+      {error && <div className="note warn">{error} <button className="btn link" onClick={load}>{t("Try again")}</button></div>}
+      {!list && !error && <p className="muted thinking" role="status">{t("Loading…")}</p>}
+      {list && !list.length && <Empty title={t("No requests yet")}>{t("When you send one, you can follow it here.")}</Empty>}
       {list?.length > 0 && (
         <div className="menu support-list">
           {list.map(r => (
             <button key={r.id} className="menu-item" onClick={() => go('support/' + r.id)}
-              aria-label={`${r.subject}, ${r.statusLabel}${r.unread ? ', new reply from the team' : ''}`}>
+              aria-label={`${r.subject}, ${t(r.statusLabel)}${r.unread ? ', ' + t('new reply from the team') : ''}`}>
               <span className="menu-icon" aria-hidden="true">{ICON[r.category] || '💬'}</span>
-              <span><b>{r.subject}</b><span className="muted small">#{r.id} · updated {day(r.updatedAt)}</span></span>
-              <span className="support-tags">{r.unread && <span className="pill warn">New reply</span>}<StatusPill r={r} /></span>
+              <span><b>{r.subject}</b><span className="muted small">{t('#{id} · updated {day}', { id: r.id, day: day(r.updatedAt) })}</span></span>
+              <span className="support-tags">{r.unread && <span className="pill warn">{t("New reply")}</span>}<StatusPill r={r} /></span>
             </button>
           ))}
         </div>
@@ -106,25 +107,25 @@ function NewRequest({ onSent, notify }) {
 
   return (
     <div className="screen">
-      <Header title="New request" back="support" />
+      <Header title={t("New request")} back="support" />
       <form className="card form" onSubmit={submit}>
         <fieldset>
-          <legend>What is it about?</legend>
+          <legend>{t("What is it about?")}</legend>
           <div className="chips wrap">
             {TOPICS.map(([id, icon, label]) => (
-              <button type="button" key={id} className={'chip' + (topic === id ? ' on' : '')} aria-pressed={topic === id} onClick={() => setTopic(id)}>{icon} {label}</button>
+              <button type="button" key={id} className={'chip' + (topic === id ? " on" : '')} aria-pressed={topic === id} onClick={() => setTopic(id)}>{icon} {t(label)}</button>
             ))}
           </div>
         </fieldset>
-        <label>In a few words
-          <input value={subject} maxLength={100} onChange={e => setSubject(e.target.value)} placeholder="e.g. The timer stops when the screen turns off" />
+        <label>{t("In a few words")}
+          <input value={subject} maxLength={100} onChange={e => setSubject(e.target.value)} placeholder={t("e.g. The timer stops when the screen turns off")} />
         </label>
-        <label>What happened?
+        <label>{t("What happened?")}
           <textarea rows={6} value={message} maxLength={2000} onChange={e => setMessage(e.target.value)}
-            placeholder="What did you do, what did you expect, and what happened instead?" />
+            placeholder={t("What did you do, what did you expect, and what happened instead?")} />
         </label>
-        <p className="muted small">Only you and the Ballava team see this, not your family. Please don't write passwords or sign-in codes. The name of your browser is sent too, to help find the problem.</p>
-        <button className="btn primary big" type="submit" disabled={busy || !subject.trim() || !message.trim()}>Send to the team</button>
+        <p className="muted small">{t("Only you and the Ballava team see this, not your family. Please don't write passwords or sign-in codes. The name of your browser is sent too, to help find the problem.")}</p>
+        <button className="btn primary big" type="submit" disabled={busy || !subject.trim() || !message.trim()}>{t("Send to the team")}</button>
       </form>
     </div>
   );
@@ -150,35 +151,35 @@ function Thread({ r, setList, replace, notify }) {
 
   return (
     <div className="screen">
-      <Header title={`Request #${r.id}`} back="support" />
+      <Header title={t("Request #{id}", { id: r.id })} back="support" />
       <div className="card">
         <div className="row between"><h3>{r.subject}</h3><StatusPill r={r} /></div>
-        <p className="muted small">{ICON[r.category]} {r.categoryLabel} · sent {day(r.createdAt)}</p>
+        <p className="muted small">{ICON[r.category]} {t('{about} · sent {day}', { about: t(r.categoryLabel), day: day(r.createdAt) })}</p>
       </div>
-      <div className="chat support-thread" aria-label="Messages">
+      <div className="chat support-thread" aria-label={t("Messages")}>
         {r.messages.map((m, i) => (
           <div key={i} className={'bubble ' + (m.fromTeam ? 'team' : 'me')}>
-            {m.fromTeam && <b className="bubble-from">Ballava team</b>}
+            {m.fromTeam && <b className="bubble-from">{t("Ballava team")}</b>}
             {m.text}
             <div className="bubble-note">{when(m.at)}</div>
           </div>
         ))}
       </div>
-      {!answered && !resolved && <p className="note info">The team will answer here. You'll see a red dot on More when they do.</p>}
-      {resolved && <p className="note info">This is resolved. Still having trouble? Write below and it opens again.</p>}
+      {!answered && !resolved && <p className="note info">{t("The team will answer here. You'll see a red dot on More when they do.")}</p>}
+      {resolved && <p className="note info">{t("This is resolved. Still having trouble? Write below and it opens again.")}</p>}
       <form className="card form" onSubmit={e => {
         e.preventDefault();
         run(async () => { replace((await api(`support/${r.id}/reply`, { text })).request); setText(''); });
       }}>
-        <label>{resolved ? 'Write again' : 'Add a message'}
+        <label>{resolved ? t("Write again") : t("Add a message")}
           <textarea rows={3} value={text} maxLength={2000} onChange={e => setText(e.target.value)} />
         </label>
         <div className="row">
-          <button className="btn primary" type="submit" disabled={busy || !text.trim()}>Send</button>
+          <button className="btn primary" type="submit" disabled={busy || !text.trim()}>{t("Send")}</button>
           {!resolved && (
             <button type="button" className="btn ghost" disabled={busy}
-              onClick={() => run(async () => { replace((await api(`support/${r.id}/resolve`, {})).request); notify('Marked as solved. Thank you!'); })}>
-              ✓ My problem is solved
+              onClick={() => run(async () => { replace((await api(`support/${r.id}/resolve`, {})).request); notify(t("Marked as solved. Thank you!")); })}>
+              {t("✓ My problem is solved")}
             </button>
           )}
         </div>

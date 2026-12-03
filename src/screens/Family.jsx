@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { dayKey, getCatalog, WEEKDAYS } from '../catalog.js';
 import { api } from '../lib.js';
 import { Header, Empty, ingName } from '../ui.jsx';
-import { t } from '../i18n.js';
+import { t, dayName } from '../i18n.js';
 import { chosenFor, fastingActions } from '../fasting.jsx';
 
 const ALLERGIES = ['dairy', 'gluten', 'nuts', 'egg', 'seafood'];
@@ -28,14 +28,14 @@ export default function Family(ctx) {
   async function save(e) {
     e.preventDefault();
     const name = form.name.trim();
-    if (!name) { notify('Please enter a name'); return; }
+    if (!name) { notify(t("Please enter a name")); return; }
     const parse = async text => (text.trim() ? (await api('parse', { text })).found : []);
     let liked, disliked;
     try { [liked, disliked] = await Promise.all([parse(likes), parse(dislikes)]); } catch (err) { notify(err.message); return; }
     const m = { ...form, name, likes: liked, dislikes: disliked };
     if (editing !== null) setMembers(members.map((x, i) => (i === editing ? m : x)));
     else setMembers([...members, m]);
-    notify(editing !== null ? `Updated ${name}` : `Added ${name}. Dishes now suit them too.`);
+    notify(editing !== null ? t("Updated {name}", { name }) : t("Added {name}. Dishes now suit them too.", { name }));
     setForm(blank); setEditing(null); setLikes(''); setDislikes('');
   }
 
@@ -45,85 +45,85 @@ export default function Family(ctx) {
   }
 
   const describe = m => [
-    m.diet === 'veg' ? 'Vegetarian' : m.diet === 'egg' ? 'Eggetarian' : 'Eats everything',
-    m.jain && 'Jain', m.noOnionGarlic && 'No onion/garlic', m.diabetic && 'Diabetic', fastingNow(m) && 'Fasting today',
-    m.allergies.length && 'Allergic: ' + m.allergies.join(', '), ['', 'Mild spice', 'Medium spice', 'Loves spice'][m.spice],
-    m.age && m.age !== 'adult' && AGE_GROUPS.find(a => a[0] === m.age)?.[1],
-    ...(m.goals || []).map(g => GOALS.find(x => x[0] === g)?.[1]), m.tiffin && 'Takes tiffin',
-    m.fastWeekdays?.length && 'Fasts ' + m.fastWeekdays.map(d => WEEKDAYS[d]).join(', '),
-    m.dislikes?.length && 'Dislikes ' + m.dislikes.map(ingName).join(', '),
+    m.diet === 'veg' ? t("Vegetarian") : m.diet === 'egg' ? t("Eggetarian") : t("Eats everything"),
+    m.jain && t("Jain"), m.noOnionGarlic && t("No onion/garlic"), m.diabetic && t("Diabetic"), fastingNow(m) && t("Fasting today"),
+    m.allergies.length && t('Allergic: {items}', { items: m.allergies.map(a => t(a)).join(', ') }), ['', t("Mild spice"), t("Medium spice"), t("Loves spice")][m.spice],
+    m.age && m.age !== 'adult' && t(AGE_GROUPS.find(a => a[0] === m.age)?.[1] || ''),
+    ...(m.goals || []).map(g => t(GOALS.find(x => x[0] === g)?.[1] || '')), m.tiffin && t("Takes tiffin"),
+    m.fastWeekdays?.length && t('Fasts {days}', { days: m.fastWeekdays.map(d => dayName(d)).join(', ') }),
+    m.dislikes?.length && t('Dislikes {items}', { items: m.dislikes.map(ingName).join(', ') }),
   ].filter(Boolean).join(' · ');
 
   return (
     <div className="screen">
       <Header title={t('Family')} back="more" />
-      <p className="muted">Add who you cook for. Ballava then only suggests dishes that work for everyone, and tells you when to take out a mild portion.</p>
-      {members.length === 0 && <Empty title="No one added yet">Cooking just for yourself? You can skip this.</Empty>}
+      <p className="muted">{t("Add who you cook for. Ballava then only suggests dishes that work for everyone, and tells you when to take out a mild portion.")}</p>
+      {members.length === 0 && <Empty title={t("No one added yet")}>{t("Cooking just for yourself? You can skip this.")}</Empty>}
       <div className="members">
         {members.map((m, i) => (
           <div key={i} className="member card">
             <div><b>{m.name}</b><div className="muted small">{describe(m)}</div></div>
             <div className="row">
-              <label className="switch small"><input type="checkbox" checked={fastingNow(m)} onChange={e => setFasting(m, e.target.checked)} /> Fasting today</label>
-              <button className="btn link" onClick={() => startEdit(m, i)}>Edit</button>
-              <button className="btn link danger" onClick={() => setMembers(members.filter((_, k) => k !== i))}>Remove</button>
+              <label className="switch small"><input type="checkbox" checked={fastingNow(m)} onChange={e => setFasting(m, e.target.checked)} /> {t("Fasting today")}</label>
+              <button className="btn link" onClick={() => startEdit(m, i)}>{t("Edit")}</button>
+              <button className="btn link danger" onClick={() => setMembers(members.filter((_, k) => k !== i))}>{t("Remove")}</button>
             </div>
           </div>
         ))}
       </div>
 
       <form className="card form" onSubmit={save}>
-        <h3>{editing !== null ? `Edit ${members[editing]?.name}` : 'Add a family member'}</h3>
-        <label>Name<input value={form.name} onChange={e => set('name', e.target.value)} placeholder="e.g. Amma" /></label>
-        <label>Food habit
+        <h3>{editing !== null ? t("Edit {value}", { value: members[editing]?.name }) : t("Add a family member")}</h3>
+        <label>{t("Name")}<input value={form.name} onChange={e => set('name', e.target.value)} placeholder={t("e.g. Amma")} /></label>
+        <label>{t("Food habit")}
           <select value={form.diet} onChange={e => set('diet', e.target.value)}>
-            <option value="nonveg">Eats everything</option>
-            <option value="egg">Vegetarian + egg</option>
-            <option value="veg">Vegetarian</option>
+            <option value="nonveg">{t("Eats everything")}</option>
+            <option value="egg">{t("Vegetarian + egg")}</option>
+            <option value="veg">{t("Vegetarian")}</option>
           </select>
         </label>
         <div className="checks">
-          <label className="check"><input type="checkbox" checked={form.jain} onChange={e => set('jain', e.target.checked)} /> Jain</label>
-          <label className="check"><input type="checkbox" checked={form.noOnionGarlic} onChange={e => set('noOnionGarlic', e.target.checked)} /> No onion/garlic</label>
-          <label className="check"><input type="checkbox" checked={form.diabetic} onChange={e => set('diabetic', e.target.checked)} /> Diabetic</label>
+          <label className="check"><input type="checkbox" checked={form.jain} onChange={e => set('jain', e.target.checked)} /> {t("Jain")}</label>
+          <label className="check"><input type="checkbox" checked={form.noOnionGarlic} onChange={e => set('noOnionGarlic', e.target.checked)} /> {t("No onion/garlic")}</label>
+          <label className="check"><input type="checkbox" checked={form.diabetic} onChange={e => set('diabetic', e.target.checked)} /> {t("Diabetic")}</label>
         </div>
-        <fieldset><legend>Allergies</legend>
+        <fieldset><legend>{t("Allergies")}</legend>
           <div className="chips wrap">
             {ALLERGIES.map(a => (
-              <button type="button" key={a} className={'chip' + (form.allergies.includes(a) ? ' on' : '')} aria-pressed={form.allergies.includes(a)}
+              <button type="button" key={a} className={'chip' + (form.allergies.includes(a) ? " on" : '')} aria-pressed={form.allergies.includes(a)}
                 onClick={() => set('allergies', form.allergies.includes(a) ? form.allergies.filter(x => x !== a) : [...form.allergies, a])}>{a}</button>
             ))}
           </div>
         </fieldset>
-        <label>Spice level
+        <label>{t("Spice level")}
           <select value={form.spice} onChange={e => set('spice', Number(e.target.value))}>
-            <option value={1}>Mild</option><option value={2}>Medium</option><option value={3}>Loves spice</option>
+            <option value={1}>{t("Mild")}</option><option value={2}>{t("Medium")}</option><option value={3}>{t("Loves spice")}</option>
           </select>
         </label>
-        <label>Age group
+        <label>{t("Age group")}
           <select value={form.age} onChange={e => set('age', e.target.value)}>
             {AGE_GROUPS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
         </label>
-        <fieldset><legend>Health goals</legend>
+        <fieldset><legend>{t("Health goals")}</legend>
           <div className="chips wrap">
-            {GOALS.map(([id, label]) => <button type="button" key={id} className={'chip' + (form.goals.includes(id) ? ' on' : '')} aria-pressed={form.goals.includes(id)} onClick={() => set('goals', toggle(form.goals, id))}>{label}</button>)}
+            {GOALS.map(([id, label]) => <button type="button" key={id} className={'chip' + (form.goals.includes(id) ? " on" : '')} aria-pressed={form.goals.includes(id)} onClick={() => set('goals', toggle(form.goals, id))}>{label}</button>)}
           </div>
         </fieldset>
-        <fieldset><legend>Fasts every week on (those days get fasting dishes)</legend>
+        <fieldset><legend>{t("Fasts every week on (those days get fasting dishes)")}</legend>
           <div className="chips wrap">
-            {WEEKDAYS.map((d, i) => <button type="button" key={d} className={'chip' + (form.fastWeekdays.includes(i) ? ' on' : '')} aria-pressed={form.fastWeekdays.includes(i)} onClick={() => set('fastWeekdays', toggle(form.fastWeekdays, i))}>{d}</button>)}
+            {WEEKDAYS.map((d, i) => <button type="button" key={d} className={'chip' + (form.fastWeekdays.includes(i) ? " on" : '')} aria-pressed={form.fastWeekdays.includes(i)} onClick={() => set('fastWeekdays', toggle(form.fastWeekdays, i))}>{dayName(i)}</button>)}
           </div>
         </fieldset>
-        <label className="check"><input type="checkbox" checked={form.tiffin} onChange={e => set('tiffin', e.target.checked)} /> Takes a tiffin on school or work days</label>
-        <label>Loves<input value={likes} onChange={e => setLikes(e.target.value)} placeholder="e.g. paneer, aloo" /></label>
-        <label>Doesn't like<input value={dislikes} onChange={e => setDislikes(e.target.value)} placeholder="e.g. karela, baingan" /></label>
+        <label className="check"><input type="checkbox" checked={form.tiffin} onChange={e => set('tiffin', e.target.checked)} /> {t("Takes a tiffin on school or work days")}</label>
+        <label>{t("Loves")}<input value={likes} onChange={e => setLikes(e.target.value)} placeholder={t("e.g. paneer, aloo")} /></label>
+        <label>{t("Doesn't like")}<input value={dislikes} onChange={e => setDislikes(e.target.value)} placeholder={t("e.g. karela, baingan")} /></label>
         <div className="row">
-          <button className="btn primary" type="submit">{editing !== null ? 'Save changes' : 'Add member'}</button>
-          {editing !== null && <button type="button" className="btn link" onClick={() => { setForm(blank); setEditing(null); setLikes(''); setDislikes(''); }}>Cancel</button>}
+          <button className="btn primary" type="submit">{editing !== null ? t("Save changes") : t("Add member")}</button>
+          {editing !== null && <button type="button" className="btn link" onClick={() => { setForm(blank); setEditing(null); setLikes(''); setDislikes(''); }}>{t("Cancel")}</button>}
         </div>
       </form>
-      <p className="muted small">Allergy matching is a helper, not a guarantee. Always check packaged ingredients' labels. Health goals only guide suggestions and are not medical advice, so please follow your doctor or dietitian.</p>
+      <p className="muted small">{t("Allergy matching is a helper, not a guarantee. Always check packaged ingredients' labels. Health goals only guide suggestions and are not medical advice, so please follow your doctor or dietitian.")}</p>
     </div>
   );
 }

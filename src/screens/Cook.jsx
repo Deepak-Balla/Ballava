@@ -6,6 +6,7 @@ import { listenForWhistles } from '../whistle.js';
 import { understand, withoutWakeWord, soundsDirected, spokenTime, shortTime, HELP } from '../handsfree.js';
 import CookCamera from '../CookCamera.jsx';
 import { BachaoList } from './Bachao.jsx';
+import { t, tb, tText } from '../i18n.js';
 
 // What the server needs to know about an AI recipe (one that isn't in the recipe book).
 const slim = r => ({ name: r.name, diet: r.diet, ingredients: r.ingredients, steps: r.steps });
@@ -17,7 +18,7 @@ const whistlesInText = s => { const m = String(s.text).match(/(\d+)\s*(?:-\s*\d+
 const SENSITIVITY_CHOICES = [['less', 'Fewer false alarms'], ['normal', 'Normal'], ['more', 'Hears softer whistles']];
 
 export default function Cook(props) {
-  if (!props.recipe) return <div className="screen"><Empty title="Recipe not found"><a href="#/home">Go home</a></Empty></div>;
+  if (!props.recipe) return <div className="screen"><Empty title={t("Recipe not found")}><a href="#/home">{t("Go home")}</a></Empty></div>;
   return <CookMode key={props.recipe.id} {...props} />;
 }
 
@@ -45,16 +46,16 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
   // Keep the screen on and tick the timers.
   useEffect(() => {
     let lock; keepAwake().then(l => { lock = l; });
-    const t = setInterval(() => setNow(Date.now()), 500);
-    return () => { clearInterval(t); try { lock && lock.release(); } catch { /* */ } stopSpeaking(); };
+    const tick = setInterval(() => setNow(Date.now()), 500);
+    return () => { clearInterval(tick); try { lock && lock.release(); } catch { /* */ } stopSpeaking(); };
   }, []);
 
   useEffect(() => {
-    const due = timers.filter(t => !t.done && now >= t.endsAt);
+    const due = timers.filter(tm => !tm.done && now >= tm.endsAt);
     if (!due.length) return;
     beep();
-    notify(`⏰ Timer done: ${due.map(t => t.label).join(', ')}`);
-    setTimers(ts => ts.map(t => (due.some(d => d.id === t.id) ? { ...t, done: true } : t)));
+    notify(t("⏰ Timer done: {items}", { items: due.map(tm => tm.label).join(', ') }));
+    setTimers(ts => ts.map(tm => (due.some(d => d.id === tm.id) ? { ...tm, done: true } : tm)));
   }, [now]);
   const steps = recipe.steps;
   const step = steps[i];
@@ -62,8 +63,8 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
 
   const startTimer = (minutes, label) => setTimers(ts => [...ts, { id: Date.now(), label, endsAt: Date.now() + minutes * 60000, done: false }]);
   // Hands-free means eyes-free too: moving to a step always reads it out.
-  const goTo = n => { const k = Math.max(0, Math.min(steps.length - 1, n)); setI(k); if (readAloud || handsFree) speak(`Step ${k + 1}. ${steps[k].text}`); };
-  const running = timers.filter(t => !t.done);
+  const goTo = n => { const k = Math.max(0, Math.min(steps.length - 1, n)); setI(k); if (readAloud || handsFree) speak(t("Step {value}. {text}", { value: k + 1, text: tText(steps[k].text) })); };
+  const running = timers.filter(tm => !tm.done);
   // 🔔 Whistles: every step can count them; a cooker step (or one where the cook asked) shows the counter.
   const targetOf = k => targets[k] ?? steps[k].whistles ?? whistlesInText(steps[k]) ?? 3;
   const hasCounter = k => !!steps[k].whistles || mentionsCooker(steps[k]) || counters.has(k) || watch === k;
@@ -74,8 +75,8 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
     addWhistle(k);
     if (n < of) {
       beep(1);
-      notify(`🔔 Whistle ${n} of ${of}`);
-      if (readAloud || handsFree) speak(`Whistle ${n} of ${of}.`);
+      notify(t("🔔 Whistle {n} of {of}", { n, of }));
+      if (readAloud || handsFree) speak(t("Whistle {n} of {of}.", { n, of }));
     }
   };
   // What the server needs to know about the cooking, for hands-free questions and the camera check.
@@ -87,44 +88,44 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
   const run = (action, say) => {
     const talk = text => { speak(text); return true; };
     switch (action.type) {
-      case 'next': if (last) return talk('That was the last step. Say done to finish.'); goTo(i + 1); return true;
+      case 'next': if (last) return talk(t("That was the last step. Say done to finish.")); goTo(i + 1); return true;
       case 'back': goTo(i - 1); return true;
       case 'goto': goTo(action.step - 1); return true;
-      case 'repeat': return talk(`Step ${i + 1}. ${step.text}`);
+      case 'repeat': return talk(t("Step {value}. {text}", { value: i + 1, text: tText(step.text) }));
       case 'timer': {
         if (!(action.seconds > 0)) return false;
         startTimer(action.seconds / 60, action.label || shortTime(action.seconds));
-        return talk(say || `Timer started for ${spokenTime(action.seconds)}.`);
+        return talk(say || t("Timer started for {spokenTime}.", { spokenTime: spokenTime(action.seconds) }));
       }
-      case 'stop_timers': setTimers(ts => ts.filter(t => t.done)); return talk(say || (running.length ? 'Timer stopped.' : 'No timer is running.'));
+      case 'stop_timers': setTimers(ts => ts.filter(tm => tm.done)); return talk(say || (running.length ? t("Timer stopped.") : t("No timer is running.")));
       case 'time_left': {
-        const left = running.map(t => `${t.label}, ${spokenTime(Math.max(1, Math.round((t.endsAt - Date.now()) / 1000)))}`);
-        return talk(left.length ? `${left.join('. ')} left.` : 'No timer is running.');
+        const left = running.map(tm => `${tm.label}, ${spokenTime(Math.max(1, Math.round((tm.endsAt - Date.now()) / 1000)))}`);
+        return talk(left.length ? t("{items} left.", { items: left.join('. ') }) : t("No timer is running."));
       }
       case 'whistle': {
         const n = (whistles[cookerStep] || 0) + 1;
         setCounters(c => new Set(c).add(cookerStep));
         addWhistle(cookerStep);
-        return n >= targetOf(cookerStep) ? true : talk(say || `Whistle ${n} of ${targetOf(cookerStep)}.`);
+        return n >= targetOf(cookerStep) ? true : talk(say || t("Whistle {n} of {targetOf}.", { n, targetOf: targetOf(cookerStep) }));
       }
-      case 'whistle_count': return talk(`${whistles[cookerStep] || 0} of ${targetOf(cookerStep)} whistles.`);
+      case 'whistle_count': return talk(t('{n} of {of} whistles.', { n: whistles[cookerStep] || 0, of: targetOf(cookerStep) }));
       case 'listen_whistles':
         setCounters(c => new Set(c).add(i)); setWatch(i);
-        return talk(`Listening for whistles. I will tell you after ${targetOf(i)}.`);
+        return talk(t("Listening for whistles. I will tell you after {targetOf}.", { targetOf: targetOf(i) }));
       case 'finish':
-        if (!last) return talk(`There are ${steps.length - i - 1} more steps. Say next.`);
+        if (!last) return talk(t("There are {value} more steps. Say next.", { value: steps.length - i - 1 }));
         stopSpeaking(); setFinishing(true); return true;
       case 'check':
-        if (!aiStatus.ai) return talk('The camera check needs the AI, and it is switched off.');
+        if (!aiStatus.ai) return talk(t("The camera check needs the AI, and it is switched off."));
         setCamOpen(true); setCheckRequest(n => n + 1);
-        return talk(say || 'Let me look.');
+        return talk(say || t("Let me look."));
       case 'quiet': setAlarm(null); stopSpeaking(); return true;
       case 'slower': case 'faster': {
         const rate = Math.max(0.6, Math.min(1.4, (Number(prefs.voiceRate) || 0.95) + (action.type === 'slower' ? -0.15 : 0.15)));
         if (setPrefs) setPrefs(p => ({ ...p, voiceRate: Math.round(rate * 100) / 100 }));
-        return talk(action.type === 'slower' ? 'Okay, I will speak slower.' : 'Okay, I will speak faster.');
+        return talk(action.type === 'slower' ? t("Okay, I will speak slower.") : t("Okay, I will speak faster."));
       }
-      case 'help': return talk(HELP);
+      case 'help': return talk(t(HELP));
       default: return false;
     }
   };
@@ -137,20 +138,20 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
     asking.current = true;
     setVoice(v => ({ ...v, heard: `${heard} → …`, answer: '', thinking: true }));
     try {
-      const r = await api('cook/voice', { text: said, ...cooking(), timers: running.map(t => ({ label: t.label, left: Math.round((t.endsAt - Date.now()) / 1000) })),
+      const r = await api('cook/voice', { text: said, ...cooking(), timers: running.map(tm => ({ label: tm.label, left: Math.round((tm.endsAt - Date.now()) / 1000) })),
         whistles: { count: whistles[cookerStep] || 0, target: hasCounter(cookerStep) ? targetOf(cookerStep) : 0 } });
-      if (r.ignore) { setVoice(v => ({ ...v, heard: `${heard} → (not for me)`, thinking: false })); return; }
+      if (r.ignore) { setVoice(v => ({ ...v, heard: t("{heard} → (not for me)", { heard }), thinking: false })); return; }
       setVoice(v => ({ ...v, heard: `${heard} → ${r.action ? r.action.type.replace('_', ' ') : 'answer'}`, answer: r.say, thinking: false }));
       const spoke = r.action ? stateRef.current.run(r.action, r.say) : false;
       if (!spoke && r.say) speak(r.say);
     } catch (err) {
       setVoice(v => ({ ...v, heard: `${heard} → ?`, thinking: false }));
-      speak(err.status ? err.message : "I couldn't reach Ballava. Check the internet and try again.");
+      speak(err.status ? err.message : t("I couldn't reach Ballava. Check the internet and try again."));
     } finally { asking.current = false; }
   };
   stateRef.current = { i, run, ask, heardWhistle, watch, info: { i, n: steps.length, step, last, timersRunning: running.length > 0 } };
 
-  useEffect(() => { if (readAloud) speak(`Step ${i + 1}. ${step.text}`); else stopSpeaking(); }, [readAloud]);
+  useEffect(() => { if (readAloud) speak(t("Step {value}. {text}", { value: i + 1, text: tText(step.text) })); else stopSpeaking(); }, [readAloud]);
 
   // Hands-free: talk to Ballava while your hands are busy. The everyday commands work instantly on the phone
   // (src/handsfree.js); questions and requests in your own words go to the server. Talk that isn't for us is ignored.
@@ -163,7 +164,7 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
       const { wake, said } = withoutWakeWord(heard); // "Chef, ..." is always for us
       const directed = soundsDirected(said, wake);
       const show = label => setVoice(v => ({ ...v, heard: `${heard} → ${label}`, answer: '' }));
-      if (wake && !said) { show('listening'); speak('Yes?'); return; }
+      if (wake && !said) { show('listening'); speak(t("Yes?")); return; }
       // A long sentence that isn't a question or a request is people talking (or the TV), not a command.
       if (said.split(/\s+/).length > 6 && !directed) { show('?'); return; }
       const local = understand(said, s.info);
@@ -197,9 +198,9 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
           stopped = true;
           setVoice({ state: 'error', heard: '' });
           // Some phones let only one thing use the microphone: listening for whistles comes first.
-          notify(ev.error === 'audio-capture' && stateRef.current.watch != null ? 'This phone can\'t listen for whistles and voice commands at once, so hands-free is off. Whistles are still being counted.'
-            : ev.error === 'audio-capture' ? 'No microphone found for hands-free mode.'
-              : 'Hands-free needs the microphone. Allow it in your browser (and open Ballava on https or localhost).');
+          notify(ev.error === 'audio-capture' && stateRef.current.watch != null ? t("This phone can't listen for whistles and voice commands at once, so hands-free is off. Whistles are still being counted.")
+            : ev.error === 'audio-capture' ? t("No microphone found for hands-free mode.")
+              : t("Hands-free needs the microphone. Allow it in your browser (and open Ballava on https or localhost)."));
           setHandsFree(false);
         }
       };
@@ -208,7 +209,7 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
       try { setVoice(v => ({ ...v, state: 'starting' })); rec.start(); } catch { retry = setTimeout(begin, 1000); }
     };
     begin();
-    speak('Hands-free is on. Say next, back, or timer 5 minutes, or just ask me, like how much dal.');
+    speak(t("Hands-free is on. Say next, back, or timer 5 minutes, or just ask me, like how much dal."));
     return () => { stopped = true; clearTimeout(retry); try { rec && rec.abort(); } catch { /* */ } };
   }, [handsFree]);
 
@@ -221,7 +222,7 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
       .then(s => { if (gone) s(); else stop = s; })
       .catch(() => {
         if (gone) return;
-        notify("The microphone isn't available, so whistles can't be heard. Tap +1 for each whistle instead.");
+        notify(t("The microphone isn't available, so whistles can't be heard. Tap +1 for each whistle instead."));
         setWatch(null);
       });
     return () => { gone = true; if (stop) stop(); };
@@ -237,7 +238,7 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
       alerted.current[k] = true;
       setAlarm({ step: k, listening: watch === k });
       if (watch === k) setWatch(null); // done listening
-      notifyOutside(`🔔 ${n} whistles: turn off the stove`, `${recipe.name}: the cooker has whistled ${n} times. Let the pressure drop on its own.`);
+      notifyOutside(t("🔔 {n} whistles: turn off the stove", { n }), t("{name}: the cooker has whistled {n} times. Let the pressure drop on its own.", { name: recipe.name, n }));
     }
   }, [whistles, targets]);
   useEffect(() => {
@@ -246,13 +247,13 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
     let rings = 0;
     const ring = () => {
       beep(3);
-      if (rings % 3 === 0) speak(`That's ${n} whistles. Turn off the stove now, and let the pressure drop on its own.`);
+      if (rings % 3 === 0) speak(t("That's {n} whistles. Turn off the stove now, and let the pressure drop on its own.", { n }));
       rings += 1;
-      if (rings >= 30) clearInterval(t); // about 3 minutes; the card stays until it's dismissed
+      if (rings >= 30) clearInterval(again); // about 3 minutes; the card stays until it's dismissed
     };
     ring();
-    const t = setInterval(ring, 6000);
-    return () => clearInterval(t);
+    const again = setInterval(ring, 6000);
+    return () => clearInterval(again);
   }, [alarm]);
   const stopAlarm = () => { setAlarm(null); stopSpeaking(); };
   useEffect(() => { if (finishing) { setWatch(null); setAlarm(null); } }, [finishing]);
@@ -265,57 +266,57 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
   return (
     <div className="screen cook">
       <div className="cook-top">
-        <button className="icon-btn" onClick={() => go('recipe/' + recipe.id)} aria-label="Exit cook mode">✕</button>
+        <button className="icon-btn" onClick={() => go('recipe/' + recipe.id)} aria-label={t("Exit cook mode")}>✕</button>
         <div className="cook-title">{recipe.name}</div>
-        {openAssistant && <button className="btn sm" onClick={openAssistant} aria-label="Ask Ballava Chef">🧑‍🍳 Chef</button>}
-        <button className="btn bachao sm" onClick={() => setShowBachao(true)}>🛟 Bachao!</button>
+        {openAssistant && <button className="btn sm" onClick={openAssistant} aria-label={t("Ask Ballava Chef")}>{t("🧑‍🍳 Chef")}</button>}
+        <button className="btn bachao sm" onClick={() => setShowBachao(true)}>{t("🛟 Bachao!")}</button>
       </div>
-      <div className="progress" aria-label={`Step ${i + 1} of ${steps.length}`}><div style={{ width: `${((i + 1) / steps.length) * 100}%` }} /></div>
+      <div className="progress" aria-label={t("Step {value} of {count}", { value: i + 1, count: steps.length })}><div style={{ width: `${((i + 1) / steps.length) * 100}%` }} /></div>
 
       {alarm && (
-        <div className="whistle-alarm" role="alertdialog" aria-label="Whistles done">
-          <b>🔔 {whistles[alarm.step] || 0} whistles! Turn off the stove.</b>
-          <span>Let the pressure drop on its own before you open the cooker.</span>
+        <div className="whistle-alarm" role="alertdialog" aria-label={t("Whistles done")}>
+          <b>{t('🔔 {n} whistles! Turn off the stove.', { n: whistles[alarm.step] || 0 })}</b>
+          <span>{t("Let the pressure drop on its own before you open the cooker.")}</span>
           <div className="row">
-            <button className="btn primary" onClick={stopAlarm}>✓ Stove is off</button>
-            <button className="btn ghost" onClick={() => { addWhistle(alarm.step, -1); if (alarm.listening) setWatch(alarm.step); stopAlarm(); }}>That wasn't a whistle</button>
+            <button className="btn primary" onClick={stopAlarm}>{t("✓ Stove is off")}</button>
+            <button className="btn ghost" onClick={() => { addWhistle(alarm.step, -1); if (alarm.listening) setWatch(alarm.step); stopAlarm(); }}>{t("That wasn't a whistle")}</button>
           </div>
         </div>
       )}
       {watch != null && watch !== i && (
         <button className="whistle-banner" onClick={() => goTo(watch)}>
-          🎧 Listening for the cooker (step {watch + 1}): <b>{whistles[watch] || 0} of {targetOf(watch)}</b> whistles
+          {tb('🎧 Listening for the cooker (step {step}): <b>{n} of {of}</b> whistles', { step: watch + 1, n: whistles[watch] || 0, of: targetOf(watch) })}
         </button>
       )}
 
-      <div className="step-num">Step {i + 1} of {steps.length}</div>
-      <p className="step-text" aria-live="polite">{step.text}</p>
+      <div className="step-num">{t('Step {n} of {of}', { n: i + 1, of: steps.length })}</div>
+      <p className="step-text" aria-live="polite">{tText(step.text)}</p>
 
       {step.minutes && (
-        <button className="btn timer-btn" onClick={() => startTimer(step.minutes, `Step ${i + 1}`)}>⏱ Start {step.minutes}-minute timer</button>
+        <button className="btn timer-btn" onClick={() => startTimer(step.minutes, t('Step {n}', { n: i + 1 }))}>{t('⏱ Start {minutes}-minute timer', { minutes: step.minutes })}</button>
       )}
 
       {hasCounter(i) && (
         <div className="whistle card">
-          <div className="whistle-count"><b>{whistles[i] || 0}</b> / {targetOf(i)} whistles</div>
+          <div className="whistle-count">{tb('<b>{n}</b> / {of} whistles', { n: whistles[i] || 0, of: targetOf(i) })}</div>
           <div className="whistle-target">
-            <button className="icon-btn sm" onClick={() => setTargets(t => ({ ...t, [i]: Math.max(1, targetOf(i) - 1) }))} aria-label="Stop at one whistle fewer">−</button>
-            <span>Stop at {targetOf(i)}</span>
-            <button className="icon-btn sm" onClick={() => setTargets(t => ({ ...t, [i]: Math.min(15, targetOf(i) + 1) }))} aria-label="Stop at one whistle more">+</button>
+            <button className="icon-btn sm" onClick={() => setTargets(tm => ({ ...tm, [i]: Math.max(1, targetOf(i) - 1) }))} aria-label={t("Stop at one whistle fewer")}>−</button>
+            <span>{t('Stop at {n}', { n: targetOf(i) })}</span>
+            <button className="icon-btn sm" onClick={() => setTargets(tm => ({ ...tm, [i]: Math.min(15, targetOf(i) + 1) }))} aria-label={t("Stop at one whistle more")}>+</button>
           </div>
-          <button className="btn primary big" onClick={() => heardWhistle(i)}>I heard a whistle (+1)</button>
+          <button className="btn primary big" onClick={() => heardWhistle(i)}>{t("I heard a whistle (+1)")}</button>
           <div className="row">
-            <button className="btn link" onClick={() => addWhistle(i, -1)}>Undo</button>
-            <label className="switch"><input type="checkbox" checked={watch === i} onChange={e => listen(e.target.checked)} /> 🎧 Listen, and tell me when it's done</label>
+            <button className="btn link" onClick={() => addWhistle(i, -1)}>{t("Undo")}</button>
+            <label className="switch"><input type="checkbox" checked={watch === i} onChange={e => listen(e.target.checked)} /> {t("🎧 Listen, and tell me when it's done")}</label>
           </div>
           {watch === i && (
             <div className="whistle-listen">
               <div className="whistle-meter" aria-hidden="true"><span className={level?.like ? 'like' : ''} style={{ width: `${Math.round((level?.level || 0) * 100)}%` }} /></div>
-              <p className="muted small" role="status">{level?.like ? 'That sounds like a whistle…' : 'Listening. Keep the phone within a few metres of the cooker; the screen stays on.'}</p>
-              <div className="chips wrap" role="group" aria-label="How easily it hears a whistle">
+              <p className="muted small" role="status">{level?.like ? t("That sounds like a whistle…") : t("Listening. Keep the phone within a few metres of the cooker; the screen stays on.")}</p>
+              <div className="chips wrap" role="group" aria-label={t("How easily it hears a whistle")}>
                 {SENSITIVITY_CHOICES.map(([id, label]) => (
-                  <button key={id} className={'chip' + (sensitivity === id ? ' on' : '')} aria-pressed={sensitivity === id}
-                    onClick={() => setPrefs && setPrefs(p => ({ ...p, whistleSensitivity: id }))}>{label}</button>
+                  <button key={id} className={'chip' + (sensitivity === id ? " on" : '')} aria-pressed={sensitivity === id}
+                    onClick={() => setPrefs && setPrefs(p => ({ ...p, whistleSensitivity: id }))}>{t(label)}</button>
                 ))}
               </div>
             </div>
@@ -325,12 +326,12 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
 
       {timers.length > 0 && (
         <div className="timers">
-          {timers.map(t => {
-            const left = Math.max(0, Math.round((t.endsAt - now) / 1000));
+          {timers.map(tm => {
+            const left = Math.max(0, Math.round((tm.endsAt - now) / 1000));
             return (
-              <div key={t.id} className={'timer' + (t.done ? ' done' : '')}>
-                <span>{t.label}</span><b>{t.done ? 'Done!' : fmtTime(left)}</b>
-                <button className="icon-btn sm" onClick={() => setTimers(ts => ts.filter(x => x.id !== t.id))} aria-label="Remove timer">✕</button>
+              <div key={tm.id} className={'timer' + (tm.done ? " done" : '')}>
+                <span>{tm.label}</span><b>{tm.done ? t("Done!") : fmtTime(left)}</b>
+                <button className="icon-btn sm" onClick={() => setTimers(ts => ts.filter(x => x.id !== tm.id))} aria-label={t("Remove timer")}>✕</button>
               </div>
             );
           })}
@@ -345,36 +346,36 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
           }}
           onClose={() => { setCamOpen(false); setCheckRequest(0); }} />
       ) : aiStatus.ai && (
-        <button className="btn ghost cam-btn" onClick={() => setCamOpen(true)}>📷 Is it done? Check with the camera</button>
+        <button className="btn ghost cam-btn" onClick={() => setCamOpen(true)}>{t("📷 Is it done? Check with the camera")}</button>
       )}
 
       <div className="cook-tools">
-        {!hasCounter(i) && <button className="btn link small-btn" onClick={() => setCounters(c => new Set(c).add(i))}>🔔 Count cooker whistles on this step</button>}
-        <label className="switch"><input type="checkbox" checked={readAloud} onChange={e => setReadAloud(e.target.checked)} /> 🔊 Read steps aloud</label>
+        {!hasCounter(i) && <button className="btn link small-btn" onClick={() => setCounters(c => new Set(c).add(i))}>{t("🔔 Count cooker whistles on this step")}</button>}
+        <label className="switch"><input type="checkbox" checked={readAloud} onChange={e => setReadAloud(e.target.checked)} /> {t("🔊 Read steps aloud")}</label>
         {SpeechRec
-          ? <label className="switch"><input type="checkbox" checked={handsFree} onChange={e => setHandsFree(e.target.checked)} /> 🎤 Hands-free: talk while you cook, like "next", "timer 5 minutes", "how much dal?" or "is it done?"</label>
-          : <p className="muted small">Hands-free needs Chrome or Edge (voice commands aren't available in this browser).</p>}
+          ? <label className="switch"><input type="checkbox" checked={handsFree} onChange={e => setHandsFree(e.target.checked)} /> {t("🎤 Hands-free: talk while you cook, like \"next\", \"timer 5 minutes\", \"how much dal?\" or \"is it done?\"")}</label>
+          : <p className="muted small">{t("Hands-free needs Chrome or Edge (voice commands aren't available in this browser).")}</p>}
         {handsFree && (
           <div className={'voice-status ' + voice.state} role="status" aria-live="polite">
             <span className="voice-dot" aria-hidden="true" />
-            {voice.thinking ? 'Thinking…' : voice.state === 'listening' ? 'Listening…' : voice.state === 'starting' ? 'Starting the microphone…' : 'Microphone off'}
-            {voice.heard && <span className="voice-heard">Heard: “{voice.heard}”</span>}
+            {voice.thinking ? t("Thinking…") : voice.state === 'listening' ? t("Listening…") : voice.state === 'starting' ? t("Starting the microphone…") : t("Microphone off")}
+            {voice.heard && <span className="voice-heard">{t('Heard: “{said}”', { said: voice.heard })}</span>}
             {voice.answer && <span className="voice-answer">{voice.answer}</span>}
           </div>
         )}
       </div>
 
       <div className="cook-nav">
-        <button className="btn ghost big" onClick={() => goTo(i - 1)} disabled={i === 0}>‹ Back</button>
+        <button className="btn ghost big" onClick={() => goTo(i - 1)} disabled={i === 0}>{t("‹ Back")}</button>
         {last
-          ? <button className="btn primary big" onClick={() => { stopSpeaking(); setFinishing(true); }}>Done cooking ✓</button>
-          : <button className="btn primary big" onClick={() => goTo(i + 1)}>Next ›</button>}
+          ? <button className="btn primary big" onClick={() => { stopSpeaking(); setFinishing(true); }}>{t("Done cooking ✓")}</button>
+          : <button className="btn primary big" onClick={() => goTo(i + 1)}>{t("Next ›")}</button>}
       </div>
 
       {showBachao && (
-        <div className="sheet" role="dialog" aria-label="Bachao: kitchen rescue">
+        <div className="sheet" role="dialog" aria-label={t("Bachao: kitchen rescue")}>
           <div className="sheet-inner">
-            <div className="row between"><h3>What went wrong?</h3><button className="icon-btn" onClick={() => setShowBachao(false)} aria-label="Close">✕</button></div>
+            <div className="row between"><h3>{t("What went wrong?")}</h3><button className="icon-btn" onClick={() => setShowBachao(false)} aria-label={t("Close")}>✕</button></div>
             <BachaoList />
           </div>
         </div>
@@ -398,40 +399,40 @@ function Finish({ recipe, pantry, setPantry, logMeal, addToPantry, notify, famil
     logMeal({ recipeId: recipe.id, name: recipe.name, rating: rating || null, saved });
     if (used.size) setPantry(pantry.filter(p => !used.has(p.id)));
     if (left.size) addToPantry([...left]);
-    notify(saved.length ? `Saved! You rescued ${saved.length} item(s) from going to waste.` : 'Saved! Enjoy your meal.');
+    notify(saved.length ? t("Saved! You rescued {count} item(s) from going to waste.", { count: saved.length }) : t("Saved! Enjoy your meal."));
     go('home');
   }
 
   return (
     <div className="screen finish">
-      <h2>Bon appétit! 🎉</h2>
-      <p>How did <b>{recipe.name}</b> turn out?</p>
+      <h2>{t("Bon appétit! 🎉")}</h2>
+      <p>{tb('How did <b>{name}</b> turn out?', { name: recipe.name })}</p>
       <Stars value={rating} onChange={setRating} size="lg" />
-      <p className="muted small">Your ratings teach Ballava your taste (your "andaaz").</p>
+      <p className="muted small">{t("Your ratings teach Ballava your taste (your \"andaaz\").")}</p>
       {usable.length > 0 && (
         <div className="card">
-          <h3>Did you use these up?</h3>
+          <h3>{t("Did you use these up?")}</h3>
           {usable.map(p => (
             <label key={p.id} className="check">
               <input type="checkbox" checked={used.has(p.id)} onChange={e => { const n = new Set(used); e.target.checked ? n.add(p.id) : n.delete(p.id); setUsed(n); }} />
-              {ingName(p.id)} {soonIds.has(p.id) && <span className="pill warn">was about to spoil</span>}
+              {ingName(p.id)} {soonIds.has(p.id) && <span className="pill warn">{t("was about to spoil")}</span>}
             </label>
           ))}
-          <p className="muted small">Ticked items are removed from your kitchen.</p>
+          <p className="muted small">{t("Ticked items are removed from your kitchen.")}</p>
         </div>
       )}
       {chains.length > 0 && (
         <div className="card">
-          <h3>Anything left over?</h3>
+          <h3>{t("Anything left over?")}</h3>
           {chains.map(c => (
             <label key={c.item} className="check">
               <input type="checkbox" checked={left.has(c.item)} onChange={e => { const n = new Set(left); e.target.checked ? n.add(c.item) : n.delete(c.item); setLeft(n); }} />
-              <span>{c.name} <span className="muted small">becomes {c.ideas.slice(0, 2).join(' or ')} tomorrow</span></span>
+              <span>{c.name} <span className="muted small">{t('becomes {ideas} tomorrow', { ideas: c.ideas.slice(0, 2).join(t(' or ')) })}</span></span>
             </label>
           ))}
         </div>
       )}
-      <button className="btn primary big" onClick={save}>Save and finish</button>
+      <button className="btn primary big" onClick={save}>{t("Save and finish")}</button>
     </div>
   );
 }

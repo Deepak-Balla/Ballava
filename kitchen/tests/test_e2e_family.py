@@ -567,11 +567,25 @@ def test_old_vote_links_still_work(page, device, site):
     kid.context.close()
 
 
-def test_language_switch(page):
+def test_language_switch(page, site):
+    from kitchen import engine, i18n
     tab(page, 'More')
     page.get_by_role('button', name='हिन्दी').click()
-    page.get_by_role('navigation', name='Main').get_by_role('button', name='रसोई').wait_for()
+    page.locator('nav.tabbar').get_by_role('button', name='रसोई').wait_for()
+    assert page.locator('nav.tabbar').get_attribute('aria-label') == 'मुख्य'
     snap(page, '28-hindi')
+    # A recipe in Telugu: its name, amounts and steps, not only the menus.
+    page.get_by_role('button', name='తెలుగు').click()
+    te = i18n.words('te')
+    dal = next(r for r in engine.ALL_RECIPES if r['id'] == 'dal_tadka')
+    page.goto(site + '#/recipe/dal_tadka')
+    page.locator('.step-list').get_by_text(te[dal['steps'][0]['text']]).wait_for()
+    page.get_by_role('heading', name=te['r:dal_tadka']).first.wait_for()
+    qty = next(it['qty'] for it in dal['ingredients'] if it.get('qty') in te)
+    page.locator('.qty', has_text=te[qty]).first.wait_for()
+    page.locator('.tags', has_text=te['High protein']).wait_for()
+    snap(page, '28-telugu-recipe')
+    page.goto(site + '#/more')
     page.get_by_role('button', name='English').click()
     page.get_by_role('navigation', name='Main').get_by_role('button', name='Kitchen', exact=True).wait_for()
 

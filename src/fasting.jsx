@@ -5,29 +5,30 @@
 import React, { useState } from 'react';
 import { SLOTS, WEEKDAYS, addDays, dayKey } from './catalog.js';
 import { brain, go } from './lib.js';
+import { t, dayName, monthName } from './i18n.js';
 
 export const festivalsOn = (catalog, date) => catalog.festivals.filter(f => f.date === date);
-const listNames = names => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
-export const whoFasts = fast => (fast.all ? 'Everyone' : listNames(fast.who));
+const listNames = names => (names.length < 2 ? names.join('') : t("{items} and {value}", { items: names.slice(0, -1).join(', '), value: names[names.length - 1] }));
+export const whoFasts = fast => (fast.all ? t("Everyone") : listNames(fast.who));
 const one = fast => fast.all || fast.who.length === 1; // "Dad fasts", "Dad and Amma fast"
-export const fastsText = fast => `${whoFasts(fast)} ${one(fast) ? 'fasts' : 'fast'}`;
-export const fastingText = fast => `${whoFasts(fast)} ${one(fast) ? 'is' : 'are'} fasting`;
+export const fastsText = fast => (one(fast) ? t('{who} fasts', { who: whoFasts(fast) }) : t('{who} fast', { who: whoFasts(fast) }));
+export const fastingText = fast => (one(fast) ? t('{who} is fasting', { who: whoFasts(fast) }) : t('{who} are fasting', { who: whoFasts(fast) }));
 export const isFasting = (fast, name) => !!fast && (fast.all || fast.who.includes(name));
 // The day's meals were planned for different people fasting than now (a new festival, a changed weekly fast...).
 export const planNeedsFast = (date, { plan, fasts, fastsLoading }) => !!fasts && !fastsLoading && SLOTS.some(s => plan[date]?.[s]) && (plan[date].fastFor || '') !== (fasts[date]?.key || '');
 
 export function dayLabel(date, today = dayKey()) {
-  if (date === today) return 'Today';
-  if (date === addDays(today, 1)) return 'Tomorrow';
+  if (date === today) return t("Today");
+  if (date === addDays(today, 1)) return t("Tomorrow");
   const d = new Date(date + 'T12:00:00');
-  return `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${d.toLocaleString('en', { month: 'short' })}`;
+  return `${dayName(d.getDay())} ${d.getDate()} ${monthName(d.getMonth(), 'short')}`;
 }
 
 function whenLabel(date, today) {
   const days = Math.round((new Date(date + 'T12:00:00') - new Date(today + 'T12:00:00')) / 86400000);
   const d = new Date(date + 'T12:00:00');
-  const name = `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${d.toLocaleString('en', { month: 'short' })}`;
-  return days === 0 ? `Today, ${name}` : days === 1 ? `Tomorrow, ${name}` : `${name}, in ${days} days`;
+  const name = `${dayName(d.getDay())} ${d.getDate()} ${monthName(d.getMonth(), 'short')}`;
+  return days === 0 ? t("Today, {name}", { name }) : days === 1 ? t("Tomorrow, {name}", { name }) : t("{name}, in {days} days", { name, days });
 }
 
 // What the family chose for a day, as it will be once the server has answered (so a tap shows at once).
@@ -92,22 +93,22 @@ export function fastingActions(ctx) {
       const fresh = await replan(date, next);
       const label = dayLabel(date, today);
       if (!fresh) notify(saved);
-      else if (fresh.fastFor === 'all') notify(`${label}: fasting dishes for everyone.`);
-      else if (fresh.fastFor) notify(`${label}: fasting dishes for ${fresh.fastFor}. The others eat as usual.`);
-      else notify(`${label}: back to your usual meals.`);
+      else if (fresh.fastFor === 'all') notify(t("{label}: fasting dishes for everyone.", { label }));
+      else if (fresh.fastFor) notify(t("{label}: fasting dishes for {fastFor}. The others eat as usual.", { label, fastFor: fresh.fastFor }));
+      else notify(t("{label}: back to your usual meals.", { label }));
     } catch (e) { notify(e.message); }
   }
 
   return {
-    replan: date => replan(date).then(fresh => fresh && notify(`${dayLabel(date, today)}'s meals are updated.`)).catch(e => notify(e.message)),
+    replan: date => replan(date).then(fresh => fresh && notify(t("{dayLabel}'s meals are updated.", { dayLabel: dayLabel(date, today) }))).catch(e => notify(e.message)),
     /** `who`: ['*'] for everyone, names, or [] for nobody. */
     choose: (date, who) => change(date, { fastDays: { ...recent(prefs.fastDays), [date]: who } },
-      who.length ? `Noted. Ballava suggests fasting dishes ${date === today ? 'today' : `on ${dayLabel(date, today)}`}.` : 'Noted. No fasting that day.'),
+      who.length ? (date === today ? t('Noted. Ballava suggests fasting dishes today.') : t('Noted. Ballava suggests fasting dishes on {day}.', { day: dayLabel(date, today) })) : t("Noted. No fasting that day.")),
     /** "We keep this fast" for a festival. */
     keep(f, on) {
       const { [f.date]: _gone, ...fastDays } = recent(prefs.fastDays);
       const notKept = (prefs.notKept || []).filter(id => id !== f.id);
-      return change(f.date, { fastDays, notKept: on ? notKept : [...notKept, f.id] }, on ? `Fasting dishes for ${f.name}.` : `${f.name} is no longer kept as a fast.`);
+      return change(f.date, { fastDays, notKept: on ? notKept : [...notKept, f.id] }, on ? t("Fasting dishes for {name}.", { name: f.name }) : t("{name} is no longer kept as a fast.", { name: f.name }));
     },
   };
 }
@@ -117,17 +118,17 @@ export function FastPicker({ date, ctx }) {
   const { choose } = fastingActions(ctx);
   const now = chosenFor(date, ctx);
   const names = ctx.members.map(m => m.name);
-  const chip = (key, on, pick, label) => <button key={key} type="button" className={'chip' + (on ? ' on' : '')} aria-pressed={on} onClick={() => choose(date, pick)}>{label}</button>;
+  const chip = (key, on, pick, label) => <button key={key} type="button" className={'chip' + (on ? " on" : '')} aria-pressed={on} onClick={() => choose(date, pick)}>{label}</button>;
   const toggled = n => {
     const next = names.filter(x => (x === n ? !now.who.includes(x) : now.who.includes(x)));
     return next.length === names.length ? ['*'] : next;
   };
   return (
-    <div className="fast-picker" role="group" aria-label={`Who is fasting: ${dayLabel(date)}`}>
-      <span className="muted small">Who is fasting?</span>
+    <div className="fast-picker" role="group" aria-label={t("Who is fasting: {dayLabel}", { dayLabel: dayLabel(date) })}>
+      <span className="muted small">{t("Who is fasting?")}</span>
       <div className="chips wrap">
-        {chip('none', !now.any, [], names.length ? 'Nobody' : 'Not fasting')}
-        {chip('all', now.all, ['*'], names.length === 1 ? names[0] : names.length ? 'Everyone' : 'Fasting')}
+        {chip('none', !now.any, [], names.length ? t("Nobody") : t("Not fasting"))}
+        {chip('all', now.all, ['*'], names.length === 1 ? names[0] : names.length ? t("Everyone") : t("Fasting"))}
         {names.length > 1 && names.map(n => chip('n' + n, now.who.includes(n), toggled(n), n))}
       </div>
     </div>
@@ -141,7 +142,7 @@ export function FastToggle({ date, ctx }) {
   const fast = now.any && { all: now.all, who: now.who };
   return (
     <>
-      <button type="button" className="btn link sm fast-toggle" aria-expanded={open} aria-label={`Fasting: ${dayLabel(date)}`} onClick={() => setOpen(o => !o)}>🪔 {fast ? fastsText(fast) : 'Fasting?'}</button>
+      <button type="button" className="btn link sm fast-toggle" aria-expanded={open} aria-label={t("Fasting: {dayLabel}", { dayLabel: dayLabel(date) })} onClick={() => setOpen(o => !o)}>🪔 {fast ? fastsText(fast) : t("Fasting?")}</button>
       {open && <FastPicker date={date} ctx={ctx} />}
     </>
   );
@@ -159,27 +160,27 @@ export function FestivalCard({ ctx, within = null }) {
   const kept = f => !(prefs.notKept || []).includes(f.id) && !nobody(f.date);
   return (
     <section className="card festival-card">
-      <h3>🪔 Festivals and fasts</h3>
+      <h3>{t("🪔 Festivals and fasts")}</h3>
       {coming.map(f => {
         const fast = f.fast && kept(f) ? fasts?.[f.date] : null;
         const ideas = (fast?.ideas || []).map(id => findRecipe(id)).filter(Boolean);
         return (
           <div key={f.id} className="festival-item">
             <div className="festival-row">
-              <span><b>{f.name}</b> <span className="muted small">{whenLabel(f.date, today)}</span></span>
-              {f.fast && <label className="switch small"><input type="checkbox" checked={kept(f)} onChange={e => keep(f, e.target.checked)} /> We keep this fast</label>}
+              <span><b>{t(f.name)}</b> <span className="muted small">{whenLabel(f.date, today)}</span></span>
+              {f.fast && <label className="switch small"><input type="checkbox" checked={kept(f)} onChange={e => keep(f, e.target.checked)} /> {t("We keep this fast")}</label>}
             </div>
             {f.fast && kept(f) && f.date <= addDays(today, 30) && fasts && !fastsLoading && (fast
               ? <FastToggle date={f.date} ctx={ctx} />
-              : <><p className="muted small">Children, and people who are pregnant or diabetic, keep their usual meals unless you choose them.</p><FastPicker date={f.date} ctx={ctx} /></>)}
+              : <><p className="muted small">{t("Children, and people who are pregnant or diabetic, keep their usual meals unless you choose them.")}</p><FastPicker date={f.date} ctx={ctx} /></>)}
             {ideas.length > 0 && (
               <>
-                <p className="muted small">Fasting dishes that suit you:</p>
+                <p className="muted small">{t("Fasting dishes that suit you:")}</p>
                 <div className="chips wrap">{ideas.map(r => <button key={r.id} type="button" className="chip" onClick={() => go('recipe/' + r.id)}>{r.name}</button>)}</div>
               </>
             )}
             {f.fast && f.date <= addDays(today, 6) && planNeedsFast(f.date, ctx) && (
-              <button type="button" className="btn sm primary" onClick={() => replan(f.date)}>{fast ? 'Plan fasting meals for this day' : 'Plan usual meals for this day'}</button>
+              <button type="button" className="btn sm primary" onClick={() => replan(f.date)}>{fast ? t("Plan fasting meals for this day") : t("Plan usual meals for this day")}</button>
             )}
           </div>
         );

@@ -1,43 +1,80 @@
-// App language. Menus, headings and main buttons are translated; recipe text stays in English for now.
-// Anything without a translation falls back to English.
-export const LANGS = [['en', 'English'], ['hi', 'हिन्दी'], ['te', 'తెలుగు'], ['ta', 'தமிழ்']];
+// The app in English, Hindi, Telugu and Tamil.
+//
+// Every word on screen goes through t('English words', {name: value}). For Hindi, Telugu or Tamil, the words come from
+// kitchen/locales/<lang>.json (the same files the server uses), fetched once and then kept on the device for offline use.
+// Recipe text has its own keys there: 'r:<recipe id>' (the dish's name), 'r:<recipe id>:<step number>' and 'i:<ingredient id>'.
+// Anything without a translation yet (a dish an admin just added, say) shows in English.
+import { createElement } from 'react';
 
-const WORDS = {
-  hi: {
-    Cook: 'पकाएं', Plan: 'योजना', Track: 'रिकॉर्ड', Kitchen: 'रसोई', List: 'सूची', More: 'और',
-    Family: 'परिवार', 'Ask Ballava': 'बल्लावा से पूछें', Account: 'खाता', Language: 'भाषा',
-    "Today's menu": 'आज का मेन्यू', Breakfast: 'नाश्ता', Lunch: 'दोपहर का खाना', Dinner: 'रात का खाना',
-    'Plan my week': 'मेरा हफ्ता बनाएं', 'Weekly plan': 'हफ्ते की योजना', 'Food diary': 'खाने की डायरी',
-    'Cook now': 'अभी पकाएं', 'Almost there': 'बस थोड़ा और', 'Prep for tomorrow': 'कल की तैयारी',
-    'Log a meal': 'खाना लिखें', 'What did you make today?': 'आज आपने क्या बनाया?', 'This week': 'इस हफ्ते',
-    'Shopping list': 'खरीदारी की सूची', 'My kitchen': 'मेरी रसोई', 'Sign out': 'साइन आउट', 'Sign in': 'साइन इन',
-    'One meal, many plates': 'एक खाना, सबकी थाली', 'Start cooking': 'पकाना शुरू करें', 'Family vote': 'परिवार का वोट',
-  },
-  te: {
-    Cook: 'వంట', Plan: 'ప్రణాళిక', Track: 'రికార్డు', Kitchen: 'వంటగది', List: 'జాబితా', More: 'మరిన్ని',
-    Family: 'కుటుంబం', 'Ask Ballava': 'బల్లావాను అడగండి', Account: 'ఖాతా', Language: 'భాష',
-    "Today's menu": 'ఈ రోజు మెనూ', Breakfast: 'అల్పాహారం', Lunch: 'మధ్యాహ్న భోజనం', Dinner: 'రాత్రి భోజనం',
-    'Plan my week': 'నా వారం ప్లాన్ చేయండి', 'Weekly plan': 'వారపు ప్రణాళిక', 'Food diary': 'ఆహార డైరీ',
-    'Cook now': 'ఇప్పుడే వండండి', 'Almost there': 'దాదాపు సిద్ధం', 'Prep for tomorrow': 'రేపటికి సిద్ధం',
-    'Log a meal': 'భోజనం నమోదు చేయండి', 'What did you make today?': 'ఈ రోజు ఏమి వండారు?', 'This week': 'ఈ వారం',
-    'Shopping list': 'కొనుగోలు జాబితా', 'My kitchen': 'నా వంటగది', 'Sign out': 'సైన్ అవుట్', 'Sign in': 'సైన్ ఇన్',
-    'One meal, many plates': 'ఒక వంట, అందరి పళ్లెం', 'Start cooking': 'వంట మొదలుపెట్టండి', 'Family vote': 'కుటుంబ ఓటు',
-  },
-  ta: {
-    Cook: 'சமையல்', Plan: 'திட்டம்', Track: 'பதிவு', Kitchen: 'சமையலறை', List: 'பட்டியல்', More: 'மேலும்',
-    Family: 'குடும்பம்', 'Ask Ballava': 'பல்லாவாவிடம் கேளுங்கள்', Account: 'கணக்கு', Language: 'மொழி',
-    "Today's menu": 'இன்றைய மெனு', Breakfast: 'காலை உணவு', Lunch: 'மதிய உணவு', Dinner: 'இரவு உணவு',
-    'Plan my week': 'என் வாரத்தை திட்டமிடு', 'Weekly plan': 'வாரத் திட்டம்', 'Food diary': 'உணவு நாட்குறிப்பு',
-    'Cook now': 'இப்போது சமைக்கவும்', 'Almost there': 'கிட்டத்தட்ட தயார்', 'Prep for tomorrow': 'நாளைக்கான தயாரிப்பு',
-    'Log a meal': 'உணவைப் பதிவு செய்', 'What did you make today?': 'இன்று என்ன சமைத்தீர்கள்?', 'This week': 'இந்த வாரம்',
-    'Shopping list': 'வாங்கும் பட்டியல்', 'My kitchen': 'என் சமையலறை', 'Sign out': 'வெளியேறு', 'Sign in': 'உள்நுழை',
-    'One meal, many plates': 'ஒரு சமையல், பல தட்டுகள்', 'Start cooking': 'சமைக்கத் தொடங்கு', 'Family vote': 'குடும்ப வாக்கு',
-  },
-};
+export const LANGS = [['en', 'English'], ['hi', 'हिन्दी'], ['te', 'తెలుగు'], ['ta', 'தமிழ்']];
+const BUILD = typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev'; // set by build.mjs: new words with every new version
+const known = code => LANGS.some(([id]) => id === code);
+const saveKey = code => `ballava.words.${code}`;
 
 let lang = 'en';
-export function setLang(next) {
-  lang = WORDS[next] ? next : 'en';
-  try { document.documentElement.lang = lang; } catch { /* not in a browser */ }
+let words = {};
+
+function saved(code) {
+  try { return JSON.parse(localStorage.getItem(saveKey(code)) || 'null'); } catch { return null; }
 }
-export const t = text => WORDS[lang]?.[text] || text;
+
+/** Use a language straight away, with the words already on this device (if any). Cheap: call it on every render. */
+export function useLanguage(next) {
+  const code = known(next) ? next : 'en';
+  if (code === lang) return false;
+  lang = code;
+  words = code === 'en' ? {} : saved(code)?.words || {};
+  try { document.documentElement.lang = code; } catch { /* not in a browser */ }
+  return true;
+}
+
+/** Fetch this language's words if this device doesn't have the current ones. Resolves true when they changed. */
+export async function loadLanguage(code) {
+  if (!known(code) || code === 'en' || saved(code)?.build === BUILD) return false;
+  try {
+    const res = await fetch(`locales/${code}.json?v=${BUILD}`);
+    if (!res.ok) return false;
+    const fresh = await res.json();
+    try { localStorage.setItem(saveKey(code), JSON.stringify({ build: BUILD, words: fresh })); } catch { /* storage full: use them anyway */ }
+    if (lang === code) words = fresh;
+    return lang === code;
+  } catch {
+    return false; // offline: keep what we have
+  }
+}
+
+export const currentLang = () => lang;
+
+/** The words in the app's language. {name} in them is filled in from `params`. */
+export function t(text, params) {
+  let out = (lang !== 'en' && words[text]) || text;
+  if (params) out = out.replace(/\{(\w+)\}/g, (m, k) => (params[k] ?? m));
+  return out;
+}
+
+/** Like t(), for words with bold parts: '<b>{dish}</b> added the most calories'. Gives text and <b> elements. */
+export function tb(text, params) {
+  return t(text, params).split(/(<b>.*?<\/b>)/g).filter(Boolean)
+    .map((part, i) => (part.startsWith('<b>') ? createElement('b', { key: i }, part.slice(3, -4)) : part));
+}
+
+// Days and months: the browser's own names in Hindi, Telugu and Tamil. English stays exactly as before ('Sat 5 Dec').
+const LOCALES = { hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN' };
+const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const LONG_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** 0 is Sunday. */
+export function dayName(index, style = 'short') {
+  if (lang === 'en') return (style === 'long' ? LONG_DAYS : SHORT_DAYS)[index];
+  return new Date(2024, 0, 7 + index).toLocaleDateString(LOCALES[lang], { weekday: style });
+}
+/** 0 is January. */
+export const monthName = (index, style = 'long') => new Date(2024, index, 1).toLocaleString(lang === 'en' ? 'en' : LOCALES[lang], { month: style });
+
+// Recipe-book text in the app's language, when it has been translated (the built-in dishes); otherwise as written.
+export const tRecipeName = (id, english) => (lang !== 'en' && words[`r:${id}`]) || english;
+export const tIngredient = (id, english) => (lang !== 'en' && words[`i:${id}`]) || english;
+/** Recipe and Bachao text (a step, a note, an amount like "1 cup, chopped", a fix), keyed by its English text:
+ * when an admin edits the English, the old translation stops matching and the new English shows instead. */
+export const tText = english => (lang !== 'en' && english && words[english]) || english;
+/** A dish's name in the app's language, for {id, name} the server sends back. */
+export const dishName = r => (r ? tRecipeName(r.id, r.name) : '');

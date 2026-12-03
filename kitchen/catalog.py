@@ -1,7 +1,7 @@
 """The live recipe book: built-in data plus whatever admins have published."""
 from django.db.models import F
 
-from . import engine
+from . import engine, photos
 from .data.ingredients import ASSUMED, CATEGORIES, KITS
 from .models import Announcement, CatalogStamp, Festival, HiddenRecipe, Ingredient, Recipe, Rescue
 from .planner import AGE_GROUPS, GOALS
@@ -44,6 +44,7 @@ def public_catalog():
         'rescues': engine.RESCUES,
         'announcements': [{'id': str(a.pk), 'text': a.text} for a in Announcement.objects.filter(active=True)],
         'festivals': festivals(),
+        'photos': photos.versions(),
         'goals': GOALS, 'ageGroups': AGE_GROUPS,
     }
 

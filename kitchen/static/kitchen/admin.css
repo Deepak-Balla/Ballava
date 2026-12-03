@@ -232,6 +232,18 @@ table.b-table td.num, table.b-table th.num { text-align: right; white-space: now
 .b-badge.support-in_progress { background: var(--b-blue-soft); color: var(--b-blue); }
 .b-badge.support-resolved { background: var(--b-green-soft); color: var(--b-green); }
 a.b-badge { text-decoration: none; }
+/* ---------- Dish photos */
+.b-thumb-cell { width: 64px; }
+.b-thumb { display: grid; place-items: center; width: 56px; height: 42px; border-radius: 10px; object-fit: cover; box-shadow: inset 0 1px 0 var(--b-edge), var(--b-shadow); }
+.b-thumb-empty { background: var(--darkened-bg); border: 1px dashed var(--border-color); box-shadow: none; text-decoration: none; opacity: .7; }
+.b-photo-card { margin-bottom: 14px; }
+.b-photo-row { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.b-photo { width: 100%; aspect-ratio: 4 / 3; border-radius: 16px; object-fit: cover; box-shadow: var(--b-shadow); }
+.b-photo-empty { display: grid; place-items: center; text-align: center; color: var(--body-quiet-color); background: var(--darkened-bg); border: 1px dashed var(--border-color); box-shadow: none; padding: 12px; }
+.b-photo-form { display: grid; gap: 10px; margin-bottom: 10px; }
+.b-photo-form label { display: grid; gap: 4px; font-weight: 600; color: var(--body-medium-color); }
+.b-photo-tools .b-split form { margin: 0; }
+@media (max-width: 767px) { .b-photo-row { grid-template-columns: minmax(0, 1fr); } }
 .b-missing-card { margin-bottom: 14px; }
 .b-missing-card li { align-items: center; }
 .b-missing-card code { font-size: .75rem; color: var(--body-quiet-color); }

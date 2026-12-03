@@ -3,6 +3,7 @@ import { getCatalog, daysLeft, useSoon, ingredient, isOwnItem, newToBallava } fr
 import { Header, ingName, expiryLabel } from '../ui.jsx';
 import { SpeechRec, listenOnce, api } from '../lib.js';
 import PhotoScan, { scanLines } from '../PhotoScan.jsx';
+import { t } from '../i18n.js';
 
 const DAY = 86400000;
 
@@ -17,26 +18,26 @@ export default function Pantry({ pantry, setPantry, addToPantry, notify }) {
 
   // Python (kitchen/engine.py) understands what was typed: "2 tamatar, pyaz" -> tomato, onion.
   // Anything that isn't in Ballava's list yet ("kohlrabi") is still added, as the family's own item (`extra`).
-  async function addText(t) {
+  async function addText(typed) {
     let found, extra, unknown;
-    try { ({ found, extra = [], unknown } = await api('parse', { text: t })); } catch (e) { notify(e.status ? e.message : "You're offline. Pick items from the list below instead."); return []; }
+    try { ({ found, extra = [], unknown } = await api('parse', { text: typed })); } catch (e) { notify(e.status ? e.message : t("You're offline. Pick items from the list below instead.")); return []; }
     const wanted = [...found.filter(id => !ASSUMED.includes(id)), ...extra];
     const added = addToPantry(wanted);
     const already = wanted.map(w => w.id || w).filter(id => !added.includes(id));
     const fresh = extra.map(x => x.id).filter(id => added.includes(id));
     const parts = [];
-    if (added.length) parts.push(`Added ${added.map(ingName).join(', ')}`);
-    if (already.length) parts.push(`Already have ${already.map(ingName).join(', ')}`);
+    if (added.length) parts.push(t("Added {items}", { items: added.map(ingName).join(', ') }));
+    if (already.length) parts.push(t("Already have {items}", { items: already.map(ingName).join(', ') }));
     if (fresh.length) parts.push(newToBallava(fresh));
-    if (unknown.length) parts.push(`Didn't recognise: ${unknown.join(', ')}`);
-    notify(parts.join('. ') || 'Type ingredients separated by commas.');
+    if (unknown.length) parts.push(t("Didn't recognise: {items}", { items: unknown.join(', ') }));
+    notify(parts.join('. ') || t("Type ingredients separated by commas."));
     if (wanted.length) setText('');
     return added;
   }
 
   function mic() {
     setListening(true);
-    listenOnce(t => { setText(t); addText(t); }, () => setListening(false));
+    listenOnce(said => { setText(said); addText(said); }, () => setListening(false));
   }
 
   const toggle = id => {
@@ -57,30 +58,30 @@ export default function Pantry({ pantry, setPantry, addToPantry, notify }) {
 
   return (
     <div className="screen">
-      <Header title="My kitchen" />
+      <Header title={t("My kitchen")} />
       <form className="add-bar" onSubmit={e => { e.preventDefault(); addText(text); }}>
-        <input value={text} onChange={e => setText(e.target.value)} aria-label="Add ingredients"
-          placeholder="e.g. 2 tamatar, pyaz, paneer, leftover rice" />
-        {SpeechRec && <button type="button" className={'icon-btn mic' + (listening ? ' live' : '')} onClick={mic} aria-label="Speak ingredients">🎤</button>}
+        <input value={text} onChange={e => setText(e.target.value)} aria-label={t("Add ingredients")}
+          placeholder={t("e.g. 2 tamatar, pyaz, paneer, leftover rice")} />
+        {SpeechRec && <button type="button" className={'icon-btn mic' + (listening ? " live" : '')} onClick={mic} aria-label={t("Speak ingredients")}>🎤</button>}
         <PhotoScan compact addToPantry={addToPantry} notify={notify} onStart={() => setScanned({ busy: true })} onScanned={setScanned} />
-        <button className="btn primary" type="submit">Add</button>
+        <button className="btn primary" type="submit">{t("Add")}</button>
       </form>
-      <p className="muted small">Type, 🎤 say, or 📷 snap a photo of your fridge. Any language's names work: aloo, palak, kodi, pesarapappu… Salt, oil and water are always assumed.</p>
+      <p className="muted small">{t("Type, 🎤 say, or 📷 snap a photo of your fridge. Any language's names work: aloo, palak, kodi, pesarapappu… Salt, oil and water are always assumed.")}</p>
 
       {scanned && (
         <div className="card scan-result" role="status">
-          {scanned.busy ? <p className="muted">📷 Looking at your photo…</p> : scanned.error ? (
+          {scanned.busy ? <p className="muted">{t("📷 Looking at your photo…")}</p> : scanned.error ? (
             <p className="note bad">{scanned.error}</p>
           ) : (
             <>
-              <h3>📷 From your photo</h3>
+              <h3>{t("📷 From your photo")}</h3>
               {scanLines(scanned).map((line, k) => <p key={k} className={k ? 'muted small' : scanned.added.length ? '' : 'muted'}>{line}</p>)}
             </>
           )}
           {!scanned.busy && (
             <div className="row">
-              {scanned.added?.length > 0 && <button className="btn sm" onClick={() => { setPantry(p => p.filter(x => !scanned.added.includes(x.id))); notify('Undone. Those items were removed.'); setScanned(null); }}>Undo</button>}
-              <button className="btn link sm" onClick={() => setScanned(null)}>Close</button>
+              {scanned.added?.length > 0 && <button className="btn sm" onClick={() => { setPantry(p => p.filter(x => !scanned.added.includes(x.id))); notify(t("Undone. Those items were removed.")); setScanned(null); }}>{t("Undo")}</button>}
+              <button className="btn link sm" onClick={() => setScanned(null)}>{t("Close")}</button>
             </div>
           )}
         </div>
@@ -88,12 +89,12 @@ export default function Pantry({ pantry, setPantry, addToPantry, notify }) {
 
       <div className="kits">
         {KITS.map(k => (
-          <button key={k.id} className="btn ghost sm" onClick={() => { const a = addToPantry(k.items); notify(a.length ? `Added ${a.length} items from ${k.name}` : `${k.name} already added`); }}>+ {k.name}</button>
+          <button key={k.id} className="btn ghost sm" onClick={() => { const a = addToPantry(k.items); notify(a.length ? t("Added {count} items from {name}", { count: a.length, name: k.name }) : t("{name} already added", { name: k.name })); }}>+ {k.name}</button>
         ))}
       </div>
 
-      <h3 className="section-title">In your kitchen <span className="count">{pantry.length}</span></h3>
-      {pantry.length === 0 && <p className="muted">Nothing yet. Type above, tap a kit, or pick from the list below.</p>}
+      <h3 className="section-title">{t("In your kitchen")} <span className="count">{pantry.length}</span></h3>
+      {pantry.length === 0 && <p className="muted">{t("Nothing yet. Type above, tap a kit, or pick from the list below.")}</p>}
       <ul className="pantry-list">
         {sorted.map(p => {
           const d = daysLeft(p);
@@ -101,39 +102,39 @@ export default function Pantry({ pantry, setPantry, addToPantry, notify }) {
           return (
             <li key={p.id} className={soonIds.has(p.id) ? 'soon' : ''}>
               <span className="p-name">{ingName(p.id)}
-                {isOwnItem(p.id) && <span className="pill own" title="Not in Ballava's ingredient list yet, so recipes don't count it.">your own</span>}
+                {isOwnItem(p.id) && <span className="pill own" title={t("Not in Ballava's ingredient list yet, so recipes don't count it.")}>{t("your own")}</span>}
                 {ingredient(p.id)?.nutrition?.kcal != null && (
-                  <span className="p-kcal" title="Approximate, per 100 g">{Math.round(ingredient(p.id).nutrition.kcal)} kcal · {ingredient(p.id).nutrition.protein} g protein /100 g</span>
+                  <span className="p-kcal" title={t("Approximate, per 100 g")}>{t('{kcal} kcal · {protein} g protein /100 g', { kcal: Math.round(ingredient(p.id).nutrition.kcal), protein: ingredient(p.id).nutrition.protein })}</span>
                 )}
               </span>
               <span className={'p-exp ' + lab.cls}>{lab.text}</span>
               {d !== null && (
                 <span className="p-adjust">
-                  <button className="icon-btn sm" onClick={() => shift(p.id, -1)} aria-label={`One day less for ${ingName(p.id)}`}>−</button>
-                  <button className="icon-btn sm" onClick={() => shift(p.id, 1)} aria-label={`One day more for ${ingName(p.id)}`}>+</button>
+                  <button className="icon-btn sm" onClick={() => shift(p.id, -1)} aria-label={t("One day less for {ingName}", { ingName: ingName(p.id) })}>−</button>
+                  <button className="icon-btn sm" onClick={() => shift(p.id, 1)} aria-label={t("One day more for {ingName}", { ingName: ingName(p.id) })}>+</button>
                 </span>
               )}
-              <button className="icon-btn sm remove" onClick={() => toggle(p.id)} aria-label={`Remove ${ingName(p.id)}`}>✕</button>
+              <button className="icon-btn sm remove" onClick={() => toggle(p.id)} aria-label={t("Remove {ingName}", { ingName: ingName(p.id) })}>✕</button>
             </li>
           );
         })}
       </ul>
       {pantry.length > 0 && (
-        <button className="btn link danger" onClick={() => { if (confirmClear) { setPantry([]); setConfirmClear(false); notify('Kitchen cleared'); } else { setConfirmClear(true); setTimeout(() => setConfirmClear(false), 4000); } }}>
-          {confirmClear ? 'Tap again to clear everything' : 'Clear kitchen'}
+        <button className="btn link danger" onClick={() => { if (confirmClear) { setPantry([]); setConfirmClear(false); notify(t("Kitchen cleared")); } else { setConfirmClear(true); setTimeout(() => setConfirmClear(false), 4000); } }}>
+          {confirmClear ? t("Tap again to clear everything") : t("Clear kitchen")}
         </button>
       )}
 
-      <h3 className="section-title">Pick from the list</h3>
+      <h3 className="section-title">{t("Pick from the list")}</h3>
       <div className="chips scroll">
         {CATEGORIES.filter(c => c !== 'Basics & Sauces' || true).map(c => (
-          <button key={c} className={'chip' + (cat === c ? ' on' : '')} onClick={() => setCat(c)}>{c}</button>
+          <button key={c} className={'chip' + (cat === c ? " on" : '')} onClick={() => setCat(c)}>{t(c)}</button>
         ))}
       </div>
       <div className="chips wrap">
         {INGREDIENTS.filter(i => i.category === cat && !ASSUMED.includes(i.id)).map(i => (
-          <button key={i.id} className={'chip ing' + (have.has(i.id) ? ' on' : '')} aria-pressed={have.has(i.id)} onClick={() => toggle(i.id)}
-            title={i.nutrition ? `About ${Math.round(i.nutrition.kcal)} kcal per 100 g` : undefined}>
+          <button key={i.id} className={'chip ing' + (have.has(i.id) ? " on" : '')} aria-pressed={have.has(i.id)} onClick={() => toggle(i.id)}
+            title={i.nutrition ? t("About {n} kcal per 100 g", { n: Math.round(i.nutrition.kcal) }) : undefined}>
             {have.has(i.id) ? '✓ ' : '+ '}{i.name}
           </button>
         ))}

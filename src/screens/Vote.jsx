@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { dayLabel } from '../fasting.jsx';
 import { MealVote, castVote, getBallot, slotTitle } from '../votes.jsx';
+import { t, tb } from '../i18n.js';
 
 const savedName = () => { try { return localStorage.getItem('ballava.voterName') || ''; } catch { return ''; } };
 
@@ -51,17 +52,17 @@ export default function Vote({ group, choice }) {
   return (
     <div className="app no-nav vote-page">
       <main className="screen">
-        <div className="hero-brand">Ballava</div>
+        <div className="hero-brand">{t("Ballava")}</div>
         {error && <div className="note bad" role="alert">{error}</div>}
         {ballot && (
           <>
             <form className="card row nowrap" onSubmit={saveName}>
-              <input aria-label="Your name" value={name} maxLength={30} onChange={e => setName(e.target.value)} placeholder="Your name (optional)" />
-              <button className="btn sm" type="submit">Save</button>
+              <input aria-label={t("Your name")} value={name} maxLength={30} onChange={e => setName(e.target.value)} placeholder={t("Your name (optional)")} />
+              <button className="btn sm" type="submit">{t("Save")}</button>
             </form>
-            <h2>What should we eat?</h2>
+            <h2>{t("What should we eat?")}</h2>
             {ballot.note && <p className="vote-note">“{ballot.note}”</p>}
-            <p className="muted small">{closed ? 'This vote has closed.' : `Tap your favourite${meals.length > 1 ? ' for each meal' : ''}. Votes are sent as you tap.`}</p>
+            <p className="muted small">{closed ? t("This vote has closed.") : meals.length > 1 ? t('Tap your favourite for each meal. Votes are sent as you tap.') : t('Tap your favourite. Votes are sent as you tap.')}</p>
             {dates.map(d => (
               <section key={d} className="card">
                 {d && <h3>{dayLabel(d)}</h3>}
@@ -70,8 +71,8 @@ export default function Vote({ group, choice }) {
             ))}
             {!closed && (
               <div className="vote-status" role="status">
-                <b>{done === meals.length ? '🎉 All done! ' : ''}{done} of {meals.length} chosen</b>
-                <span>{justVoted ? <>✓ Your vote for <b>{justVoted}</b> is in. You can change your mind.</> : 'Your votes show up for the family at once.'}</span>
+                <b>{done === meals.length ? `${t('🎉 All done!')} ` : ''}{t('{done} of {count} chosen', { done, count: meals.length })}</b>
+                <span>{justVoted ? tb('✓ Your vote for <b>{dish}</b> is in. You can change your mind.', { dish: justVoted }) : t("Your votes show up for the family at once.")}</span>
               </div>
             )}
           </>

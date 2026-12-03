@@ -208,7 +208,7 @@ def read_text(text):
             if hit:
                 continue
         if not out['name'] and section is None and not QTY_FIRST.match(bare):
-            out['name'] = re.sub(r'\s*\brecipe\b\s*$', '', re.sub(r'^[\W_]+|[^\w)]+$', '', bare), flags=re.I).strip(' :-')[:80]
+            out['name'] = re.sub(r'\s*\brecipe\b\s*$', '', re.sub(r'^[\W_]+|[^\w)\u0900-\u0d7f]+$', '', bare), flags=re.I).strip(' :-')[:80]
             continue
         kind = section or ('ing' if looks_like_ingredient(line) else 'step')
         if kind == 'tip':

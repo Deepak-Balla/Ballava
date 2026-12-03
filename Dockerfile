@@ -8,6 +8,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY build.mjs ./
 COPY public ./public
+COPY kitchen/locales ./kitchen/locales
 COPY src ./src
 RUN npm run build
 

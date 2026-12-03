@@ -1,6 +1,10 @@
 // Small browser helpers: saved state, voice, sound, sharing.
 import { useEffect, useState } from 'react';
 import { tabAccount, pinAccount, storeKey } from './account.js';
+import { currentLang, t } from './i18n.js';
+
+// Voices and speech recognition in the app's language.
+const speechLang = () => ({ hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN' })[currentLang()] || 'en-IN';
 
 // State that survives a page reload (saved in this browser only).
 export function useStored(key, initial) {
@@ -34,7 +38,7 @@ export const SpeechRec = typeof window !== 'undefined' && (window.SpeechRecognit
 export function listenOnce(onText, onEnd) {
   if (!SpeechRec) return null;
   const rec = new SpeechRec();
-  rec.lang = 'en-IN';
+  rec.lang = speechLang();
   rec.interimResults = false;
   rec.onresult = e => onText(e.results[0][0].transcript);
   rec.onend = () => onEnd && onEnd();
@@ -53,7 +57,7 @@ export function speak(text) {
     if (!('speechSynthesis' in window)) return;
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'en-IN';
+    u.lang = speechLang();
     u.rate = voiceRate;
     speakingUntil = Date.now() + 60000; // until it finishes (or a minute, if the browser never says)
     u.onend = u.onerror = () => { speakingUntil = Date.now() + 1200; }; // the tail of our voice can still arrive
@@ -73,11 +77,11 @@ export function beep(times = 3) {
       const g = audioCtx.createGain();
       o.frequency.value = 880;
       o.connect(g); g.connect(audioCtx.destination);
-      const t = audioCtx.currentTime + i * 0.45;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.4, t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
-      o.start(t); o.stop(t + 0.4);
+      const at = audioCtx.currentTime + i * 0.45;
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(0.4, at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.35);
+      o.start(at); o.stop(at + 0.4);
     }
   } catch { /* ignore */ }
   try { navigator.vibrate && navigator.vibrate([300, 150, 300, 150, 300]); } catch { /* ignore */ }
@@ -121,7 +125,7 @@ export function shrinkImage(file, max = 1024) {
       resolve(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
       URL.revokeObjectURL(img.src);
     };
-    img.onerror = () => reject(new Error('Could not read that photo'));
+    img.onerror = () => reject(new Error(t('Could not read that photo')));
     img.src = URL.createObjectURL(file);
   });
 }
@@ -135,13 +139,13 @@ const SIGN_IN = /^auth\/(login|signup|supabase|otp\/verify)$/;
 
 export async function api(path, body) {
   if (body && !csrfToken()) await fetch('api/auth/config').catch(() => {});
-  const headers = tabAccount() ? { 'X-Ballava-Account': tabAccount() } : {};
+  const headers = { ...(tabAccount() ? { 'X-Ballava-Account': tabAccount() } : {}), ...(currentLang() !== 'en' ? { 'X-Ballava-Lang': currentLang() } : {}) };
   const res = await fetch('api/' + path, body ? {
     method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() || '' }, body: JSON.stringify(body),
   } : { headers });
   let data = {};
   try { data = await res.json(); } catch { /* not JSON */ }
-  if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { status: res.status, data });
+  if (!res.ok) throw Object.assign(new Error(data.error || t('Request failed ({status})', { status: res.status })), { status: res.status, data });
   if (SIGN_IN.test(path) && data.user?.id) pinAccount(data.user.id); // whoever just signed in here is this tab's account
   return data;
 }
@@ -159,7 +163,7 @@ export async function brain(name, body) {
     let cached = null;
     try { cached = JSON.parse(localStorage.getItem(key) || 'null'); } catch { /* nothing saved */ }
     if (cached) return { ...cached, offline: true };
-    throw Object.assign(new Error("You're offline. Connect to the internet and try again."), { offline: true });
+    throw Object.assign(new Error(t("You're offline. Connect to the internet and try again.")), { offline: true });
   }
 }
 
