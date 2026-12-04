@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { getCatalog, WEEKDAYS } from '../catalog.js';
+import { getCatalog, WEEKDAYS, photoUrl } from '../catalog.js';
 import { Header, DietDot, DishPhoto, Spice, Stars, Empty, ingName, SaveButton, NutritionCard } from '../ui.jsx';
 import { go, whatsappLink, useBrain } from '../lib.js';
 import { t, tText, dayName } from '../i18n.js';
@@ -12,7 +12,9 @@ const TAGS = {
 };
 
 // Who took the photo: the photographers share them freely, on condition that they're named.
+// Until the credit arrives its line is kept free, so the page doesn't jump.
 function PhotoCredit({ credit }) {
+  if (!credit) return <p className="photo-credit" aria-hidden="true">&nbsp;</p>;
   if (!credit.link) return <p className="photo-credit">📷 {credit.by}</p>;
   const license = credit.licenseUrl ? <a href={credit.licenseUrl} target="_blank" rel="noopener license">{credit.license}</a> : credit.license;
   return (
@@ -45,7 +47,7 @@ export default function Recipe({ recipe, pantry, addToShopping, notify, ratings,
       <div className="recipe-cols">
       <div className="recipe-left">
       <DishPhoto recipe={recipe} size="large" className="hero" />
-      {info.data?.photo && <PhotoCredit credit={info.data.photo} />}
+      {photoUrl(recipe.id) && <PhotoCredit credit={info.data?.photo} />}
       <h2 className="recipe-title"><DietDot diet={recipe.diet} /> {recipe.name}</h2>
       {recipe.alt && <p className="dish-alt">{recipe.alt}</p>}
       <div className="meta-row">

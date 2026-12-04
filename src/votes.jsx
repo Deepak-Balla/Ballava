@@ -94,7 +94,7 @@ export function MealVote({ meal, onVote, title = mealLabel(meal), facts = false 
       {meal.options.map(o => (
         <button key={o.id} className={'vote-option' + (meal.mine === o.id ? " on" : '')} disabled={meal.closed || !onVote} aria-pressed={meal.mine === o.id} onClick={() => onVote(meal, o.id)}>
           <span className="vote-bar" style={{ width: `${(o.votes / most) * 100}%` }} aria-hidden="true" />
-          {photoUrl(o.id) && <img className="vote-photo" src={photoUrl(o.id)} alt="" loading="lazy" decoding="async" />}
+          {photoUrl(o.id) && <img className="vote-photo" src={photoUrl(o.id)} alt="" loading="lazy" decoding="async" onError={e => { e.currentTarget.hidden = true; }} />}
           <span className="vote-name">
             <span>{meal.leaders.includes(o.id) ? '🏆 ' : ''}{o.name}</span>
             {facts && o.time != null && <small><DietDot diet={o.diet} /> {o.kcal != null ? `${t('{kcal} kcal', { kcal: o.kcal })} · ` : ''}{t('{time} min', { time: o.time })}</small>}

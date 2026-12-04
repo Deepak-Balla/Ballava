@@ -140,6 +140,11 @@ def test_home_suggests_dishes_and_flags_leftovers(page):
     expect(page.locator('.dish-title', has_text='Curd Rice').first).to_be_visible()
     expect(page.locator('.dish-title', has_text='Masala Omelette').first).to_be_visible()
     snap(page, '03-home')
+    card = page.locator('.dish-card').first
+    card.evaluate("c => c.scrollIntoView({ block: 'center' })")
+    expect(card.locator('.dish-photo img')).to_have_js_property('complete', True)
+    assert card.locator('.dish-photo img').evaluate('i => i.naturalWidth') == 480, 'a real photo on the card'
+    snap(page, '03b-home-dishes')
 
 
 def test_veg_filter_hides_egg_dishes(page):
@@ -155,6 +160,7 @@ def test_recipe_page_shows_have_and_missing(page):
     page.get_by_role('heading', name=re.compile('Curd Rice')).wait_for()
     page.get_by_text(re.compile('Food safety')).wait_for()
     assert page.locator('.ing-list li.have').count() >= 2
+    expect(page.locator('.photo-credit')).to_contain_text('Wikimedia Commons')  # who took the photo, and its licence
     snap(page, '04-recipe')
 
 

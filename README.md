@@ -249,8 +249,10 @@ Every recipe-book dish shows a **real photo**, so anyone can see what it looks l
 
 - **Where they come from:** Wikimedia Commons and Flickr (found through [Openverse](https://openverse.org)). The photographers share them under free licences (Creative Commons or public domain) that allow use in apps, on condition that they are named. Photos under "non-commercial" or "no changes" licences were left out.
 - **Credits:** each recipe's page names the photographer and the licence under the photo. **/photo-credits** lists them all, and the privacy page links to it.
-- **The files:** `public/dishes/` holds the photos (a large and a small WebP of each), and `kitchen/data/dish_photos.json` holds who took each one.
+- **The files:** `public/dishes/` holds the photos (a large 1200 × 900 and a small 480 × 360 WebP of each), and `kitchen/data/dish_photos.json` holds who took each one, the licence and where it came from. To change a built-in photo, replace both files and update its entry, with a new `v` so phones fetch the new picture. `pytest kitchen/tests/test_photos.py` checks that every dish has both files and a credit with a free licence.
 - **No AI pictures:** none of the photos are AI-made, and the admin portal no longer makes them.
+- **Close matches:** no free photo exists of three dishes, so they show the nearest real dish: **Leftover Roti Upma** shows kothu parotta, **Samak Rice Khichdi** a home-style khichdi, and **Samak Pulao** a matar pulao. A photo of your own (below) is the best fix.
+- **Offline:** a phone keeps each photo once it has shown it. A photo it hasn't seen yet shows the dish's picture tile until it's back online.
 
 **Your own photo:** in the admin portal, open **Recipe book → a dish → 📷 Photo**. Upload a JPEG, PNG or WebP, at least 600 pixels wide and at most 15 MB. It replaces the built-in photo, and the app shows it within a minute. Ballava saves a large and a small version in the database, so they survive restarts on Render too. **Remove your photo** brings the built-in one back. Only upload photos you took, or have the right to use.
 

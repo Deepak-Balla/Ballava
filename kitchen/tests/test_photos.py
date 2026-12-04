@@ -15,7 +15,7 @@ from .conftest import Api
 
 PUBLIC = Path(settings.BASE_DIR) / 'public' / 'dishes'
 SOURCES = {'Wikimedia Commons': 'https://commons.wikimedia.org/wiki/File:', 'Flickr': 'https://www.flickr.com/photos/'}
-FREE = re.compile(r'^(CC0|Public domain|CC BY(-SA)? [1-4]\.0)$')
+FREE = re.compile(r'^(CC0|Public domain|CC BY(-SA)? [1-4]\.[05]( [a-z]{2})?)$')  # e.g. CC BY-SA 4.0, CC BY 2.5, CC BY 3.0 us
 
 pytestmark = pytest.mark.django_db
 

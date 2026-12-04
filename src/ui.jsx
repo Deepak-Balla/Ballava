@@ -5,12 +5,15 @@ import { t } from './i18n.js';
 export { ingName } from './catalog.js';
 
 // A dish's photo, or until it has one, a tile with a fitting emoji. Decorative: the dish's name is always next to it.
+// Offline, a photo this phone hasn't seen yet can't load: then it shows the tile too, not a broken picture.
 export function DishPhoto({ recipe, size = 'small', className = '', children }) {
-  const src = photoUrl(recipe?.id, size);
+  const url = photoUrl(recipe?.id, size);
+  const [failed, setFailed] = React.useState(null);
+  const src = url && failed !== url ? url : null;
   const look = dishLook(recipe);
   return (
     <div className={`dish-photo ${className}${src ? '' : ` art art-${look.tone}`}`} aria-hidden="true">
-      {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : <span className="art-emoji">{look.emoji}</span>}
+      {src ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(src)} /> : <span className="art-emoji">{look.emoji}</span>}
       {children}
     </div>
   );
