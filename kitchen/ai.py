@@ -119,8 +119,11 @@ In "followups", suggest 2 or 3 short next questions they might tap (under 6 word
 Only when the context says THE USER ASKED TO PLAN a day, put the final day plan in "plan" as recipe-book ids:
 {{"breakfast": "id", "lunch": "id", "dinner": "id"}} (keep the drafted ids for meals you don't change). Every dish you
 name for a meal in "reply" must be the one in "plan".
+In "asked": when the user wants one specific dish (its recipe, how to make it, or to cook or eat it), in any words or language
+("can you help me make bhel puri", "भेल पूरी कैसे बनाएं", "my kids want pav bhaji"), that dish's usual name in English letters,
+like "Bhel Puri". Otherwise null, also for other questions about a dish ("is bhel puri healthy?", "can I freeze idli batter?").
 Reply with ONLY a JSON object, no other text:
-{{"reply": "your answer", "dishes": ["recipe_id", ...], "recipe": null, "shopping": [], "followups": [], "plan": null}}
+{{"reply": "your answer", "asked": null, "dishes": ["recipe_id", ...], "recipe": null, "shopping": [], "followups": [], "plan": null}}
 where "recipe", when you include one, has this shape:
 {RECIPE_SHAPE}"""
 

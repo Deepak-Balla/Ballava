@@ -117,6 +117,8 @@ a { color: var(--accent); text-underline-offset: 3px; }
           {% if ai_name %}<li>{{ ai_name }}: the AI features above</li>{% endif %}
           <li>Google: only if you choose "Continue with Google"</li>
           {% if phone %}<li>Twilio: sends sign-in codes by SMS</li>{% endif %}
+          {% if photo_search %}<li>Wikimedia Commons and Openverse: to find a photo of a dish that isn't in the recipe book, our server
+            sends them the dish's name (like "bhel puri"), and nothing about you</li>{% endif %}
         </ul>
       </li>
       <li><b>When the law requires it.</b> If an Indian court or authority lawfully asks.</li>

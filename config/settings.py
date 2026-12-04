@@ -175,6 +175,10 @@ AI_PROVIDER = os.environ.get('AI_PROVIDER', 'claude').strip().lower()
 ANTHROPIC_MODEL = os.environ.get('ANTHROPIC_MODEL', 'claude-sonnet-5-5')
 GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-3.5-flash-lite')
 AI_RATE_LIMIT = int(os.environ.get('AI_RATE_LIMIT', '10'))
+# Dishes that aren't in the recipe book (from Chef's AI, Recipe Studio, a family's own) get a real, freely licensed photo found
+# on Wikimedia Commons or Openverse (kitchen/webphotos.py). Only the dish's name is searched. DISH_PHOTO_SEARCH=0 turns it off.
+DISH_PHOTO_SEARCH = env_flag('DISH_PHOTO_SEARCH', True) and not TESTING
+DISH_PHOTO_USER_AGENT = os.environ.get('DISH_PHOTO_USER_AGENT', 'DishPhotoLookup/1.0 (self-hosted family recipe app)')
 SIGNUP_RATE_LIMIT = int(os.environ.get('SIGNUP_RATE_LIMIT', '20'))
 # The address other people can open, for links shared on WhatsApp (e.g. https://ballava.example.com).
 # Only needed when you use Ballava at localhost, which nobody else can reach.

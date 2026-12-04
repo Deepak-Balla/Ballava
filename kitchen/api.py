@@ -24,7 +24,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 
-from . import accounts, ai, assistant, catalog, cooking, dishnames, engine, i18n, missing, photos, planner, retention, supabase
+from . import accounts, ai, assistant, catalog, cooking, dishnames, engine, i18n, missing, photos, planner, retention, supabase, webphotos
 from .models import AiUsage, ChatThread, FamilyData, Household, Poll, Profile, SupportMessage, SupportRequest, Vote
 from .security import ApiError, auth_config, check_code, clear_limit, client_ip, limited, request_code
 
@@ -1094,6 +1094,9 @@ def ai_chat(request, body):
     except ApiError as err:
         log.warning('AI chat fell back to the built-in answers: %s', err.message)
         return built_in(err.message)
+    if not (named or new_dish or made):
+        # The words weren't ones the app knows ("my kids are begging for bhel puri"), but the AI says which dish they asked about.
+        named, new_dish = _asked_by_name(data, ctx)
     out = assistant.clean_reply(data, ctx, current, question=question, named=named, made=made, wanted=new_dish)
     if new_dish and not out['recipe']:
         # The AI answered about something else: ask once more, for exactly the dish they named.
@@ -1104,6 +1107,40 @@ def ai_chat(request, body):
         elif not dishnames.dish_matches(new_dish, out['reply']):
             out['reply'] = planner.not_in_book(new_dish, ai_busy=True, **ctx)['reply']
     return out
+
+
+@endpoint()
+def dish_photo(request, body):
+    """A real photo for a dish that isn't in the recipe book (kitchen/webphotos.py). Body: {name, alt}.
+    Returns {photo: {small, large, credit}} or {photo: null}; `later: true` when it couldn't look just now (ask again later)."""
+    name, alt = str(body.get('name') or '').strip()[:80], str(body.get('alt') or '').strip()[:120]
+    if not webphotos.looks_like_a_dish(name) and not webphotos.looks_like_a_dish(alt):
+        return {'photo': None}
+    who = 'photo:' + client_ip(request)
+    busy = []
+
+    def may_search():  # a search reaches other sites: a few new dishes a minute from one phone is plenty
+        busy.append(limited(who, 12, 60))
+        return not busy[-1]
+
+    found = webphotos.lookup(name, alt, may_search)
+    if not found:
+        return {'photo': None, 'later': bool(busy and busy[-1])}
+    at = f"photos/web/{found['key']}-{{}}.webp?v={found['v']}"
+    return {'photo': {'small': at.format('small'), 'large': at.format('large'), 'credit': found['credit']}}
+
+
+def _asked_by_name(data, ctx):
+    """(recipe-book dish, other dish) the AI says the question asked about, in any words or language. (None, None) otherwise."""
+    asked = str(data.get('asked') or '').strip()[:80] if isinstance(data, dict) else ''
+    if not dishnames.one_dish(asked):
+        return None, None
+    book = planner.mentioned_recipe(asked.lower(), ctx['extra_recipes'], ctx['hidden'])
+    if book:
+        return book, None
+    if any(dishnames.dish_matches(asked, r['name'], r.get('alt')) for r in engine.recipes_from(ctx['extra_recipes'], ctx['hidden'])):
+        return None, None  # 'paratha': the book has kinds of it, which the AI may suggest
+    return None, asked.lower()
 
 
 def _exact_recipe(request, dish, ctx):

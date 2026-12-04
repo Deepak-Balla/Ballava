@@ -61,6 +61,22 @@ a { color: var(--accent); text-underline-offset: 3px; }
     </li>
   {% endfor %}
   </ul>
+  {% if found %}
+  <h2>Photos found for other dishes</h2>
+  <p class="muted">Dishes that aren't in the recipe book (ideas from Chef, Recipe Studio, or a family's own) show a freely licensed photo
+    found on Wikimedia Commons or Openverse by the dish's name.</p>
+  <ul class="credits">
+  {% for p in found %}
+    <li>
+      <div style="grid-column: 1 / -1">
+        <b>{{ p.name }}</b>
+        <span>Photo by {{ p.by }} · {% if p.licenseUrl %}<a href="{{ p.licenseUrl }}" rel="noopener license">{{ p.license }}</a>{% else %}{{ p.license }}{% endif %}
+          · <a href="{{ p.link }}" rel="noopener">{{ p.source }}</a></span>
+      </div>
+    </li>
+  {% endfor %}
+  </ul>
+  {% endif %}
   <p class="muted">Photos that admins of this Ballava upload themselves are credited under the photo in the app.</p>
 </main>
 </body>

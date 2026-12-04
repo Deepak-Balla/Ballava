@@ -302,6 +302,36 @@ def test_ai_is_in_the_navigation_on_every_tab(page):
     card.get_by_role('button', name='✓ On your list').wait_for()
 
 
+def test_a_dish_not_in_the_book_shows_a_real_photo_of_it(device, site, monkeypatch, settings):
+    """Chef's AI recipe for bhel puri (not in the recipe book) shows a real, credited photo of bhel puri, never a drawing.
+    The AI and the photo sites are stand-ins."""
+    from kitchen import ai, webphotos
+    from .test_chef_accuracy import BHEL_PURI
+    from .test_photos import jpeg
+    from .test_webphotos import BHEL_PURI_ON_COMMONS, FakeWeb
+    settings.DISH_PHOTO_SEARCH = True
+    web = FakeWeb(commons=BHEL_PURI_ON_COMMONS, photos={'https://img.test/bhel.jpg': jpeg()})
+    monkeypatch.setattr(webphotos, '_get', web)
+    monkeypatch.setattr(ai, 'ai_key', lambda: 'test-key')
+    monkeypatch.setattr(ai, 'chat', lambda question, context, history=(): {
+        'reply': "Here's Bhel Puri, the kids will love it.", 'asked': 'Bhel Puri', 'recipe': BHEL_PURI, 'dishes': []})
+    p = device()
+    p.goto(site)
+    p.get_by_role('button', name='Continue without an account').click()
+    p.get_by_role('button', name='Try with a sample kitchen').click()
+    open_chef(p)
+    p.get_by_label('Your question').fill('my kids are begging for bhel puri tonight')
+    p.get_by_role('button', name='Send').click()
+    card = p.locator('.chat-dish', has_text='Bhel Puri')
+    expect(card.locator('.dish-photo img')).to_have_attribute('src', re.compile(r'^photos/web/[0-9a-f]{20}-small\.webp\?v=\d+$'))
+    p.wait_for_function("() => document.querySelector('.chat-dish .dish-photo img')?.naturalWidth === 480")  # it really loads
+    snap(p, '45-chef-new-dish-photo')
+    card.get_by_role('button', name='Open recipe').click()
+    expect(p.locator('.dish-photo.hero img')).to_have_attribute('src', re.compile(r'^photos/web/[0-9a-f]{20}-large\.webp\?v=\d+$'))
+    expect(p.locator('.photo-credit')).to_contain_text('Photo: Asha · CC BY-SA 4.0 · Wikimedia Commons')
+    assert web.downloads == ['https://img.test/bhel.jpg'], 'found once, then served by Ballava itself'
+
+
 def test_every_chat_is_kept(page):
     page.get_by_role('button', name=re.compile('Your chats')).click()
     page.locator('.chat-list-item', has_text='How many calories in dal tadka?').wait_for()

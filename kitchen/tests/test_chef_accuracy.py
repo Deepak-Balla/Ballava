@@ -34,7 +34,16 @@ def test_which_dish_a_question_names(question, dish):
     ('भेल पूरी कैसे बनाएं', 'भेल पूरी'), ('मुझे भेल पूरी बनाना है', 'भेल पूरी'), ('भेल पूरी की रेसिपी', 'भेल पूरी'),
     ('పెసరట్టు ఎలా చేయాలి', 'పెసరట్టు'), ('పెసరట్టు రెసిపీ', 'పెసరట్టు'), ('bhel puri ela cheyali', 'bhel puri'),
     ('பொங்கல் எப்படி செய்வது', 'பொங்கல்'), ('பேல் பூரி செய்முறை', 'பேல் பூரி'), ('bhel puri eppadi seivadhu', 'bhel puri'),
+    # in words no rule was written for: the dish is whatever is right next to a word about making it
+    ("i'd love to try making bhel puri for the kids", 'bhel puri'), ("could you please walk me through bhel puri, i'm hosting", 'bhel puri'),
+    ('chef please cook pesarattu for us', 'pesarattu'), ('can u guide me bhel puri recipe', 'bhel puri'), ('cook me some poha', 'poha'),
+    ('please help with baking banana bread', 'banana bread'), ('my mom used to make amazing gongura pachadi', 'gongura pachadi'),
+    ('क्या आप मुझे भेल पूरी बनाना सिखा सकते हैं', 'भेल पूरी'), ('बच्चों के लिए भेल पूरी बनाना सिखाओ', 'भेल पूरी'), ('bhel puri banana sikhao', 'bhel puri'),
+    ('పిల్లల కోసం బేల్ పూరి చేయండి', 'బేల్ పూరి'), ('నాకు బేల్ పూరి చేయడం నేర్పించండి', 'బేల్ పూరి'), ('naaku pesarattu cheyadam nerpinchandi', 'pesarattu'),
+    ('குழந்தைகளுக்காக பேல் பூரி செய்யுங்க', 'பேல் பூரி'), ('எனக்கு பேல் பூரி செய்ய கத்துக்கொடுங்க', 'பேல் பூரி'),
     # and requests that aren't for a dish still aren't
+    ('chef make me happy', None), ('make sure the rice is soft', None), ('i want to learn cooking', None), ('cook for 4 people', None),
+    ('how much oil to cook dal', None), ('i cooked dal yesterday', None), ('मैंने कल दाल बनाई', None), ('is it safe to cook in aluminium', None),
     ('can you make it spicier', None), ('can you make a shopping list', None), ('help me make dinner quickly', None),
     ('help me plan my week', None), ('can you make my week healthier', None), ('i want to cook tonight', None),
     ('खाना कैसे बनाएं', None), ('आज क्या बनाएं', None), ('ఈరోజు ఏం వండాలి', None), ('இன்று என்ன சமைக்கலாம்', None),
@@ -115,6 +124,32 @@ def test_ai_answering_about_another_dish_is_asked_again(api, gemini, first):
     assert body['recipe']['name'] == 'Chicken Biryani' and body['dishes'] == [], 'exactly the dish they named, nothing else'
     assert body['reply'].startswith("Here's Chicken Biryani") and len(fake.calls) == 2
     assert 'Ravi' not in fake.calls[1]['contents'][0], 'family names never leave the server'
+
+
+BHEL_PURI = {'name': 'Bhel Puri', 'diet': 'veg', 'requested': True, 'serves': 4,
+             'ingredients': [{'name': 'Puffed rice', 'quantity': '4 cups'}, {'name': 'Onion', 'quantity': '1'}, {'name': 'Sev', 'quantity': '1 cup'}],
+             'steps': ['Toss the puffed rice with onion, chutneys and sev.', 'Serve straight away.']}
+
+
+def test_the_ai_says_which_dish_was_asked_for_in_words_the_app_does_not_know(api, gemini):
+    """Chef doesn't need set phrases: the AI says which dish a message is about, in any words or language."""
+    question = 'my kids are begging for bhel puri tonight'
+    assert dishnames.asked_dish(question) is None, 'no rule for these words'
+    fake = gemini(text=[json.dumps({'reply': 'Kids love it! Try Masala Oats.', 'asked': 'Bhel Puri', 'dishes': ['masala_oats']}),
+                        json.dumps(BHEL_PURI)])
+    body = api.post_json('ai/chat', {'text': question, **NONVEG})[1]
+    assert body['recipe']['name'] == 'Bhel Puri' and body['dishes'] == [] and len(fake.calls) == 2, 'that dish, not a book dish instead'
+    assert '"asked"' in fake.calls[0]['config'].system_instruction
+
+    question = 'my son keeps begging for those potato stuffed flatbreads'
+    assert planner.mentioned_recipe(question) is None
+    fake = gemini(text=json.dumps({'reply': 'Those are parathas!', 'asked': 'Aloo Paratha', 'dishes': []}))
+    body = api.post_json('ai/chat', {'text': question, **NONVEG})[1]
+    assert body['dishes'][:1] == ['aloo_paratha'] and len(fake.calls) == 1, 'a recipe-book dish: its recipe card'
+
+    fake = gemini(text=json.dumps({'reply': 'Try Masala Oats.', 'asked': 'dinner', 'dishes': ['masala_oats']}))
+    body = api.post_json('ai/chat', {'text': 'my kids are hungry', **NONVEG})[1]
+    assert body['dishes'] == ['masala_oats'] and len(fake.calls) == 1, "'asked' that isn't one dish changes nothing"
 
 
 def test_when_the_ai_is_busy_the_quick_answer_is_honest(api, gemini):

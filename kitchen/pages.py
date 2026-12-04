@@ -5,8 +5,8 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
-from . import ai, security
-from .models import RecipePhoto
+from . import ai, security, webphotos
+from .models import RecipePhoto, WebPhoto
 
 PRIVACY_UPDATED = '3 December 2026'
 
@@ -17,6 +17,7 @@ def privacy(request):
         'updated': PRIVACY_UPDATED, 'retention': settings.DATA_RETENTION_DAYS,
         'owner': settings.SITE_OWNER, 'contact': settings.PRIVACY_CONTACT,
         'ai_name': ai.provider_label() if ai.ai_key() else '', 'supabase': bool(settings.SUPABASE_AUTH_URL), 'phone': security.twilio_ready(),
+        'photo_search': settings.DISH_PHOTO_SEARCH,
     })
 
 
@@ -25,7 +26,7 @@ def photo_credits(request):
     from . import engine, photos
     names = {r['id']: r['name'] for r in engine.ALL_RECIPES}
     rows = sorted(({'id': rid, 'name': names.get(rid, rid), **p} for rid, p in photos.BUILT_IN.items()), key=lambda x: x['name'].lower())
-    return render(request, 'kitchen/photo_credits.html', {'rows': rows})
+    return render(request, 'kitchen/photo_credits.html', {'rows': rows, 'found': webphotos.credits()})
 
 
 @require_GET
@@ -36,5 +37,16 @@ def photo(request, recipe_id, size):
     if not row:
         raise Http404('No photo')
     response = HttpResponse(bytes(getattr(row, field)), content_type='image/webp')
+    response['Cache-Control'] = 'public, max-age=31536000, immutable' if request.GET.get('v') == str(row.version) else 'public, max-age=300'
+    return response
+
+
+@require_GET
+def web_photo(request, key, size):
+    """A photo found for a dish that isn't in the recipe book (kitchen/webphotos.py). Versioned like the others."""
+    row = WebPhoto.objects.filter(key=key).exclude(credit=None).only(size, 'checked_at').first()
+    if not row or not getattr(row, size):
+        raise Http404('No photo')
+    response = HttpResponse(bytes(getattr(row, size)), content_type='image/webp')
     response['Cache-Control'] = 'public, max-age=31536000, immutable' if request.GET.get('v') == str(row.version) else 'public, max-age=300'
     return response

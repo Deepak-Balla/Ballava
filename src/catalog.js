@@ -59,44 +59,12 @@ export function newToBallava(ids) {
 export const recipeById = id => byId.recipes[id];
 
 // ---- Dish photos (kitchen/photos.py): a photo an admin uploaded, or else the dish's built-in photo. The catalog says which
-// dishes have which, with a version, so each picture is downloaded once and kept.
+// dishes have which, with a version, so each picture is downloaded once and kept. Other dishes: src/webphotos.js.
 export function photoUrl(id, size = 'small') {
   if (!id) return null;
   const mine = current.photos?.[id], builtIn = current.builtInPhotos?.[id];
   return mine ? `photos/${encodeURIComponent(id)}-${size}.webp?v=${mine}`
     : builtIn ? `dishes/${encodeURIComponent(id)}-${size}.webp?v=${builtIn}` : null;
-}
-// Until a dish has a photo, it gets a tile with a fitting emoji and colour, so every dish has a picture.
-const LOOKS = [
-  [/kheer|halwa|sheera|payasam|ladoo|laddu|barfi|jamun|jalebi|dessert|sweets?\b(?! ?(potato|corn))/, '🍮', 'rose'],
-  [/lassi|milkshake|smoothie|shake|chai|\btea\b|coffee|juice/, '🥤', 'mint'],
-  [/sweet potato/, '🍠', 'saffron'],
-  [/salad|kachumber|sprouts|chaat|usal|sweet corn/, '🥗', 'leaf'],
-  [/egg|omelette|anda/, '🍳', 'sun'],
-  [/chicken|mutton|keema|murgh|lamb/, '🍗', 'chilli'],
-  [/fish|prawn|crab|meen/, '🐟', 'sea'],
-  [/noodle|hakka|chowmein/, '🍜', 'saffron'],
-  [/pasta|macaroni/, '🍝', 'saffron'],
-  [/biryani|pulao|pulav|rice|khichdi|pongal|bath\b|bhath|pulihora/, '🍚', 'gold'],
-  [/dosa|uttapam|chilla|cheela|thepla|paratha|roti|bhakri|naan|puri|kulcha|phulka/, '🫓', 'wheat'],
-  [/idli|dhokla/, '🍥', 'cream'],
-  [/raita|kadhi|curd bowl/, '🥣', 'cream'],
-  [/soup|rasam|charu|shorba/, '🍲', 'saffron'],
-  [/sandwich|toast|bread/, '🥪', 'wheat'],
-  [/chutney|pickle/, '🫙', 'leaf'],
-  [/makhana|roasted|tikki|cutlet|vada|pakora|bonda|samosa/, '🧆', 'wheat'],
-  [/porridge|oats|upma|poha|semiya/, '🥣', 'wheat'],
-  [/dal|pappu|sambar|amti|dhokli|kuzhambu|kootu/, '🥘', 'gold'],
-  [/paneer/, '🧀', 'cream'],
-];
-// The colour follows the main ingredient, so tomato rice and lemon rice don't look alike.
-const TONES = [[/tomato|tamatar|rasam|tikka|kuzhambu/, 'chilli'], [/lemon|nimbu|pulihora/, 'sun'], [/curd|dahi|coconut|thayir|milk/, 'cream'],
-  [/palak|spinach|methi|matar|peas|beans|veg|vegetable|keerai|sprouts|bhindi|pudina|mint/, 'leaf'], [/jeera|bajra|jowar|ragi|atta/, 'wheat']];
-export function dishLook(recipe) {
-  const text = `${recipe?.id || ''} ${recipe?.name || ''}`.toLowerCase().replace(/_/g, ' ');
-  const hit = LOOKS.find(([re]) => re.test(text)) || [null, '🍛', 'saffron'];
-  const tone = TONES.find(([re]) => re.test(text));
-  return { emoji: hit[1], tone: tone ? tone[1] : hit[2] };
 }
 
 // ---- Dates, as the family sees them (the server is told our time zone).

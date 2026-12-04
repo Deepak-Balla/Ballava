@@ -1,23 +1,34 @@
 import React from 'react';
-import { photoUrl, dishLook } from './catalog.js';
+import { photoUrl, hasCatalog } from './catalog.js';
 import { t } from './i18n.js';
+import { useWebPhoto } from './webphotos.js';
 
 export { ingName } from './catalog.js';
 
-// A dish's photo, or until it has one, a tile with a fitting emoji. Decorative: the dish's name is always next to it.
-// Offline, a photo this phone hasn't seen yet can't load: then it shows the tile too, not a broken picture.
+// A dish's photo: its own (recipe book, or one an admin uploaded), or else a real photo found by its name (src/webphotos.js).
+// Without one (nothing found, or offline and not seen yet), a plain tile with a bowl outline, never a broken picture.
+// Decorative: the dish's name is always next to it.
 export function DishPhoto({ recipe, size = 'small', className = '', children }) {
   const url = photoUrl(recipe?.id, size);
+  const web = useWebPhoto(url || !hasCatalog() ? null : recipe);
+  const wanted = url || web?.[size] || null;
   const [failed, setFailed] = React.useState(null);
-  const src = url && failed !== url ? url : null;
-  const look = dishLook(recipe);
+  const src = wanted && failed !== wanted ? wanted : null;
   return (
-    <div className={`dish-photo ${className}${src ? '' : ` art art-${look.tone}`}`} aria-hidden="true">
-      {src ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(src)} /> : <span className="art-emoji">{look.emoji}</span>}
+    <div className={`dish-photo ${className}${src ? '' : ' art'}`} aria-hidden="true">
+      {src ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(src)} /> : <BowlOutline />}
       {children}
     </div>
   );
 }
+
+const BowlOutline = () => (
+  <svg className="art-icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" focusable="false">
+    <path d="M8 24h32a16 16 0 0 1-32 0Z" />
+    <path d="M17 43.5h14" />
+    <path d="M18 18c-1.6-2 1.6-3.6 0-6M24 18c-1.6-2 1.6-3.6 0-6M30 18c-1.6-2 1.6-3.6 0-6" />
+  </svg>
+);
 
 export function DietDot({ diet }) {
   const label = diet === 'veg' ? t("Vegetarian") : diet === 'egg' ? t("Contains egg") : t("Non-vegetarian");

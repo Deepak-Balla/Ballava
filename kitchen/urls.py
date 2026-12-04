@@ -53,6 +53,7 @@ urlpatterns = [
     path('ai/invent', api.ai_invent),
     path('ai/scan', api.ai_scan),
     path('ai/chat', api.ai_chat),
+    path('dish/photo', api.dish_photo),
     path('ai/estimate', api.ai_estimate),
     # Cook mode
     path('cook/voice', api.cook_voice),

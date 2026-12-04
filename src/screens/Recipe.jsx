@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { getCatalog, WEEKDAYS, photoUrl } from '../catalog.js';
+import { getCatalog, WEEKDAYS, photoUrl, hasCatalog } from '../catalog.js';
+import { useWebPhoto } from '../webphotos.js';
 import { Header, DietDot, DishPhoto, Spice, Stars, Empty, ingName, SaveButton, NutritionCard } from '../ui.jsx';
 import { go, whatsappLink, useBrain } from '../lib.js';
 import { t, tText, dayName } from '../i18n.js';
@@ -28,6 +29,7 @@ export default function Recipe({ recipe, pantry, addToShopping, notify, ratings,
   const [weekday, setWeekday] = useState(0);
   // Python (kitchen/api.py -> recipe_info): can the family eat it, portion tips, and when it was last made.
   const info = useBrain('recipe', { ...family, recipeId: recipe?.id }, !!recipe);
+  const found = useWebPhoto(recipe && hasCatalog() && !photoUrl(recipe.id) ? recipe : null); // a photo found by its name: credit it
   if (!recipe) return <div className="screen"><Header title={t("Recipe")} back /><Empty title={t("Recipe not found")}>{t("It may have been removed.")} <a href="#/home">{t("Go home")}</a></Empty></div>;
   const have = new Set([...pantry.map(p => p.id), ...getCatalog().assumed]);
   const missing = recipe.ingredients.filter(it => !it.optional && !it.options.some(id => have.has(id)));
@@ -47,7 +49,7 @@ export default function Recipe({ recipe, pantry, addToShopping, notify, ratings,
       <div className="recipe-cols">
       <div className="recipe-left">
       <DishPhoto recipe={recipe} size="large" className="hero" />
-      {photoUrl(recipe.id) && <PhotoCredit credit={info.data?.photo} />}
+      {photoUrl(recipe.id) ? <PhotoCredit credit={info.data?.photo} /> : found && <PhotoCredit credit={found.credit} />}
       <h2 className="recipe-title"><DietDot diet={recipe.diet} /> {recipe.name}</h2>
       {recipe.alt && <p className="dish-alt">{recipe.alt}</p>}
       <div className="meta-row">

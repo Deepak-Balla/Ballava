@@ -124,14 +124,14 @@ After 5 wrong admin passwords, that login is locked for 15 minutes.
 .venv\Scripts\python -m pip install -r requirements-dev.txt
 .venv\Scripts\python -m pytest
 ```
-This runs **383 checks** in about two minutes: the recipe book has no typos, a vegetarian never sees chicken, a week has 21 different meals, families can't see each other's data, admins can't see family health details, wrong passwords get locked out, and much more. You should see `383 passed`. The tests never call a real AI or use your keys.
+This runs **481 checks** in a few minutes: the recipe book has no typos, a vegetarian never sees chicken, a week has 21 different meals, families can't see each other's data, admins can't see family health details, wrong passwords get locked out, and much more. You should see `481 passed`. The tests never call a real AI or use your keys.
 
 **Real-browser checks (about a minute):**
 ```
 .venv\Scripts\python -m playwright install chromium
 .venv\Scripts\python -m pytest -m e2e
 ```
-This opens a hidden Chrome on a phone-sized screen and uses the whole app like a family would: sign up, plan the week, cook with the whistle counter, log meals, join a family on a second phone, edit offline, share the plan and vote from the WhatsApp link, see a festival an admin just added, fast for a day, paste, check and publish a recipe as an admin, send a support request that an admin answers, add a kitchen item Ballava doesn't know that an admin then adds, check the pan with a pretend camera, and count cooker whistles from a sound file (and ignore a tap, talking and a mixer). It also tries hands-free cooking with a pretend microphone, a fridge photo with a pretend AI, planning a day with Chef, changing a planned meal, the settings (dark theme, colour, text size) and the computer layout. Screenshots go to `test-screenshots/`. You should see `75 passed`.
+This opens a hidden Chrome on a phone-sized screen and uses the whole app like a family would: sign up, plan the week, cook with the whistle counter, log meals, join a family on a second phone, edit offline, share the plan and vote from the WhatsApp link, see a festival an admin just added, fast for a day, paste, check and publish a recipe as an admin, send a support request that an admin answers, add a kitchen item Ballava doesn't know that an admin then adds, check the pan with a pretend camera, and count cooker whistles from a sound file (and ignore a tap, talking and a mixer). It also tries hands-free cooking with a pretend microphone, a fridge photo with a pretend AI, a real photo for a dish Chef's AI writes, planning a day with Chef, changing a planned meal, the settings (dark theme, colour, text size) and the computer layout. Screenshots go to `test-screenshots/`. You should see `77 passed`.
 
 > The tests switch AI **off** on purpose (so they never use your key or your free limit). That's why the test screenshots say "AI is off"; your own app is not affected.
 
@@ -174,9 +174,10 @@ What the Docker setup does: it builds the phone screens with Node.js, installs P
   - 🎤 listens, 🔊 reads answers aloud. The window shows which AI is connected, and checks again each time it opens.
 - **Recipe Studio (More → Recipe Studio, or the button on the Cook screen):** name a dish for its exact recipe, or leave it empty to invent one from your kitchen for a chosen meal. Dishes already in the recipe book open straight away, with no AI needed.
 - **Calories for food from outside:** on the Dashboard, **✨ Estimate** asks the AI for the calories of a meal like "pizza from outside" (or type them yourself).
+- **Ask in your own words:** Chef doesn't need set phrases. "My kids are begging for bhel puri tonight", "could you walk me through pav bhaji?" or "నాకు బేల్ పూరి చేయడం నేర్పించండి": the AI says which dish you mean, and you get exactly that dish (its recipe card if it's in the recipe book, otherwise a full new recipe, with a real photo).
 - Every AI answer is checked before you see it: only real recipes are linked, and the AI never *suggests* a new dish that breaks a family rule (diet, Jain, allergies, diabetes). A dish you ask for by name always comes, with a clear warning if it breaks one. Diet and allergens of AI recipes are worked out from the ingredients, not just from what the AI claims, and calories are counted by Ballava when it knows the ingredients.
 
-**Without AI** (or when the free limit is used up), Chef still answers simple questions on its own: any recipe-book dish by name with what you're missing, what to cook, tiffin ideas, the plan, calories of any recipe-book dish or ingredient, protein-rich or light ideas, and fixes for common mistakes. A dish that isn't in the recipe book (say chicken biryani) is never swapped for one that only shares a word with it: Chef says it isn't in the book, names a plainer version if the book has one (Dosa for masala dosa), and the full recipe comes when the AI is back.
+**Without AI** (or when the free limit is used up), Chef still answers simple questions on its own: any recipe-book dish by name with what you're missing, what to cook, tiffin ideas, the plan, calories of any recipe-book dish or ingredient, protein-rich or light ideas, and fixes for common mistakes. It finds the dish in most ways of asking, in English, Hindi, Telugu or Tamil ("I'd love to try making bhel puri for the kids", "बच्चों के लिए भेल पूरी बनाना सिखाओ", "குழந்தைகளுக்காக பேல் பூரி செய்யுங்க"), and knows "make me happy" or "how long to cook rice" aren't dishes. Chat that isn't about one dish needs the AI. A dish that isn't in the recipe book (say chicken biryani) is never swapped for one that only shares a word with it: Chef says it isn't in the book, names a plainer version if the book has one (Dosa for masala dosa), and the full recipe comes when the AI is back.
 
 **The Dashboard tab** (works with or without AI):
 - **Today:** a ring showing calories against your daily goal (default 1,800 kcal per person; tap to change), plus protein, carbs and fat, and the calories of today's and tomorrow's plan.
@@ -252,11 +253,15 @@ Every recipe-book dish shows a **real photo**, so anyone can see what it looks l
 - **The files:** `public/dishes/` holds the photos (a large 1200 × 900 and a small 480 × 360 WebP of each), and `kitchen/data/dish_photos.json` holds who took each one, the licence and where it came from. To change a built-in photo, replace both files and update its entry, with a new `v` so phones fetch the new picture. `pytest kitchen/tests/test_photos.py` checks that every dish has both files and a credit with a free licence.
 - **No AI pictures:** none of the photos are AI-made, and the admin portal no longer makes them.
 - **Close matches:** no free photo exists of three dishes, so they show the nearest real dish: **Leftover Roti Upma** shows kothu parotta, **Samak Rice Khichdi** a home-style khichdi, and **Samak Pulao** a matar pulao. A photo of your own (below) is the best fix.
-- **Offline:** a phone keeps each photo once it has shown it. A photo it hasn't seen yet shows the dish's picture tile until it's back online.
+- **Offline:** a phone keeps each photo once it has shown it. A photo it hasn't seen yet shows a plain bowl outline until it's back online.
 
 **Your own photo:** in the admin portal, open **Recipe book → a dish → 📷 Photo**. Upload a JPEG, PNG or WebP, at least 600 pixels wide and at most 15 MB. It replaces the built-in photo, and the app shows it within a minute. Ballava saves a large and a small version in the database, so they survive restarts on Render too. **Remove your photo** brings the built-in one back. Only upload photos you took, or have the right to use.
 
-Dishes added by admins, and dishes the AI writes in Recipe Studio, show a picture tile until an admin uploads a photo.
+**Other dishes get a real photo too.** A dish that isn't in the recipe book (one Chef's AI or Recipe Studio writes, like bhel puri or pav bhaji, or one an admin added without a photo) shows a real photo of that dish, found by its name:
+- **How:** the server looks the dish up once on Wikimedia Commons, then Openverse (Flickr). It takes only freely licensed photos (Creative Commons BY or BY-SA, CC0, public domain) whose title names every word of the dish, so a chicken biryani never gets a chicken curry. Photos of the dish being made, of a packet, a stall or a menu are skipped. If nothing is close enough, the dish shows a plain bowl outline rather than a wrong photo (and it's looked up again a week later).
+- **Kept and credited:** the photo is resized like an uploaded one and kept in the database, so the phone only ever loads it from your own server. The recipe page names the photographer and licence under it, and **/photo-credits** lists every photo found this way.
+- **Privacy:** only the dish's name is sent to Wikimedia Commons and Openverse, never anything about the family. The privacy page says so. To switch it off, set `DISH_PHOTO_SEARCH=0` in `.env`.
+- **Limits:** one phone can look up 12 new dishes a minute; dishes already looked up don't count. If Wikimedia asks Ballava to slow down, it waits at least two minutes and uses Openverse meanwhile.
 
 ## Privacy policy
 
@@ -264,7 +269,7 @@ Ballava has a privacy page at **/privacy**. It is linked from the sign-in screen
 
 Have a lawyer read it before the app is used by people outside your family. India's DPDP Act applies to health details like diets and allergies.
 
-**Updating from an older version:** photo uploads need a new library (Pillow) and a new table.
+**Updating from an older version:** photo uploads need a new library (Pillow), and uploaded and found photos need two new tables.
 - **Without Docker:** run `.venv\Scripts\pip install -r requirements.txt`, then `.venv\Scripts\python manage.py migrate`.
 - **Docker and Render:** both happen on their own when you rebuild (`docker compose up --build`) or deploy.
 
@@ -347,6 +352,7 @@ ballava/
 │   ├── locales/           ← the app in Hindi, Telugu and Tamil (used by the server and the phone screens)
 │   ├── i18n.py            ← picks the words for each request's language
 │   ├── pages.py, photos.py ← the privacy and photo-credits pages; dish photos (built-in ones, and ones admins upload)
+│   ├── webphotos.py       ← real photos for dishes that aren't in the recipe book, found by name (DISH_PHOTO_SEARCH)
 │   ├── templates/, static/ ← the admin portal's look, dashboard, recipe book and ingredient pages, the privacy page
 │   ├── engine.py          ← understanding what people type, matching dishes, family rules
 │   ├── planner.py         ← weekly plans, no repeats, goals, plates, tiffins, dashboard, Chef's built-in answers (when AI is off)

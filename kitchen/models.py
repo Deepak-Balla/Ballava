@@ -215,6 +215,25 @@ class RecipePhoto(models.Model):
         return int(self.updated_at.timestamp())
 
 
+class WebPhoto(models.Model):
+    """A real photo of a dish that isn't in the recipe book ('bhel puri' from Chef's AI), found on Wikimedia Commons or Openverse
+    (kitchen/webphotos.py). Freely licensed, kept resized like RecipePhoto, with who to credit. A search that found nothing is
+    kept too (no large/small), so it isn't repeated every time."""
+    key = models.CharField(max_length=24, unique=True, editable=False)  # from the dish's name
+    name = models.CharField(max_length=120)
+    large = models.BinaryField(null=True, editable=False)  # 1200 x 900 WebP
+    small = models.BinaryField(null=True, editable=False)  # 480 x 360 WebP
+    credit = models.JSONField(null=True, blank=True)  # {'by', 'license', 'licenseUrl', 'link', 'source', 'title'}
+    checked_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f'Photo of {self.name}' if self.credit else f'No photo found for {self.name}'
+
+    @property
+    def version(self):
+        return int(self.checked_at.timestamp())
+
+
 class MissingIngredient(models.Model):
     """Something families put in their kitchen that isn't in Ballava's ingredient list yet ('kohlrabi'), so admins can
     add it (kitchen/missing.py). Admins see how many families added it, never which ones."""
