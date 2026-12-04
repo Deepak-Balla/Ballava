@@ -45,6 +45,13 @@ FILLERS = set('''the a an me us my our your some recipe recipes recipie receipe 
 proper easy quick quickly simple tasty best good nice perfect authentic traditional homemade home style made now step steps by procedure method
 details kaise banaye banate banana banane hai ka ki ke tarika of to for want make cook prepare give tell show send share teach'''.split())
 QUESTION_WORDS = set('what which why when where who how is are was were can could should would will do does did have has got need buy add list i we'.split())
+# The same in Hindi, Telugu and Tamil: their words around a dish name, and words that aren't one dish ('खाना' is food).
+FILLERS |= set('''मुझे मुझको हमें मेरे मेरी मेरा लिए कृपया प्लीज़ प्लीज एक आप ज़रा जरा की का के रेसिपी रेसिपि विधि तरीका बताओ बताइए बताएं बताये
+सिखाओ सिखाइए నాకు మాకు దయచేసి ఒక రెసిపీ రెసిపి విధానం చెప్పండి చెప్పు నేర్పించండి కొంచెం எனக்கு எங்களுக்கு தயவுசெய்து ஒரு ரெசிபி
+ரெசிப்பி செய்முறை முறை சொல்லுங்கள் சொல்லு சொல்லுங்க கொஞ்சம் mujhe muje hume meri mera'''.split())
+QUESTION_WORDS |= set('क्या कौन कौनसा कौनसी कैसे कब कहाँ ఏమి ఏం ఏది ఎలా ఎప్పుడు ఏ என்ன எது எப்படி எப்போது எந்த'.split())
+GENERIC |= set('''खाना खाने भोजन नाश्ता कुछ आज कल रात डिनर लंच सब्जी వంట భోజనం టిఫిన్ ఏదైనా ఈరోజు ఇవాళ రేపు కూర సమయం சமையல் சாப்பாடு
+டிபன் ஏதாவது இன்று நாளை இன்னைக்கு'''.split())
 
 _RECIPE = r'(?:recipe|recipes|recipie|receipe|recepie|reciepe|resipe)'
 # (pattern, strong): a strong one is about a dish whatever the words are; a weak one ('give me ...') only when they look like food.
@@ -52,7 +59,30 @@ ASKS = [
     (re.compile(rf'\b{_RECIPE}\s+(?:of|for|to\s+make)\s+(?P<d>.+)'), True),
     (re.compile(r'\bhow\s+(?:(?:do|can|should|would|could)\s+(?:i|we|you)\s+|to\s+|i\s+)?(?:make|cook|prepare)\s+(?P<d>.+)'), True),
     (re.compile(r'\b(?:calories|calorie|kcal|nutrition)\s+(?:in|of|for)\s+(?:a\s+|an\s+|one\s+|the\s+)?(?P<d>.+)'), True),
-    (re.compile(rf'^(?P<d>.+?)\s+(?:{_RECIPE}|calories|kcal|kaise\s+banaye|kaise\s+banate|banane\s+ka\s+tarika)\b'), True),
+    (re.compile(rf'^(?P<d>.+?)\s+(?:{_RECIPE}|calories|kcal|kaise\s+(?:banaye|banayen|banaen|banate|banta|banti|banau|banaun|banana|banaiye)|'
+                r'banane\s+ka\s+tarika|ela\s+(?:cheyali|cheyyali|chestaru|vandali|chesukovali)|tayari\s+vidhanam|'
+                r'eppadi\s+(?:seivadhu|seivathu|seyvathu|seiyalam|samaipathu|panrathu)|seimurai|seymurai)\b'), True),
+    # 'can you help me (to) make bhel puri', 'guide me in making it', 'teach me to cook rasam', 'show me how to make poha'
+    (re.compile(r'\b(?:help|helping|guide|assist|walk|teach|show)\s+(?:me\s+|us\s+)?(?:how\s+)?(?:to\s+|in\s+|with\s+|through\s+)?'
+                r'(?:make|making|cook|cooking|prepare|preparing)\s+(?P<d>.+)'), True),
+    (re.compile(r'\b(?:can|could|will|would)\s+you\s+(?:please\s+|pls\s+)?(?:make|cook|prepare)\s+(?P<d>.+)'), True),
+    (re.compile(r'\b(?:let\s+s|lets|let\s+us|let\s+me)\s+(?:make|cook|prepare|try\s+making)\s+(?P<d>.+)'), True),
+    (re.compile(r'\b(?:want|wanna|need|like|love|planning|plan)\s+to\s+(?:make|cook|prepare|learn\s+(?:to\s+make\s+|how\s+to\s+make\s+)?)\s*(?P<d>.+)'), True),
+    (re.compile(r'\b(?:steps|procedure|method|process|ingredients|things)\s+(?:needed\s+|required\s+)?(?:to\s+make|to\s+cook|for\s+making|of\s+making|for|of)\s+(?P<d>.+)'), True),
+    # Hindi, Telugu and Tamil put the dish first: 'भेल पूरी कैसे बनाएं', 'పెసరట్టు ఎలా చేయాలి', 'பொங்கல் எப்படி செய்வது'.
+    (re.compile(r'^(?P<d>.+?)\s+(?:कैसे|केसे)\s+(?:बनाएं|बनाएँ|बनाए|बनाये|बनायें|बनाते|बनती|बनता|बनाऊं|बनाऊँ|बनाऊ|बनाना|बनेगा|बनेगी|बनाओ|'
+                r'बनाइए|बनाएंगे|पकाएं|पकाते|पकाना)(?=\s|$)'), True),
+    (re.compile(r'^(?P<d>.+?)\s+(?:(?:बनाने|पकाने)\s+)?(?:की|का)\s+(?:रेसिपी|रेसिपि|विधि|तरीका)(?=\s|$)'), True),
+    (re.compile(r'^(?P<d>.+?)\s+(?:रेसिपी|रेसिपि|बनाने\s+की\s+विधि)(?=\s|$)'), True),
+    (re.compile(r'^(?P<d>.+?)\s+(?:बनाना|बनाने)\s+(?:है|हैं|सिखाओ|सिखाइए|सिखाएं|में\s+मदद|के\s+लिए\s+मदद|का\s+तरीका)(?=\s|$)'), True),
+    (re.compile(r'^(?P<d>.+?)\s+(?:ఎలా|ఎట్లా)\s+(?:చేయాలి|చెయ్యాలి|చేస్తారు|చేయడం|చేసుకోవాలి|వండాలి|వండుతారు|చేయాలో|తయారు\s+చేయాలి|తయారుచేయాలి)(?=\s|$)'), True),
+    (re.compile(r'^(?P<d>.+?)\s+(?:చేయడం|చెయ్యడం|వండడం|తయారీ|తయారు\s+చేయడం|చేసే)\s+(?:ఎలా|విధానం)(?=\s|$)'), True),
+    (re.compile(r'^(?P<d>.+?)\s+(?:రెసిపీ|రెసిపి|తయారీ\s+విధానం|తయారీ)(?=\s|$)'), True),
+    (re.compile(r'^(?P<d>.+?)\s+(?:చేయడానికి|చెయ్యడానికి|వండడానికి|చేయడంలో)\s+(?:సహాయం|సాయం|హెల్ప్)(?=\s|$)'), True),
+    (re.compile(r'^(?P<d>.+?)\s+(?:எப்படி|எப்டி)\s+(?:செய்வது|செய்யலாம்|செய்வீர்கள்|செய்ய|செய்யணும்|சமைப்பது|சமைக்கலாம்|பண்றது|பண்ணுவது|தயாரிப்பது)(?=\s|$)'), True),
+    (re.compile(r'^(?P<d>.+?)\s+(?:செய்வது|சமைப்பது|செய்யும்|தயாரிக்கும்)\s+(?:எப்படி|முறை)(?=\s|$)'), True),
+    (re.compile(r'^(?P<d>.+?)\s+(?:செய்முறை|ரெசிபி|ரெசிப்பி|தயாரிப்பு\s+முறை)(?=\s|$)'), True),
+    (re.compile(r'^(?P<d>.+?)\s+(?:செய்ய|சமைக்க)\s+(?:உதவி|உதவுங்கள்|உதவுங்க|உதவு|ஹெல்ப்)(?=\s|$)'), True),
     (re.compile(r'^(?:please\s+|pls\s+)?(?:make|cook|prepare)\s+(?P<d>.+)'), False),
     (re.compile(r'^(?:please\s+|pls\s+|can\s+you\s+|could\s+you\s+)?(?:give|send|share|tell|show|teach)\s+(?:me\s+|us\s+)?(?P<d>.+)'), False),
     (re.compile(r'\bi\s+(?:want|wanna|would\s+like)\s+(?:to\s+(?:make|cook|eat|try)\s+)?(?P<d>.+)'), False),
@@ -86,6 +116,8 @@ def _phrase(text):
         return None
     if all(w in GENERIC for w in ws) or any(w in PROBLEMS for w in ws) or ws[0] in QUESTION_WORDS | {'something', 'anything', 'some', 'any'}:
         return None
+    if ws[0] in {'it', 'this', 'that', 'these', 'those', 'them', 'one', 'dinner', 'lunch', 'breakfast'}:
+        return None  # 'can you make it spicier', 'help me make dinner quickly': not a dish
     return ws
 
 
@@ -146,7 +178,7 @@ def more_specific(text, start, end):
 def names_exactly(text, name):
     """Does the text name this dish ('how do I make dal tadka'), and not a longer one around it ('masala dosa' for 'dosa')?"""
     return any(not more_specific(text, m.start(), m.end())
-               for m in re.finditer(rf'(?<![a-z0-9]){re.escape(name)}(?![a-z0-9])', text))
+               for m in re.finditer(rf'(?<![a-z0-9{engine.INDIC}]){re.escape(name)}(?![a-z0-9{engine.INDIC}])', text))
 
 
 def _same_word(a, b):

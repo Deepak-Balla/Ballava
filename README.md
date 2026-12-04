@@ -13,7 +13,7 @@ Ballava is a web app that runs in any browser and installs on a phone like a nor
 - **one meal, many plates**: tells you how to adjust one dish for each family member
 - **food diary and dashboard**: logs what you made and spots what's missing, like greens or protein
 - tiffin planner, prep reminders, leftover ideas and fasting days
-- guides you while cooking: big steps, timers, a **pressure-cooker whistle counter** that can **listen for the whistles** (on any step, even while you move on to the next one) and rings an alarm, with a notice if the app is in the background, when the count is reached, read-aloud, and **hands-free voice** that understands your own words: "go to step 3", "two and a half minute timer", "how much dal?", "when do the tomatoes go in?", and with AI any cooking question ("can I use ghee instead?")
+- guides you while cooking: big steps, timers, a **pressure-cooker whistle counter** that can **listen for the whistles** (on any step, even while you move on to the next one) and rings an alarm, with a notice if the app is in the background, when the count is reached, read-aloud, and **hands-free voice** that understands your own words: "go to step 3", "two and a half minute timer", "how much dal?", "when do the tomatoes go in?", "what flame?", "what was the last step?", in English, Hindi, Telugu or Tamil, and with AI any cooking question ("can I use ghee instead?")
 - **Is it done?** (needs AI): point the camera at the pan and it says what it sees and what to do (keep frying, lower the heat, ready). "Keep checking" looks every 30 seconds and says when it's ready
 - **Bachao!** mode rescues dishes (too salty, burnt, split kadhi…) and says honestly when food isn't safe
 - **family accounts**: one shared kitchen, plan and list across phones, by family code. **Several people can stay signed in on one browser at once**, each in their own tab (like switching Google accounts), and each account's data stays separate on the device
@@ -230,12 +230,12 @@ Pick a language in **More** (or Settings). The whole app changes:
 - menus, buttons, messages and errors from the server;
 - every recipe-book dish: its name, ingredients, amounts, steps and safety notes;
 - Bachao fixes, festivals, day and month names;
-- the steps read aloud in cook mode, the hands-free answers and the camera check.
+- the steps read aloud in cook mode, the hands-free answers and the camera check;
+- **hands-free cooking listens in that language**: say "अगला", "5 मिनट का टाइमर", "దశ 3", "టైమర్ ఆపు", "அடுத்து", "ஐந்து நிமிட டைமர்", or ask "दाल कितनी डालूं?", "తరువాత ఏమిటి?", "உப்பு எவ்வளவு போடணும்?". English words still work too ("next", "timer"), however the phone writes them. Say "help" in your language (मदद, సహాయం, உதவி) to hear the list. The words live in `src/handsfree.js` (instant commands) and `kitchen/cooking.py` (questions answered from the recipe).
 
-Chef already answers in the language you choose under Settings → Chef.
+Chef already answers in the language you choose under Settings → Chef, and understands a dish asked for in Hindi, Telugu or Tamil ("भेल पूरी कैसे बनाएं", "పెసరట్టు ఎలా చేయాలి", "பொங்கல் எப்படி செய்வது").
 
-Three things stay in English for now:
-- **Hands-free commands** are still said in English (or Hinglish): next, back, timer, whistle, done.
+Two things stay in English for now:
 - **Dishes the AI writes** in Recipe Studio stay in English.
 - **New recipes and edited steps** show in English until they are translated (see "Change a translation" above).
 

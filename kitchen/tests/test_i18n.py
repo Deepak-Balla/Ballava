@@ -1,6 +1,7 @@
 """Tests for Hindi, Telugu and Tamil: the word files, what the server says back, and typing item names in them."""
 import json
 import re
+from pathlib import Path
 
 import pytest
 
@@ -9,6 +10,8 @@ from kitchen import cooking, engine, i18n
 SCRIPT = {'hi': (0x0900, 0x097F), 'te': (0x0C00, 0x0C7F), 'ta': (0x0B80, 0x0BFF)}
 WORDS = {lang: i18n.words(lang) for lang in i18n.LANGS}
 PLACEHOLDER = re.compile(r'\{(\w+)\}')
+ROOT = Path(__file__).resolve().parents[2]
+HELP = re.search(r"export const HELP = '(.+)';", (ROOT / 'src' / 'handsfree.js').read_text(encoding='utf-8')).group(1)  # what 'help' says
 
 
 def in_script(text, lang):
@@ -64,6 +67,72 @@ def test_hands_free_answers_in_the_app_language(api):
     assert in_script(amount, 'ta') and '3/4' in amount and not re.search('[A-Za-z]', amount), amount
     assert voice(api, 'can I use ghee instead of oil', 'hi') == hi[cooking.NOT_UNDERSTOOD]
     assert voice(api, "what's next", 'en').startswith('Next is step 2:'), 'English is unchanged'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('lang, nxt, left, amount, when, how_long, now, before', [
+    ('hi', 'आगे क्या है', 'कितने स्टेप बाकी हैं', 'दाल कितनी डालूं', 'टमाटर कब डालना है', 'कितनी देर पकाना है', 'अब क्या करना है', 'पिछला स्टेप क्या था'),
+    ('te', 'తరువాత ఏమిటి', 'ఎన్ని దశలు ఉన్నాయి', 'పప్పు ఎంత వేయాలి', 'టమాటా ఎప్పుడు వేయాలి', 'ఎంతసేపు ఉడికించాలి', 'ఇప్పుడు ఏం చేయాలి', 'ముందు దశ ఏమిటి'),
+    ('ta', 'அடுத்து என்ன', 'எத்தனை படிகள் இருக்கு', 'பருப்பு எவ்வளவு போடணும்', 'தக்காளி எப்போது போடணும்', 'எவ்வளவு நேரம் வேகவைக்கணும்',
+     'இப்போ என்ன செய்யணும்', 'முந்தைய படி என்ன'),
+])
+def test_hands_free_questions_in_hindi_telugu_and_tamil(api, lang, nxt, left, amount, when, how_long, now, before):
+    """Asked in the language the app is in (speech recognition writes it in that script), answered from the recipe in it."""
+    w = WORDS[lang]
+    recipe = next(r for r in engine.ALL_RECIPES if r['id'] == 'dal_tadka')
+    step = lambda k: w[recipe['steps'][k]['text']]  # noqa: E731
+    assert voice(api, nxt, lang) == w['Next is step {n}: {text}'].format(n=2, text=step(1))
+    assert voice(api, left, lang, step=4) == w["You're on step {n} of {count}."].format(n=5, count=6) + ' ' + w['{n} more to go.'].format(n=1)
+    said = voice(api, amount, lang)  # 'दाल', 'పప్పు', 'பருப்பு': a short name for this recipe's toor dal
+    assert w['i:toor_dal'] in said and '3/4' in said, said
+    assert voice(api, when, lang).startswith(w['{name} goes in at step {n}: {text}'].split('{n}')[0].format(name=w['i:tomato']))
+    assert voice(api, how_long, lang, step=3) == w['About {n} minutes for this step. Say timer to start one.'].format(n=5)
+    assert voice(api, now, lang, step=1) == w["You're on step {n} of {count}."].format(n=2, count=6) + ' ' + step(1)
+    assert voice(api, before, lang, step=2) == w['Step {n} was: {text}'].format(n=2, text=step(1))
+
+
+@pytest.mark.django_db
+def test_hands_free_knows_salt_water_and_the_heat(api):
+    """Salt and water are never in the ingredient list, but cooks ask about them; and 'what flame?' is in many steps."""
+    assert voice(api, 'how much salt', 'en') == 'Salt to taste: add a little, taste, and add more if it needs it.'
+    assert voice(api, 'नमक कितना डालूं', 'hi') == WORDS['hi']['Salt to taste: add a little, taste, and add more if it needs it.']
+    assert voice(api, 'how much water', 'en').startswith('Step 1 says: Rinse the dal')
+    assert voice(api, 'how much paneer', 'en') == "This recipe doesn't use Paneer."
+    poha = next(r for r in engine.ALL_RECIPES if r['id'] == 'kanda_poha')
+    low = next(k for k, s in enumerate(poha['steps']) if ' on low' in s['text'].lower())
+    for text, lang in [('what flame', 'en'), ('आंच कितनी रखूं', 'hi'), ('మంట ఎంత ఉండాలి', 'te'), ('தீ எவ்வளவு வைக்கணும்', 'ta')]:
+        status, data = api.post_json('cook/voice', {'recipeId': 'kanda_poha', 'step': low, 'text': text}, HTTP_X_BALLAVA_LANG=lang)
+        assert data['say'] == (WORDS[lang] if lang != 'en' else {}).get('Keep the heat low for this step.', 'Keep the heat low for this step.'), data
+
+
+def test_every_spoken_example_in_a_voice_prompt_is_understood():
+    """The help says 'say ఐదు నిమిషాల టైమర్': so that must work. Checked by running the phone's own code (src/handsfree.js) in Node."""
+    import shutil
+    import subprocess
+    node = shutil.which('node')
+    if not node:
+        pytest.skip('Node.js is not installed')
+    said = {
+        'hi': ['अगला', 'पीछे', 'स्टेप 3', 'फिर से', '5 मिनट का टाइमर', 'टाइमर बंद करो', 'सीटी', 'सीटी गिनो', 'हो गया क्या', 'धीरे', 'खत्म', 'मदद'],
+        'te': ['తరువాత', 'వెనక్కి', 'దశ 3', 'మళ్ళీ', 'ఐదు నిమిషాల టైమర్', 'టైమర్ ఆపు', 'విజిల్', 'విజిల్స్ లెక్కపెట్టు', 'అయిందా', 'నెమ్మదిగా',
+               'అయిపోయింది', 'సహాయం'],
+        'ta': ['அடுத்து', 'பின்னால்', 'படி 3', 'மீண்டும்', 'ஐந்து நிமிட டைமர்', 'டைமர் நிறுத்து', 'விசில்', 'விசில் எண்ணு', 'ஆச்சா', 'மெதுவா',
+               'முடிஞ்சுது', 'உதவி'],
+    }
+    expected = ['next', 'back', 'goto', 'repeat', 'timer', 'stop_timers', 'whistle', 'listen_whistles', 'check', 'slower', 'finish', 'help']
+    for lang, phrases in said.items():  # every one of them is what the help (or "didn't get that") says to say
+        prompts = WORDS[lang][HELP] + WORDS[lang][cooking.NOT_UNDERSTOOD]
+        assert [p for p in phrases if p not in prompts] == [], lang
+    script = ("import { understand } from './src/handsfree.js';"
+              "const s = { i: 1, n: 6, step: { minutes: 5 }, last: false, timersRunning: true };"
+              "const said = JSON.parse(process.argv[1]);"
+              "console.log(JSON.stringify(Object.fromEntries(Object.entries(said).map(([l, ps]) => [l, ps.map(p => understand(p, s)?.action?.type || null)]))));")
+    out = subprocess.run([node, '--input-type=module', '-e', script, json.dumps(said, ensure_ascii=False)], cwd=ROOT, capture_output=True,
+                         text=True, encoding='utf-8', timeout=60)
+    assert out.returncode == 0, out.stderr
+    got = json.loads(out.stdout)
+    for lang in said:
+        assert got[lang] == expected, (lang, list(zip(said[lang], got[lang])))
 
 
 @pytest.mark.django_db

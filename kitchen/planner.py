@@ -804,6 +804,7 @@ def recipe_names(r):
     """Every way people might name a dish: 'Punjabi Chole' is also 'chole' (its id) and 'One-Pot Chicken Pulao' is 'chicken pulao'."""
     names = {r['name'].lower(), r['id'].replace('_', ' '), *(a.strip().lower() for a in (r.get('alt') or '').split(' / '))}
     names.add(' '.join(w for w in r['name'].lower().split() if w not in DESCRIPTORS))
+    names.update(i18n.words(lang).get(f"r:{r['id']}", '') for lang in i18n.LANGS)  # 'आलू पराठा', 'ఆలూ పరాటా', 'ஆலு பராத்தா'
     return {n for n in names if len(n) > 3}
 
 
@@ -825,17 +826,18 @@ def not_in_book(dish, ai_busy=False, **ctx):
     book has (Dosa for masala dosa), clearly named as that."""
     diners = [{**m, 'fasting': False} for m in ctx.get('members') or []]
     book = [r for r in recipes_from(ctx.get('extra_recipes') or (), ctx.get('hidden') or ()) if household_check(r, diners)['ok']]
+    t = i18n.t
     kinds = [r for r in book if dishnames.dish_matches(dish, r['name'], r.get('alt'))][:3]
     if kinds:
-        names = [r['name'] for r in kinds]
-        listed = names[0] if len(names) == 1 else ', '.join(names[:-1]) + ' and ' + names[-1]
-        return {'reply': f"The recipe book has {listed}. Tap one for the full recipe and steps.", 'dishes': [r['id'] for r in kinds]}
+        names = [i18n.dish(r['id'], r['name']) for r in kinds]
+        listed = names[0] if len(names) == 1 else ', '.join(names[:-1]) + t(' and ') + names[-1]
+        return {'reply': t('The recipe book has {dishes}. Tap one for the full recipe and steps.', dishes=listed), 'dishes': [r['id'] for r in kinds]}
     plainer = dishnames.simpler_dishes(dish, book, recipe_names)[:2]
-    lines = [f"{dish[:1].upper() + dish[1:]} isn't in the recipe book yet, so I can't give you its exact recipe from here.",
-             "Please ask again in a minute: Chef's AI will give you the full recipe." if ai_busy
-             else "With Chef's AI switched on, I can give you its full recipe and tell you what to buy."]
+    lines = [t("{dish} isn't in the recipe book yet, so I can't give you its exact recipe from here.", dish=dish[:1].upper() + dish[1:]),
+             t("Please ask again in a minute: Chef's AI will give you the full recipe.") if ai_busy
+             else t("With Chef's AI switched on, I can give you its full recipe and tell you what to buy.")]
     if plainer:
-        lines.append(f"A plainer dish in the recipe book: {' or '.join(r['name'] for r in plainer)}.")
+        lines.append(t('A plainer dish in the recipe book: {dishes}.', dishes=t(' or ').join(i18n.dish(r['id'], r['name']) for r in plainer)))
     return {'reply': '\n'.join(lines), 'dishes': [r['id'] for r in plainer]}
 
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ingredient, useSoon } from '../catalog.js';
 import { Empty, Stars, ingName } from '../ui.jsx';
-import { speak, stopSpeaking, isSpeaking, beep, keepAwake, fmtTime, go, SpeechRec, useBrain, api, askToNotify, notifyOutside } from '../lib.js';
+import { speak, stopSpeaking, isSpeaking, beep, keepAwake, fmtTime, go, SpeechRec, speechLang, useBrain, api, askToNotify, notifyOutside } from '../lib.js';
 import { listenForWhistles } from '../whistle.js';
 import { understand, withoutWakeWord, soundsDirected, spokenTime, shortTime, HELP } from '../handsfree.js';
 import CookCamera from '../CookCamera.jsx';
@@ -153,13 +153,15 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
 
   useEffect(() => { if (readAloud) speak(t("Step {value}. {text}", { value: i + 1, text: tText(step.text) })); else stopSpeaking(); }, [readAloud]);
 
-  // Hands-free: talk to Ballava while your hands are busy. The everyday commands work instantly on the phone
-  // (src/handsfree.js); questions and requests in your own words go to the server. Talk that isn't for us is ignored.
+  // Hands-free: talk to Ballava while your hands are busy, in the app's language (English, Hindi, Telugu or Tamil). The everyday
+  // commands work instantly on the phone (src/handsfree.js); questions and requests in your own words go to the server.
+  // Talk that isn't for us is ignored.
   const [voice, setVoice] = useState({ state: 'off', heard: '' }); // off | starting | listening | error
   useEffect(() => {
     if (!handsFree || !SpeechRec) { setVoice({ state: 'off', heard: '' }); return undefined; }
     let stopped = false, rec = null, retry = null, failures = 0;
-    const act = heard => {
+    // `heard`: what speech recognition is surest of; `others`: its other guesses, for a command it wasn't sure of.
+    const act = (heard, others = []) => {
       const s = stateRef.current;
       const { wake, said } = withoutWakeWord(heard); // "Chef, ..." is always for us
       const directed = soundsDirected(said, wake);
@@ -167,7 +169,8 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
       if (wake && !said) { show('listening'); speak(t("Yes?")); return; }
       // A long sentence that isn't a question or a request is people talking (or the TV), not a command.
       if (said.split(/\s+/).length > 6 && !directed) { show('?'); return; }
-      const local = understand(said, s.info);
+      const local = understand(said, s.info)
+        || (directed ? null : others.map(o => withoutWakeWord(o).said).filter(o => o && o.split(/\s+/).length <= 6).map(o => understand(o, s.info)).find(Boolean));
       if (local) {
         show(local.label);
         const spoke = local.action ? s.run(local.action) : false;
@@ -178,19 +181,20 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
     const begin = () => {
       if (stopped) return;
       rec = new SpeechRec(); // a fresh recogniser each time is more reliable, especially on Android
-      rec.lang = 'en-IN'; rec.continuous = true; rec.interimResults = false; rec.maxAlternatives = 3;
+      rec.lang = speechLang(); rec.continuous = true; rec.interimResults = false; rec.maxAlternatives = 3; // hi-IN, te-IN, ta-IN or en-IN
       rec.onstart = () => { failures = 0; setVoice(v => ({ ...v, state: 'listening' })); };
       rec.onresult = e => {
         for (let k = e.resultIndex ?? 0; k < e.results.length; k++) {
           const result = e.results[k];
           if (result.isFinal === false) continue;
           const said = String(result[0]?.transcript || '').trim().toLowerCase();
+          const others = Array.from({ length: Math.min(3, result.length || 0) }, (_, a) => String(result[a]?.transcript || '').trim()).slice(1).filter(Boolean);
           const words = said.split(/\s+/).length;
           // While we're reading aloud, only a short, clear command ("next", "stop") counts (so our own voice is never
           // taken as a question), and it interrupts the reading. Very long speech is never a question for us.
           if (!said || words > 25 || (isSpeaking() && words > 2)) continue;
           if (isSpeaking()) stopSpeaking();
-          act(said);
+          act(said, others);
         }
       };
       rec.onerror = ev => {

@@ -4,7 +4,7 @@ import { tabAccount, pinAccount, storeKey } from './account.js';
 import { currentLang, t } from './i18n.js';
 
 // Voices and speech recognition in the app's language.
-const speechLang = () => ({ hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN' })[currentLang()] || 'en-IN';
+export const speechLang = () => ({ hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN' })[currentLang()] || 'en-IN';
 
 // State that survives a page reload (saved in this browser only).
 export function useStored(key, initial) {

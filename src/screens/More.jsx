@@ -35,7 +35,7 @@ export default function More({ prefs, setPrefs, auth, members, savedDishes, supp
         <div className="chips wrap" role="group" aria-label={t("Language")}>
           {LANGS.map(([id, label]) => <button key={id} className={'chip' + ((prefs.lang || 'en') === id ? " on" : '')} aria-pressed={(prefs.lang || 'en') === id} onClick={() => setPrefs(p => ({ ...p, lang: id }))}>{label}</button>)}
         </div>
-        <p className="muted small">{t("The whole app changes, recipes and spoken steps too. Say hands-free commands in English: next, back, timer.")}</p>
+        <p className="muted small">{t("The whole app changes, recipes and spoken steps too. Hands-free cooking listens in this language as well.")}</p>
       </div>
     </div>
   );

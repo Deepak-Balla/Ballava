@@ -25,6 +25,39 @@ def test_which_dish_a_question_names(question, dish):
     assert dishnames.asked_dish(question) == dish
 
 
+@pytest.mark.parametrize('question, dish', [
+    # However people ask for help with a dish, it's that dish
+    ('can you help me to make bhel puri', 'bhel puri'), ('help me make bhel puri', 'bhel puri'), ('guide me in making pav bhaji', 'pav bhaji'),
+    ('teach me to cook rasam', 'rasam'), ('can you make bhel puri', 'bhel puri'), ("let's make bhel puri", 'bhel puri'),
+    ('i want to make thepla', 'thepla'), ('steps to make bhel puri', 'bhel puri'), ('what do i need to make bhel puri', 'bhel puri'),
+    # in Hindi, Telugu and Tamil, typed in their own script or in English letters
+    ('भेल पूरी कैसे बनाएं', 'भेल पूरी'), ('मुझे भेल पूरी बनाना है', 'भेल पूरी'), ('भेल पूरी की रेसिपी', 'भेल पूरी'),
+    ('పెసరట్టు ఎలా చేయాలి', 'పెసరట్టు'), ('పెసరట్టు రెసిపీ', 'పెసరట్టు'), ('bhel puri ela cheyali', 'bhel puri'),
+    ('பொங்கல் எப்படி செய்வது', 'பொங்கல்'), ('பேல் பூரி செய்முறை', 'பேல் பூரி'), ('bhel puri eppadi seivadhu', 'bhel puri'),
+    # and requests that aren't for a dish still aren't
+    ('can you make it spicier', None), ('can you make a shopping list', None), ('help me make dinner quickly', None),
+    ('help me plan my week', None), ('can you make my week healthier', None), ('i want to cook tonight', None),
+    ('खाना कैसे बनाएं', None), ('आज क्या बनाएं', None), ('ఈరోజు ఏం వండాలి', None), ('இன்று என்ன சமைக்கலாம்', None),
+])
+def test_asking_for_help_with_a_dish_in_any_words(question, dish):
+    assert dishnames.asked_dish(question) == dish
+
+
+@pytest.mark.parametrize('question', ['आलू पराठा कैसे बनाएं', 'ఆలూ పరాటా ఎలా చేయాలి', 'ஆலு பராத்தா எப்படி செய்வது', 'help me make aloo paratha'])
+def test_a_recipe_book_dish_named_in_hindi_telugu_or_tamil(question):
+    assert planner.mentioned_recipe(question)['id'] == 'aloo_paratha'
+
+
+def test_without_ai_help_with_a_new_dish_is_about_that_dish_not_the_plan(api):
+    """'Can you help me to make bhel puri' once got "Your plan says Masala Oats. Other good options: ..." """
+    plan = {planner.day_key(None): {slot: 'masala_oats' for slot in ('breakfast', 'lunch', 'dinner')}}
+    for question in ('can you help me to make bhel puri', 'भेल पूरी कैसे बनाएं', 'bhel puri ela cheyali'):
+        body = api.post_json('ai/chat', {'text': question, 'plan': plan, **NONVEG})[1]
+        assert "isn't in the recipe book" in body['reply'] and 'Your plan says' not in body['reply'] and body['dishes'] == [], body
+    body = api.post_json('ai/chat', {'text': 'help me make aloo paratha', **NONVEG})[1]
+    assert body['dishes'] == ['aloo_paratha'] and body['reply'].startswith('Aloo Paratha:')
+
+
 @pytest.mark.parametrize('question, recipe_id', [
     ('how do i make dal tadka', 'dal_tadka'), ('chicken curry recipe', 'chicken_curry'), ('leftover dal tadka', 'dal_tadka'),
     ('how do i make chole', 'chole'), ('calories in dal tadka?', 'dal_tadka'),

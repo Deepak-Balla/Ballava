@@ -134,6 +134,57 @@ def test_hands_free_cooking_by_voice(device, site):
     p.context.close()
 
 
+HANDS_FREE_IN = {  # language: (its button, next, back, a 5-minute timer, go to step 4, how much dal, what's next, stop the timer, help)
+    'te': ('తెలుగు', 'తరువాత', 'వెనక్కి', 'ఐదు నిమిషాల టైమర్ పెట్టు', 'దశ 4', 'పప్పు ఎంత వేయాలి', 'తరువాత ఏమిటి', 'టైమర్ ఆపు', 'సహాయం'),
+    'hi': ('हिन्दी', 'अगला', 'पीछे', '5 मिनट का टाइमर लगाओ', 'स्टेप 4 पर जाओ', 'दाल कितनी डालूं', 'आगे क्या है', 'टाइमर बंद करो', 'मदद'),
+    'ta': ('தமிழ்', 'அடுத்து', 'பின்னால்', 'ஐந்து நிமிட டைமர் வை', 'படி 4', 'பருப்பு எவ்வளவு போடணும்', 'அடுத்து என்ன', 'டைமர் நிறுத்து', 'உதவி'),
+}
+
+
+def test_hands_free_in_telugu_hindi_and_tamil(device, site):
+    """With the app in Telugu, Hindi or Tamil, hands-free listens in that language and understands its words, not only English ones."""
+    from kitchen import i18n
+    from .test_i18n import HELP
+    p = device()
+    p.add_init_script(FAKE_VOICE)
+    p.goto(site)
+    p.get_by_role('button', name='Continue without an account').click()
+    p.get_by_role('button', name='Try with a sample kitchen').click()
+    say = lambda text: (p.wait_for_timeout(1400), p.evaluate('t => window.__say(t)', text))  # noqa: E731  (after we stop talking)
+    spoken = lambda: p.evaluate('window.__spoken')  # noqa: E731
+    for lang, (button, nxt, back, timer, step4, dal, whats_next, stop, help_) in HANDS_FREE_IN.items():
+        w = i18n.words(lang)
+        at_step = lambda n: p.locator('.step-num', has_text=w['Step {n} of {of}'].format(n=n, of=6)).wait_for()  # noqa: E731
+        p.goto(site + '#/more')
+        p.get_by_role('button', name=button).click()
+        p.goto(site + '#/recipe/dal_tadka')
+        p.get_by_role('button', name=w['Start cooking']).click()
+        p.get_by_label(w['🎤 Hands-free: talk while you cook, like "next", "timer 5 minutes", "how much dal?" or "is it done?"']).check()
+        p.locator('.voice-status.listening').wait_for()
+        assert p.evaluate('window.__rec.lang') == f'{lang}-IN', 'it listens in the app language'
+        assert w['Hands-free is on. Say next, back, or timer 5 minutes, or just ask me, like how much dal.'] in spoken()
+
+        say(nxt)
+        at_step(2)
+        say(back)
+        at_step(1)
+        say(timer)
+        p.locator('.timer', has_text=w['{n} min'].format(n=5)).wait_for()
+        say(step4)
+        at_step(4)
+        say(dal)  # a question: answered from the recipe, in the app language
+        p.locator('.voice-answer', has_text=w['i:toor_dal']).wait_for()
+        say(whats_next)
+        p.locator('.voice-answer', has_text=w['Next is step {n}: {text}'].split('{text}')[0].format(n=5)).wait_for()
+        at_step(4)
+        say(stop)
+        expect(p.locator('.timer')).to_have_count(0)
+        say(help_)
+        p.wait_for_function('t => window.__spoken.at(-1) === t', arg=w[HELP])
+    snap(p, '07c-hands-free-tamil')
+    p.context.close()
+
+
 def test_home_suggests_dishes_and_flags_leftovers(page):
     tab(page, 'Cook')
     page.locator('.soon-banner').first.wait_for()
