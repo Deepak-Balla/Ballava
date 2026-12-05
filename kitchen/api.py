@@ -25,7 +25,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 
 from . import (accounts, ai, assistant, catalog, cooking, dishnames, engine, groceries, i18n, missing, photos, planner, push, reminders, retention,
-               supabase, webphotos)
+               report, seasons, supabase, weather, webphotos)
 from .models import AiUsage, ChatThread, FamilyData, Household, Poll, Profile, PushSubscription, SupportMessage, SupportRequest, Vote
 from .security import ApiError, auth_config, check_code, clear_limit, client_ip, limited, request_code
 
@@ -902,7 +902,14 @@ def plan_week(request, body):
         raise ApiError(400, 'Unknown day.')
     fasts = fasting(body, ctx['members'], start, planner.day_key(None, ctx['tz']), days)
     return {'plan': planner.plan_week(start=start, days=days, existing=_dict(body.get('existing')), fasts=fasts, sundays=sundays(body),
-                                      occasions=occasions(body), **ctx)}
+                                      occasions=occasions(body), **with_climate(ctx, body))}
+
+
+def with_climate(ctx, body):
+    """The context, with the season and the city's weather for the planner (kitchen/seasons.py). Only the endpoints that
+    plan meals ask for it, since it may look the weather up. Off when the family switched seasonal picks off."""
+    city = body.get('city') if isinstance(body.get('city'), str) else ''
+    return {**ctx, 'climate': seasons.climate(city=city, tz=ctx['tz'], on=body.get('seasonal') is not False)}
 
 
 def sundays(body):
@@ -974,7 +981,7 @@ def slot_options(ctx, body, date, slot, exclude=(), vrat=False):
 
 
 def asked_options(body):
-    return slot_options(context(body), body, str(body.get('date') or ''), body.get('slot'), _list(body.get('exclude')), body.get('vrat') is True)
+    return slot_options(with_climate(context(body), body), body, str(body.get('date') or ''), body.get('slot'), _list(body.get('exclude')), body.get('vrat') is True)
 
 
 @endpoint(limit=STATE)
@@ -999,7 +1006,7 @@ def alternatives(request, body):
 @endpoint(limit=STATE)
 def vote_options(request, body):
     """What the family can vote on: for each meal, the planned dish and two more that suit everyone (fasting dishes on a fast)."""
-    ctx = context(body)
+    ctx = with_climate(context(body), body)
     plan, used, out = _dict(body.get('plan')), set(), []
     for m in _list(body.get('meals'))[:21]:
         if not isinstance(m, dict):
@@ -1017,7 +1024,7 @@ def vote_options(request, body):
 
 @endpoint(limit=STATE)
 def recommend_view(request, body):
-    ctx = context(body)
+    ctx = with_climate(context(body), body)
     slot = body.get('slot') if body.get('slot') in [*planner.SLOTS, 'tiffin'] else None
     today = planner.day_key(None, ctx['tz'])
     date = body['date'] if valid_date(body.get('date')) else today
@@ -1039,13 +1046,65 @@ def plan_info(request, body):
     plate_tips = sum(len(planner.plates_for(r, ctx['members'])) for s in planner.SLOTS if (r := planner.lookup(day.get(s), ctx['extra'])))
     rows = planner.plan_groceries(plan, today, pantry=ctx['pantry'], extra=ctx['extra'])
     amounts = groceries.amounts(plan, today, 7, ctx['members'], ctx['extra'], [g['id'] for g in rows])
+    lang = body['lang'] if isinstance(body.get('lang'), str) and body['lang'] in planner.MENU_WORDS else 'en'
+    tomorrow = plan.get(planner.add_days(today, 1)) or {}
+    menu = lambda d, **kw: planner.menu_message(d, lang=lang, members=ctx['members'], extra=ctx['extra'], **kw) if planner.day_recipe_ids(d) else None  # noqa: E731
     return {
         'today': today,
         'prep': planner.prep_tonight(plan, today, ctx['extra']),
         'groceries': [{**g, 'amount': amounts.get(g['id'], {}).get('amount'), 'grams': amounts.get(g['id'], {}).get('grams')} for g in rows],
-        'menu': planner.menu_message(day, lang=str(body.get('lang') or 'en'), members=ctx['members'], extra=ctx['extra']) if day else None,
+        'menu': menu(day), 'menuTomorrow': menu(tomorrow, tomorrow=True), 'listenLabel': planner.MENU_WORDS[lang]['listen'],
+        'shareBase': share_base(request),
         'plateTips': plate_tips,
+        'weather': week_weather(with_climate(ctx, body), today),
     }
+
+
+def week_weather(ctx, today):
+    """The city's weather for each of the next 7 days, when the family picked a city: {date: {icon, text, kind, idea}}. On a
+    rainy or hot day, `idea` is one more dish for it (pakodas with chai, a cooler), on top of the plan."""
+    climate, out = ctx['climate'], {}
+    if not climate or not climate['forecast']:
+        return out
+    for i in range(7):
+        date = planner.add_days(today, i)
+        mood = seasons.mood(date, climate)
+        shown = seasons.describe(mood)
+        if not shown:
+            continue
+        idea = None
+        if shown['kind'] in ('rainy', 'hot'):
+            idea = seasons.idea_for(mood, planner.recommend(**ctx, date=date, fasting_applies=False))
+        out[date] = {**shown, 'idea': idea}
+    return out
+
+
+@endpoint(limit=STATE)
+def report_view(request, body):
+    """The family's week at the table (kitchen/report.py), or {'report': None} until a few meals were logged or planned."""
+    ctx = context(body)
+    ctx['climate'] = seasons.climate(tz=ctx['tz'], on=body.get('seasonal') is not False)  # the season, without a weather lookup
+    return {'report': report.weekly(ctx, _dict(body.get('plan')))}
+
+
+@endpoint(limit=STATE)
+def season_view(request, body):
+    """Today's seasonal picks for the Dashboard: a title for the day (winter, a hot day, rain), its weather when the family
+    picked a city, and a few dishes that suit it and everyone eating."""
+    ctx = with_climate(context(body), body)
+    today = planner.day_key(None, ctx['tz'])
+    mood = seasons.mood(today, ctx['climate'])
+    title = seasons.heading(mood)
+    out = {'title': title, 'weather': seasons.describe(mood), 'city': weather.CITIES.get((ctx['climate'] or {}).get('city'), [''])[0], 'picks': []}
+    if not title:
+        return out
+    fast = fasting(body, ctx['members'], today, today).get(today)
+    rows = planner.vrat_ideas(**ctx, date=today) if fast and fast['all'] else planner.recommend(**ctx, date=today, fasting_applies=False)
+    rows = [r for r in rows if r['seasonal']]
+    snack_first = bool(mood['rainy'])
+    rows.sort(key=lambda r: (r['recipe']['meal'] == ['side'], not (snack_first and 'snack' in r['recipe']['meal'])))  # stable: best first otherwise
+    out['picks'] = [{'id': r['recipe']['id'], 'why': r['seasonal']} for r in rows[:3]]
+    return out
 
 
 @endpoint(limit=STATE)
@@ -1194,7 +1253,8 @@ def ai_chat(request, body):
     # "Plan my day" / "plan my week": make a real plan (the Plan tab's rules), which the phone can add with one tap.
     today = planner.day_key(None, ctx['tz'])
     fasts = fasting(body, ctx['members'], today, today, 8)
-    made = planner.chat_plan(question, plan=_dict(body.get('plan')), fasts=fasts, sundays=sundays(body), occasions=occasions(body), **ctx)
+    made = planner.chat_plan(question, plan=_dict(body.get('plan')), fasts=fasts, sundays=sundays(body), occasions=occasions(body),
+                             **with_climate(ctx, body)) if planner.plan_request(question, tz=ctx['tz']) else None
     if made:
         named = new_dish = None
 

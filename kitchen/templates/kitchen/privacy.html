@@ -71,11 +71,13 @@ a { color: var(--accent); text-underline-offset: 3px; }
       used only for a birthday reminder and a special menu on the day, and so are the special days you add (anniversaries, a puja at
       home, exam days).</p>
     <p><b>Your cooking.</b> Your kitchen items and when they expire, shopping list, meal plans, food diary with calories and ratings, saved
-      dishes, recipes Chef made for you, your chats with Chef, and your settings.</p>
+      dishes, recipes Chef made for you, your chats with Chef, and your settings (including the city you pick for weather, if you do).</p>
     {% if push %}<p><b>Phone alerts, if you turn them on.</b> The address your browser gave for sending alerts to this phone, your language and
       time zone, and which staples we last told you were running low (so we don't repeat it every day).</p>
     {% endif %}<p><b>Help requests.</b> What you write to the Ballava team, and which browser it came from (to help find the problem).</p>
     <p><b>Family votes.</b> When you share a vote on WhatsApp, the names people type when they vote, and their choices.</p>
+    <p><b>The cook's menu.</b> When you send your cook the menu with a "tap to listen" link, the menu travels inside the link itself, in a part
+      that browsers never send to any server. We don't receive it or keep it; the cook's phone reads it aloud with its own voice.</p>
     <p><b>For safety.</b> Your internet (IP) address, in records of sign-in attempts and AI use, to stop people guessing passwords or
       overloading the app. These records are deleted with the other old data (see below).</p>
     <p><b>On your phone or computer.</b> A sign-in cookie and a security cookie. Your family's data is also kept on your device, so the app
@@ -123,6 +125,8 @@ a { color: var(--accent); text-underline-offset: 3px; }
           {% if phone %}<li>Twilio: sends sign-in codes by SMS</li>{% endif %}
           {% if photo_search %}<li>Wikimedia Commons and Openverse: to find a photo of a dish that isn't in the recipe book, our server
             sends them the dish's name (like "bhel puri"), and nothing about you</li>{% endif %}
+          {% if weather %}<li>Open-Meteo: the weather for the city you pick in Settings (for rainy-day and hot-day dishes). Our server sends
+            only that city's position on the map, and nothing about you</li>{% endif %}
         </ul>
       </li>
       {% if push %}<li><b>Your browser's push service, if you turn on phone alerts.</b> Alerts reach your phone through the company that

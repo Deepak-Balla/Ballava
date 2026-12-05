@@ -1,7 +1,8 @@
 """The live recipe book: built-in data plus whatever admins have published."""
+from django.conf import settings
 from django.db.models import F
 
-from . import engine, photos
+from . import engine, photos, weather
 from .data.ingredients import ASSUMED, CATEGORIES, KITS
 from .models import Announcement, CatalogStamp, Festival, HiddenRecipe, Ingredient, Recipe, Rescue
 from .planner import AGE_GROUPS, GOALS
@@ -46,6 +47,7 @@ def public_catalog():
         'festivals': festivals(),
         'photos': photos.versions(), 'builtInPhotos': photos.built_in_versions(),
         'goals': GOALS, 'ageGroups': AGE_GROUPS,
+        'cities': weather.city_list() if settings.WEATHER_URL else [],  # Settings -> Season and weather
     }
 
 

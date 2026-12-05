@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { SLOTS, SLOT_LABEL, WEEKDAYS, addDays, dayKey, getCatalog } from '../catalog.js';
 import { Header, DietDot, DishPhoto, Empty, ingName } from '../ui.jsx';
-import { brain, go, useBrain, whatsappLink } from '../lib.js';
+import { brain, go, speakLines, stopSpeaking, useBrain, whatsappLink } from '../lib.js';
 import { FastToggle, FestivalCard, fastingActions, fastsText, festivalsOn, listNames, planNeedsFast } from '../fasting.jsx';
 import { SpecialDaysCard, KIND_ICON, occasionPill } from '../specialdays.jsx';
-import { ShareSheet, VoteResults, ballotOf, useBallots } from '../votes.jsx';
+import { ShareSheet, VoteResults, ballotOf, shareBaseFor, useBallots } from '../votes.jsx';
+import { listenLink, spokenLines } from './Listen.jsx';
 import { t, LANGS, dayName, monthName, dishName } from '../i18n.js';
 
 // All the planning happens in Python (kitchen/planner.py). This screen shows the plan and sends taps back.
@@ -77,6 +78,64 @@ function SwapPicker({ date, slot, vrat = false, today, plan, setPlan, family, fi
   );
 }
 
+// 👩‍🍳 Today's or tomorrow's menu for a house cook, all in the cook's language (kitchen/planner.py -> menu_message). It goes
+// on WhatsApp, with a "tap to listen" link that reads it aloud on the cook's phone (src/screens/Listen.jsx), or is read out
+// here, for a cook standing in the kitchen.
+function CookMenu({ info, lang, setLang, prefs, setPrefs }) {
+  const { menu, menuTomorrow, listenLabel, shareBase } = info;
+  const [which, setWhich] = useState(menu ? 'today' : 'tomorrow');
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => () => stopSpeaking(), []);
+  const text = (which === 'today' ? menu : menuTomorrow) || menu || menuTomorrow;
+  const withLink = prefs.menuVoice !== false;
+  const message = withLink ? `${text}\n\n🔊 ${listenLabel}: ${listenLink(shareBaseFor(shareBase), lang, text)}` : text;
+  const stop = () => { stopSpeaking(); setPlaying(false); };
+  return (
+    <div className="card cook-menu">
+      <h3>{t("👩‍🍳 Send the menu to your cook")}</h3>
+      <div className="row">
+        {menu && menuTomorrow && (
+          <div className="chips" role="group" aria-label={t("Which day")}>
+            {[['today', 'Today'], ['tomorrow', 'Tomorrow']].map(([id, label]) => (
+              <button key={id} type="button" className={'chip' + (which === id ? " on" : '')} aria-pressed={which === id} onClick={() => { stop(); setWhich(id); }}>{t(label)}</button>
+            ))}
+          </div>
+        )}
+        <select value={lang} aria-label={t("Menu language")} onChange={e => { stop(); setLang(e.target.value); }}>
+          {LANGS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </div>
+      <pre className="menu-preview" lang={lang}>{text}</pre>
+      <div className="row">
+        <button type="button" className="btn ghost" aria-pressed={playing}
+          onClick={() => { if (playing) { stop(); return; } setPlaying(true); speakLines(spokenLines(text), { lang, rate: 0.9, onEnd: () => setPlaying(false) }); }}>
+          {playing ? t("⏹ Stop") : t("🔊 Listen")}</button>
+        <a className="btn whatsapp" href={whatsappLink(message)} target="_blank" rel="noreferrer">{t("Share on WhatsApp")}</a>
+      </div>
+      <label className="setting switch">
+        <input type="checkbox" checked={withLink} onChange={e => setPrefs(p => ({ ...p, menuVoice: e.target.checked }))} />
+        <span><b>{t("Add a 🔊 tap-to-listen link")}</b> <span className="muted small">{t("The cook taps it and hears the menu in their language. Nothing is saved anywhere: the menu is inside the link.")}</span></span>
+      </label>
+    </div>
+  );
+}
+
+// The city's weather on a plan day, and on a rainy or hot one, a dish for it on top of the plan (kitchen/api.py -> week_weather).
+function DayWeather({ weather, findRecipe }) {
+  if (!weather) return null;
+  const idea = weather.idea && findRecipe(weather.idea);
+  return (
+    <>
+      <span className={'pill weather' + (weather.kind ? ' ' + weather.kind : '')}>{weather.icon} {weather.text}</span>
+      {idea && (
+        <button className="btn link sm weather-idea" onClick={() => go('recipe/' + idea.id)}>
+          {weather.kind === 'rainy' ? t("🌧️ Rainy evening? {dish} with chai →", { dish: idea.name }) : t("🥤 Hot day? Keep {dish} ready →", { dish: idea.name })}
+        </button>
+      )}
+    </>
+  );
+}
+
 function Row({ label, recipe, locked, onLock, onSwap, onCooked, cooked }) {
   return (
     <div className="plan-row">
@@ -107,7 +166,7 @@ export default function Plan(ctx) {
   const planned = days.some(d => dayIds(plan[d]).length > 0);
   // Prep reminders, groceries, the cook's menu and portion tips, all from Python.
   const info = useBrain('plan-info', { ...family, plan, lang }, planned);
-  const { prep = [], groceries = [], menu = null, plateTips = 0 } = info.data || {};
+  const { prep = [], groceries = [], menu = null, menuTomorrow = null, plateTips = 0, weather = {} } = info.data || {};
   const [ballots, updateBallot] = useBallots(days.map(d => ballotOf(plan[d])), n => notify(n > 1 ? t('🗳 {n} new family votes', { n }) : t('🗳 1 new family vote')));
 
   async function makePlan() {
@@ -177,6 +236,7 @@ export default function Plan(ctx) {
               {day.birthday?.length > 0 && <span className="pill birthday">🎂 {t("{who}'s birthday", { who: listNames(day.birthday) })}</span>}
               {day.occasion && <span className="pill birthday">{KIND_ICON[day.occasion.kind]} {occasionPill(day.occasion)}</span>}
               {day.special === 'sunday' && <span className="pill good">✨ {t("Sunday special")}</span>}
+              <DayWeather weather={weather[date]} findRecipe={findRecipe} />
             </span></div>
             {SLOTS.map(slot => (
               <Row key={slot} label={t(SLOT_LABEL[slot])} recipe={day[slot] && findRecipe(day[slot])} locked={lock.includes(slot)}
@@ -214,16 +274,9 @@ export default function Plan(ctx) {
         </div>
       )}
 
-      {plan[today] && menu && (
-        <div className="card">
-          <h3>{t("👩‍🍳 Send today's menu to your cook")}</h3>
-          <div className="row">
-            <select value={lang} aria-label={t("Menu language")} onChange={e => { setMenuLang(e.target.value); setPrefs(p => ({ ...p, menuLang: e.target.value })); }}>
-              {LANGS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-            </select>
-            <a className="btn whatsapp" href={whatsappLink(menu)} target="_blank" rel="noreferrer">{t("Share on WhatsApp")}</a>
-          </div>
-        </div>
+      {(menu || menuTomorrow) && (
+        <CookMenu info={info.data} lang={lang} prefs={prefs} setPrefs={setPrefs}
+          setLang={v => { setMenuLang(v); setPrefs(p => ({ ...p, menuLang: v })); }} />
       )}
 
       {pins.length > 0 && (

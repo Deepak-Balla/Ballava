@@ -3,7 +3,9 @@ their time, and only when there's something worth saying:
 
 - special days: a birthday, anniversary, puja or exam days a week before, and on the day;
 - food that goes off today or tomorrow, with a dish to use it in ("Paneer goes off tomorrow. How about Palak Paneer?");
-- staples running low (each said at most once a week).
+- staples running low (each said at most once a week);
+- rain or a hot day in the family's city (Settings -> Season and weather), with a dish for it;
+- on Sundays, the week at the table in one line (kitchen/report.py).
 
 It's worked out from the family's saved data (FamilyData), the same way the Dashboard does (kitchen/groceries.py), and sent
 with kitchen/push.py. Nothing here goes to the AI. send_due() runs when someone opens the app (maybe_send, at most every few
@@ -18,7 +20,7 @@ from datetime import timedelta, timezone as dt_timezone
 from django.conf import settings
 from django.utils import timezone
 
-from . import groceries, i18n, planner, push
+from . import groceries, i18n, planner, push, report, seasons
 from .models import FamilyData, PushSubscription
 
 log = logging.getLogger('kitchen')
@@ -95,11 +97,31 @@ def compose(data, now_ms, tz, told=None):
     if fresh_low:
         lines.append(i18n.t('📉 Running low: {items}. Add them to your shopping list?', items=', '.join(r['name'] for r in fresh_low)))
         told.update({'low:' + r['id']: today for r in fresh_low})
+    if prefs.get('seasonal') is not False and isinstance(prefs.get('city'), str) and prefs['city']:
+        lines.extend(_weather_lines(ctx, prefs['city'], today, tz))
+    if planner.weekday_of(today) == 0 and (week := report.weekly(ctx, plan, now=now_ms, ideas=False)):
+        lines.append(i18n.t('🥗 This week: leafy greens on {greens} of 7 days, protein on {protein}. Open Ballava for the full report.',
+                            greens=week['days']['greens'], protein=week['days']['protein']))
     told = {k: v for k, v in told.items() if isinstance(v, str) and v >= planner.add_days(today, -30)}
     if not lines:
         return None, told
     title, rest = ('Ballava', lines) if len(lines) == 1 else (lines[0], lines[1:])
     return {'title': title, 'body': '\n'.join(rest), 'url': URL, 'tag': 'ballava-daily'}, told
+
+
+def _weather_lines(ctx, city, today, tz):
+    """Rain or a hot day in the family's city today, with a dish for it (seasons.idea_for)."""
+    climate = seasons.climate(city=city, tz=tz)
+    mood = seasons.mood(today, climate)
+    if not mood or not mood['weather'] or not (mood['rainy'] or mood['hot']):
+        return []
+    idea = seasons.idea_for(mood, planner.recommend(**{**ctx, 'climate': climate}, date=today, fasting_applies=False))
+    if not idea:
+        return []
+    dish = i18n.dish(idea, planner.lookup(idea, ctx['extra'])['name'])
+    if mood['rainy']:
+        return [i18n.t('🌧️ Rain today. How about {dish} with chai?', dish=dish)]
+    return [i18n.t('🔥 A hot day ({temp}°C). Keep {dish} ready.', temp=mood['weather']['max'], dish=dish)]
 
 
 def local_now(now, tz):

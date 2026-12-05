@@ -5,6 +5,7 @@ import { api, go, speak } from '../lib.js';
 import { alertsState, turnOn, turnOff } from '../alerts.js';
 import { storeKey } from '../account.js';
 import { LANGS, t } from '../i18n.js';
+import { getCatalog } from '../catalog.js';
 import { ACCENTS, CHEF_LANGUAGES, CHEF_LENGTHS, START_PAGES, TEXT_SIZES, THEMES, VOICE_SPEEDS } from '../look.js';
 
 function Choice({ label, options, value, onChange, hint }) {
@@ -72,6 +73,31 @@ function PhoneAlerts({ auth, lang, notify }) {
 const DEFAULTS = { theme: 'system', accent: 'saffron', textSize: 1, reduceMotion: false, showCalories: true, startPage: 'dashboard',
   readAloud: false, handsFree: false, voiceRate: 0.95, chefLength: 'normal', chefLanguage: 'auto', kcalGoal: 1800 };
 
+// 🌦️ Seasonal and weather picks (kitchen/seasons.py). The city list comes with the catalog, and only when this server
+// looks up the weather (kitchen/weather.py).
+function SeasonSettings({ prefs, set }) {
+  const cities = getCatalog().cities || [];
+  const on = prefs.seasonal !== false;
+  return (
+    <section className="card">
+      <h3>{t("🌦️ Season and weather")}</h3>
+      <Toggle label={t("Seasonal picks")} checked={on} onChange={v => set('seasonal', v)}
+        hint={t("Sarson ka saag and gajar halwa in winter, cooling food in summer, pakodas when it rains: in your plan and on the Dashboard.")} />
+      {on && cities.length > 0 && (
+        <label className="setting city-setting">
+          <b>{t("Your city, for rain and hot days")}</b>
+          <select value={prefs.city || ''} onChange={e => set('city', e.target.value)}>
+            <option value="">{t("No city (the season only)")}</option>
+            {cities.map(([id, name]) => <option key={id} value={id}>{t(name)}</option>)}
+          </select>
+          <span className="muted small">{t("Ballava's server asks Open-Meteo for this city's weather. It sends only the city, nothing about you.")}{' '}
+            <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{t("Weather data by Open-Meteo.com")}</a></span>
+        </label>
+      )}
+    </section>
+  );
+}
+
 export default function Settings({ prefs, setPrefs, filters, setFilters, notify, auth }) {
   const p = { ...DEFAULTS, ...prefs };
   const set = (key, value) => setPrefs(old => ({ ...old, [key]: value }));
@@ -137,6 +163,8 @@ export default function Settings({ prefs, setPrefs, filters, setFilters, notify,
         </form>
         <button className="btn link sm" type="button" onClick={() => go('family')}>{t("Diets, allergies and health goals: Family →")}</button>
       </section>
+
+      <SeasonSettings prefs={prefs} set={set} />
 
       <section className="card">
         <h3>{t("🧑‍🍳 Chef")}</h3>

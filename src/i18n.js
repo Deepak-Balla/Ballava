@@ -52,6 +52,17 @@ export function t(text, params) {
   return out;
 }
 
+/** A t() for another language than the app's (the cook's menu page): its words if this device has them (loadLanguage
+ * fetches them), else English. */
+export function translatorFor(code) {
+  const dict = !known(code) || code === 'en' ? {} : code === lang ? words : saved(code)?.words || {};
+  return (text, params) => {
+    let out = dict[text] || text;
+    if (params) out = out.replace(/\{(\w+)\}/g, (m, k) => (params[k] ?? m));
+    return out;
+  };
+}
+
 /** Like t(), for words with bold parts: '<b>{dish}</b> added the most calories'. Gives text and <b> elements. */
 export function tb(text, params) {
   return t(text, params).split(/(<b>.*?<\/b>)/g).filter(Boolean)

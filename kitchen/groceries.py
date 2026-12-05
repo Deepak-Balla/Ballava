@@ -29,7 +29,7 @@ def _measure(id_, unit):
 
 
 # Bought by count, not weight.
-COUNTED = {'egg', 'lemon', 'coconut', 'banana', 'apple', 'orange', 'mango', 'papaya', 'guava', 'pomegranate', 'pineapple', 'pear',
+COUNTED = {'egg', 'lemon', 'coconut', 'banana', 'apple', 'orange', 'mango', 'raw_mango', 'papaya', 'guava', 'pomegranate', 'pineapple', 'pear',
            'avocado', 'kiwi', 'watermelon'}
 # Bought in a bottle: one is plenty for a week.
 BOTTLES = {'soy_sauce', 'tomato_ketchup', 'vinegar'}
