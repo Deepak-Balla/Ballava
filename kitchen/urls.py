@@ -51,6 +51,8 @@ urlpatterns = [
     path('brain/plan-info', api.plan_info),
     path('brain/shopping', api.shopping_amounts),
     path('brain/stock', api.stock_view),
+    path('brain/season', api.season_view),
+    path('brain/report', api.report_view),
     path('brain/recipe', api.recipe_info),
     path('brain/dashboard', api.dashboard_view),
     path('brain/calories', api.calories_view),

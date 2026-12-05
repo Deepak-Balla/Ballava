@@ -5,6 +5,7 @@ import { api, go, speak } from '../lib.js';
 import { alertsState, turnOn, turnOff } from '../alerts.js';
 import { storeKey } from '../account.js';
 import { LANGS, t } from '../i18n.js';
+import { getCatalog } from '../catalog.js';
 import { ACCENTS, CHEF_LANGUAGES, CHEF_LENGTHS, START_PAGES, TEXT_SIZES, THEMES, VOICE_SPEEDS } from '../look.js';
 
 function Choice({ label, options, value, onChange, hint }) {
@@ -72,6 +73,83 @@ function PhoneAlerts({ auth, lang, notify }) {
 const DEFAULTS = { theme: 'system', accent: 'saffron', textSize: 1, reduceMotion: false, showCalories: true, startPage: 'dashboard',
   readAloud: false, handsFree: false, voiceRate: 0.95, chefLength: 'normal', chefLanguage: 'auto', kcalGoal: 1800 };
 
+// 🌦️ Seasonal and weather picks (kitchen/seasons.py). The city list comes with the catalog, and only when this server
+// looks up the weather (kitchen/weather.py).
+const FAR_KM = 300; // further than this from every city on the list (abroad, say): its weather would be wrong
+
+/** The city on the list nearest to a position: {id, name, km}. Worked out here, on the phone. */
+export function nearestCity(cities, lat, lon) {
+  const rad = x => (x * Math.PI) / 180;
+  let best = null;
+  for (const [id, name, cityLat, cityLon] of cities) {
+    if (typeof cityLat !== 'number' || typeof cityLon !== 'number') continue;
+    const a = Math.sin(rad(cityLat - lat) / 2) ** 2 + Math.cos(rad(lat)) * Math.cos(rad(cityLat)) * Math.sin(rad(cityLon - lon) / 2) ** 2;
+    const km = 12742 * Math.asin(Math.sqrt(a)); // the earth's diameter, in km
+    if (!best || km < best.km) best = { id, name, km };
+  }
+  return best;
+}
+
+// 📍 Use my location: the phone (GPS, or Wi-Fi on a laptop) says where it is, and the nearest city on the list is picked.
+// The position stays on the device and is forgotten straight away: only the city is saved, as if picked from the list.
+// Browsers allow this on https and localhost only, so the button hides elsewhere.
+function LocateMe({ cities, onCity }) {
+  const [state, setState] = useState(null); // null | 'busy' | {near} | {far} | {error}
+  if (typeof navigator === 'undefined' || !navigator.geolocation || !window.isSecureContext) return null;
+  function locate() {
+    setState('busy');
+    navigator.geolocation.getCurrentPosition(pos => {
+      const near = nearestCity(cities, pos.coords.latitude, pos.coords.longitude);
+      if (!near || near.km > FAR_KM) { setState({ far: near }); return; }
+      onCity(near.id);
+      setState({ near });
+    }, err => setState({ error: err.code === 1 ? 'denied' : 'failed' }),
+    { enableHighAccuracy: false, timeout: 15000, maximumAge: 10 * 60 * 1000 }); // a rough position is plenty for a city
+  }
+  const km = n => Math.max(1, Math.round(n.km));
+  return (
+    <>
+      <button type="button" className="btn ghost sm" onClick={locate} disabled={state === 'busy'}>
+        {state === 'busy' ? t("Finding where you are…") : t("📍 Use my location")}</button>
+      {state?.near && <span className="small" role="status">{state.near.km <= 60 ? t("📍 Found you near {city}.", { city: t(state.near.name) })
+        : t("📍 The nearest city on our list is {city}, about {km} km away.", { city: t(state.near.name), km: km(state.near) })}</span>}
+      {state?.far && <span className="small warn-text" role="status">{state.far
+        ? t("You seem to be far from the cities on our list (the nearest is {city}, {km} km away). Pick one yourself, or choose No city.", { city: t(state.far.name), km: km(state.far) })
+        : t("Couldn't find where you are. Pick your city from the list.")}</span>}
+      {state?.error && <span className="small warn-text" role="status">{state.error === 'denied'
+        ? t("Location is turned off for Ballava. Allow it in your browser, or pick your city from the list.")
+        : t("Couldn't find where you are. Pick your city from the list.")}</span>}
+    </>
+  );
+}
+
+function SeasonSettings({ prefs, set }) {
+  const cities = getCatalog().cities || [];
+  const on = prefs.seasonal !== false;
+  return (
+    <section className="card">
+      <h3>{t("🌦️ Season and weather")}</h3>
+      <Toggle label={t("Seasonal picks")} checked={on} onChange={v => set('seasonal', v)}
+        hint={t("Sarson ka saag and gajar halwa in winter, cooling food in summer, pakodas when it rains: in your plan and on the Dashboard.")} />
+      {on && cities.length > 0 && (
+        <div className="setting city-setting">
+          <label htmlFor="city-pick"><b>{t("Your city, for rain and hot days")}</b></label>
+          <div className="row city-row">
+            <select id="city-pick" value={prefs.city || ''} onChange={e => set('city', e.target.value)}>
+              <option value="">{t("No city (the season only)")}</option>
+              {cities.map(([id, name]) => <option key={id} value={id}>{t(name)}</option>)}
+            </select>
+            <LocateMe cities={cities} onCity={id => set('city', id)} />
+          </div>
+          <span className="muted small">{t("Ballava's server asks Open-Meteo for this city's weather. It sends only the city, nothing about you.")}{' '}
+            {t("If you use your location, it stays on your device: only the city is saved.")}{' '}
+            <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{t("Weather data by Open-Meteo.com")}</a></span>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function Settings({ prefs, setPrefs, filters, setFilters, notify, auth }) {
   const p = { ...DEFAULTS, ...prefs };
   const set = (key, value) => setPrefs(old => ({ ...old, [key]: value }));
@@ -137,6 +215,8 @@ export default function Settings({ prefs, setPrefs, filters, setFilters, notify,
         </form>
         <button className="btn link sm" type="button" onClick={() => go('family')}>{t("Diets, allergies and health goals: Family →")}</button>
       </section>
+
+      <SeasonSettings prefs={prefs} set={set} />
 
       <section className="card">
         <h3>{t("🧑‍🍳 Chef")}</h3>

@@ -18,6 +18,7 @@ import More from './screens/More.jsx';
 import Account from './screens/Account.jsx';
 import Login from './screens/Login.jsx';
 import Vote from './screens/Vote.jsx';
+import Listen from './screens/Listen.jsx';
 import Saved from './screens/Saved.jsx';
 import Settings from './screens/Settings.jsx';
 import Support from './screens/Support.jsx';
@@ -27,6 +28,8 @@ import { upcomingDays, remindText } from './specialdays.jsx';
 import { refreshAlerts } from './alerts.js';
 import { hasReturned } from './supabase.js';
 
+// Pages anyone can open from a WhatsApp link, with no account: the family vote, and the cook's menu read aloud.
+const PUBLIC_PAGES = ['vote', 'listen'];
 const isGuest = () => { try { return localStorage.getItem('ballava.guest') === '1'; } catch { return false; } };
 // The sign-in page (#/login: "Add another account", or after an admin signs out) starts this tab with no account, even
 // when some are signed in on this browser: they're listed there, one tap away.
@@ -191,11 +194,12 @@ export default function App() {
   const log = useMemo(() => history.map(h => ({ ...h, date: h.date || dayKey(h.at), slot: h.slot || slotNow(h.at) })), [history]);
   // What the family knows, sent along whenever the Python brain is asked something.
   // sundaySpecial: biryani, puri bhaji and other special dishes on Sunday mornings and afternoons (on unless switched off).
+  // seasonal and city: dishes for the season and the city's weather (Settings -> Season and weather).
   const family = useMemo(() => ({ pantry, members, history, pins, aiRecipes, savedDishes, occasions, fastDays: prefs.fastDays, notKept: prefs.notKept,
-    sundaySpecial: prefs.sundaySpecial !== false }),
-  [pantry, members, history, pins, aiRecipes, savedDishes, occasions, prefs.fastDays, prefs.notKept, prefs.sundaySpecial]);
+    sundaySpecial: prefs.sundaySpecial !== false, seasonal: prefs.seasonal !== false, city: prefs.city || '' }),
+  [pantry, members, history, pins, aiRecipes, savedDishes, occasions, prefs.fastDays, prefs.notKept, prefs.sundaySpecial, prefs.seasonal, prefs.city]);
   // Who fasts in the next month (weekly fasts, fasting festivals and chosen days), worked out by Python.
-  const fastInfo = useBrain('fasts', { ...family, festivals: catalog.festivals }, auth.checked && hasCatalog() && route[0] !== 'vote');
+  const fastInfo = useBrain('fasts', { ...family, festivals: catalog.festivals }, auth.checked && hasCatalog() && !PUBLIC_PAGES.includes(route[0]));
   const fasts = fastInfo.data?.fasts || null;
   // "Fasting today" used to stay ticked for ever. It's now a choice for one day, so yesterday's fast ends by itself.
   useEffect(() => {
@@ -208,7 +212,7 @@ export default function App() {
 
   // 🎉 A birthday, anniversary, puja or exam days (Family) are said once a week before, and once on the day. The Dashboard keeps a card.
   useEffect(() => {
-    if (!auth.checked || route[0] === 'vote') return;
+    if (!auth.checked || PUBLIC_PAGES.includes(route[0])) return;
     const today = dayKey();
     const told = prefs.daysTold || {};
     const said = e => `${e.key}:${e.days ? 'soon' : 'day'}`;
@@ -279,6 +283,7 @@ export default function App() {
   // Moving to another screen closes the AI window; the old #/ask address opens it.
   useEffect(() => { setChatOpen(screen === 'ask'); }, [screen, param]);
   if (screen === 'vote') return <Vote group={param} choice={extraParam} />;
+  if (screen === 'listen') return <Listen code={param} />;
 
   if (!auth.checked) return <div className="splash"><span className="brand-mark">B</span></div>;
   if ((!auth.user && !guest) || screen === 'login') {

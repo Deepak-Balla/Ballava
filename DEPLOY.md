@@ -88,6 +88,10 @@ A free Render app sleeps after 15 minutes without visitors, and takes up to a mi
 
 A short daily message on the family's phones: food about to go off, staples running low, special days. On your computer, run `.venv\Scripts\python manage.py vapid_keys`. In Render, **Environment**, add `VAPID_PRIVATE_KEY` with the value it printed, and `VAPID_SUBJECT` as `mailto:` and your email (push services use it if something's wrong). Save; Render restarts the app. Then in the app: **Settings → 🔔 Phone alerts**. Keep the key: a new one means everyone turns alerts on again. More in the README, "Phone alerts".
 
+## 8. Weather picks (nothing to do)
+
+Families who pick their city in **Settings → 🌦️ Season and weather** get pakodas on rainy days and coolers on hot ones. The weather comes from [Open-Meteo](https://open-meteo.com), with no key or account. Its free service is for non-commercial use: if you run Ballava as a business, take one of its paid plans and add `WEATHER_URL` in Render's **Environment** as `https://customer-api.open-meteo.com/v1/forecast?apikey=` followed by your key. To turn the weather off, add `WEATHER_URL` with the value `off`. More in the README, "Seasonal and weather picks".
+
 ## What free doesn't include
 
 - **Backups.** Supabase's free plan has none. Every week or so, set `DATABASE_URL` as in step 3, run `.venv\Scripts\python manage.py export_data backup.json`, and keep the file somewhere private.

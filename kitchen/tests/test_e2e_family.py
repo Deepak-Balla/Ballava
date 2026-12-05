@@ -146,11 +146,104 @@ def test_groceries_for_the_plan(page):
     assert re.search(r'\n- .+ \(\d', wa), wa
 
 
-def test_menu_for_the_cook_in_hindi(page):
+def test_menu_for_the_cook_in_hindi(page, device):
     tab(page, 'Plan')
-    link = page.get_by_role('link', name='Share on WhatsApp')
+    card = page.locator('.cook-menu')
+    link = card.get_by_role('link', name='Share on WhatsApp')
     link.wait_for()
     assert 'आज का मेन्यू' in unquote(link.get_attribute('href'))
+    expect(card.locator('.menu-preview')).to_contain_text('नाश्ता:')
+    card.get_by_role('button', name='Tomorrow').click()
+    expect(card.locator('.menu-preview')).to_contain_text('कल का मेन्यू')
+    # The message ends with a link that reads the menu aloud on the cook's phone, in Hindi, with no account.
+    text = whatsapp_text(link)
+    assert 'कल का मेन्यू' in text and '🔊 सुनने के लिए दबाएँ: ' in text, text
+    listen = re.search(r'https?://\S+/#/listen/[\w-]+', text).group(0)
+    cook = device()
+    cook.goto(listen)
+    cook.get_by_role('heading', name='कल का मेन्यू').wait_for()
+    cook.get_by_role('button', name='🔊 सुनें').wait_for()
+    cook.locator('.listen-text', has_text='नाश्ता:').wait_for()
+    snap(cook, '48-cook-listens')
+    cook.goto(listen[:-12])
+    cook.get_by_role('alert').get_by_text('यह लिंक काम नहीं कर रहा').wait_for()
+    cook.context.close()
+    # Families who'd rather not send the link can leave it out.
+    card.get_by_label(re.compile('tap-to-listen link')).uncheck()
+    assert '#/listen/' not in whatsapp_text(link)
+    card.get_by_label(re.compile('tap-to-listen link')).check()
+
+
+def open_meteo(days):
+    return {'daily': {'time': list(days), 'temperature_2m_max': [29] * len(days), 'temperature_2m_min': [24] * len(days),
+                      'precipitation_sum': [18.0] * len(days), 'precipitation_probability_max': [90] * len(days), 'weather_code': [63] * len(days)}}
+
+
+def test_rain_in_your_city_brings_pakodas_and_the_week_gets_a_report(page, site, settings_module, monkeypatch):
+    from kitchen import weather
+    today = timezone.localdate()
+    rainy_week = [f'{today + timedelta(days=d):%Y-%m-%d}' for d in range(-1, 8)]
+    monkeypatch.setattr(settings_module, 'WEATHER_URL', 'https://weather.test/v1/forecast')
+    monkeypatch.setattr(weather, '_kept', {})
+    monkeypatch.setattr(weather, '_get', lambda url: open_meteo(rainy_week))
+    page.goto(site + '#/settings')
+    page.reload()  # the city list comes with the recipe book
+    page.get_by_role('heading', name='🌦️ Season and weather').wait_for()
+    # 📍 Use my location: the phone says where it is, and picks the nearest city itself; only the city is saved.
+    city = page.get_by_role('combobox', name=re.compile('Your city'))
+    page.context.grant_permissions(['geolocation'])
+    page.context.set_geolocation({'latitude': 13.01, 'longitude': 80.21})  # a Chennai suburb
+    page.get_by_role('button', name='📍 Use my location').click()
+    page.get_by_role('status').get_by_text('📍 Found you near Chennai.').wait_for()
+    expect(city).to_have_value('chennai')
+    snap(page, '52-use-my-location')
+    tab(page, 'Plan')
+    page.locator('.plan-day .pill.weather', has_text='Rain likely').first.wait_for()
+    page.locator('.weather-idea', has_text='with chai').first.wait_for()
+    snap(page, '49-rainy-plan')
+    page.goto(site + '#/dashboard')
+    card = page.locator('.season-card')
+    card.get_by_role('heading', name='🌧️ Rain today: something hot and crisp').wait_for()
+    card.get_by_text('Chennai: Rain likely').wait_for()
+    card.get_by_text('For a rainy day').first.wait_for()
+    card.scroll_into_view_if_needed()
+    snap(page, '50-rainy-dashboard')
+    page.locator('.report-card').get_by_role('heading', name="🥗 Your family's week").wait_for()
+    page.goto(site + '#/settings')
+    # Location not allowed: it says so, and the list still works.
+    page.context.clear_permissions()
+    page.get_by_role('button', name='📍 Use my location').click()
+    page.get_by_role('status').get_by_text(re.compile("Location is turned off|Couldn't find where you are")).wait_for()
+    city.select_option('')
+
+
+def test_a_week_of_meals_makes_a_report_to_share(device, site):
+    phone = device()
+    phone.goto(site)
+    phone.get_by_role('button', name='Continue without an account').click()
+    phone.get_by_role('button', name='Try with a sample kitchen').click()
+    phone.get_by_text('Cook now').wait_for()
+    # A week in the food diary: aloo paratha three mornings running, greens once, a sweet.
+    now = timezone.localtime()
+    meals = [(0, 'breakfast', 'aloo_paratha', 'Aloo Paratha'), (1, 'breakfast', 'aloo_paratha', 'Aloo Paratha'),
+             (2, 'breakfast', 'aloo_paratha', 'Aloo Paratha'), (1, 'lunch', 'palak_paneer', 'Palak Paneer'),
+             (2, 'lunch', 'dal_tadka', 'Dal Tadka'), (3, 'dinner', 'gajar_halwa', 'Gajar Halwa')]
+    history = [{'id': f'w{i}', 'recipeId': rid, 'name': name, 'date': f'{now - timedelta(days=d):%Y-%m-%d}', 'slot': slot,
+                'at': int((now - timedelta(days=d)).timestamp() * 1000), 'rating': None, 'saved': []}
+               for i, (d, slot, rid, name) in enumerate(meals)]
+    phone.evaluate("h => localStorage.setItem('ballava.history', JSON.stringify(h))", history)
+    phone.reload()
+    tab(phone, 'Dashboard')
+    card = phone.locator('.report-card')
+    card.get_by_role('heading', name="🥗 Your family's week").wait_for()
+    expect(card.locator('.report-row', has_text='Leafy greens')).to_contain_text('1 of 7 days')
+    card.get_by_text('🔁 Aloo Paratha: 3 times').wait_for()
+    card.locator('.report-tip', has_text='Add leafy greens on 3 more days').wait_for()
+    text = whatsapp_text(card.get_by_role('link', name='Share on WhatsApp'))
+    assert 'Our week at the table' in text and '🥬 Leafy greens: 1 of 7 days' in text and 'Aloo Paratha: 3 times' in text, text
+    card.scroll_into_view_if_needed()
+    snap(phone, '51-weekly-report')
+    phone.context.close()
 
 
 def test_one_meal_many_plates(page, site):

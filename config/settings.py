@@ -200,5 +200,11 @@ VAPID_PRIVATE_KEY = '' if TESTING else os.environ.get('VAPID_PRIVATE_KEY', '').s
 VAPID_SUBJECT = os.environ.get('VAPID_SUBJECT', '').strip()
 REMINDER_HOUR = int(os.environ.get('REMINDER_HOUR', '9'))
 CRON_SECRET = '' if TESTING else os.environ.get('CRON_SECRET', '').strip()
+# Weather picks (kitchen/weather.py): a family that picks its city in Settings gets pakodas on a rainy day and coolers on
+# a hot one. The server asks Open-Meteo for that city's forecast (only the city's map position is sent) and keeps it for a
+# few hours. Open-Meteo's free service is for non-commercial use; WEATHER_URL can point at a paid plan. Empty or off = no weather.
+WEATHER_URL = '' if TESTING else os.environ.get('WEATHER_URL', 'https://api.open-meteo.com/v1/forecast').strip()
+if WEATHER_URL.lower() in ('0', 'off', 'no', 'false'):
+    WEATHER_URL = ''
 # Phone sign-in: OTP_DEV_MODE=1 shows the code on screen (your own computer only), or set the TWILIO_* values.
 OTP_DEV_MODE = env_flag('OTP_DEV_MODE') and DEBUG

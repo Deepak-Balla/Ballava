@@ -1,8 +1,9 @@
 """Tests for the planner (kitchen/planner.py): no repeats, family diets, weekly plans, dashboard."""
+import re
 from datetime import datetime, timedelta, timezone
 
 from kitchen.engine import ALL_RECIPES, RECIPE_BY_ID, household_check
-from kitchen import engine
+from kitchen import engine, i18n
 from kitchen.planner import (SLOTS, TIFFIN_IDS, add_days, assistant_reply, base_of, birthday_of, birthdays_on, dashboard, day_key, day_recipe_ids,
                              days_between, members_on, occasion_on, occasions_on,
                              fast_on, goal_score, groups_of, leftover_chains, mains_of, menu_message, normalize_log, plan_groceries,
@@ -317,9 +318,14 @@ def test_dashboard_praises_real_variety():
 def test_menu_for_the_cook_in_their_language():
     day = {'breakfast': 'idli', 'lunch': 'dal_tadka', 'dinner': 'mutton_curry', 'tiffins': {'Riya': 'veg_sandwich'}}
     hi = menu_message(day, lang='hi', members=[{'name': 'Sita', 'spice': 1}])
-    assert 'आज का मेन्यू' in hi and 'नाश्ता: Idli' in hi and 'Tiffin, Riya' in hi and 'Sita (Home-style Mutton Curry)' in hi
-    assert 'ఈ రోజు మెనూ' in menu_message(day, lang='te')
+    # All of it in the cook's language, dish names too, so it reads (and sounds) right: names of people stay as they are.
+    assert 'आज का मेन्यू' in hi and 'नाश्ता: इडली' in hi and 'टिफ़िन, Riya: वेज सैंडविच' in hi and 'Sita (घर जैसी मटन करी)' in hi
+    assert not re.search(r'Idli|Tiffin|Mutton', hi)
+    assert 'ఈ రోజు మెనూ' in menu_message(day, lang='te') and 'అల్పాహారం: ఇడ్లీ' in menu_message(day, lang='te')
     assert 'இன்றைய மெனு' in menu_message(day, lang='ta')
+    assert menu_message(day, lang='hi', tomorrow=True).startswith('कल का मेन्यू:')
+    assert menu_message({**day, 'sweet': 'gajar_halwa'}).splitlines()[4] == 'Sweet: Gajar ka Halwa'
+    assert i18n.current() == 'en', 'the request language is put back'
 
 
 def test_ask_ballava_answers_common_questions():

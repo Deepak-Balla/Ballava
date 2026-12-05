@@ -18,3 +18,8 @@ def test_privacy_policy_page(client, settings, monkeypatch):
     assert 'push service' not in html  # phone alerts are off on this server
     settings.VAPID_PRIVATE_KEY = 'set'
     assert 'push service' in client.get('/privacy').content.decode()
+    assert 'Open-Meteo' not in html  # weather is off on this server
+    assert "the menu travels inside the link itself" in html
+    settings.WEATHER_URL = 'https://api.open-meteo.com/v1/forecast'
+    html = client.get('/privacy').content.decode()
+    assert "Open-Meteo: the weather for the city you pick" in html and 'Your exact location is never sent' in html

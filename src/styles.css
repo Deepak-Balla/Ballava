@@ -939,3 +939,36 @@ details summary { cursor: pointer; font-weight: 600; margin-top: 8px; }
 .low-what small { font-size: .8rem; }
 .use-row { padding: 4px 0; }
 .use-row .use-dish { padding: 0; min-height: 0; font-size: .82rem; text-align: left; }
+
+/* Season and weather picks, the weekly report (src/season.jsx), the cook's menu and its listen page (Plan, src/screens/Listen.jsx) */
+.pill.weather { background: var(--blue-soft); color: var(--blue); }
+.pill.weather.hot { background: var(--red-soft); color: var(--bad-ink); }
+.pill.weather.rainy, .pill.weather.cold { background: var(--blue-soft); color: var(--blue); }
+.weather-idea { display: block; padding: 4px 0 0; min-height: 0; font-size: .84rem; text-align: left; }
+.season-picks { display: grid; gap: 8px; }
+.season-pick { display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; color: inherit; }
+.season-pick > span { display: grid; gap: 1px; min-width: 0; }
+.season-pick small { font-size: .8rem; }
+.report-rows { display: grid; gap: 6px; margin: 6px 0 10px; }
+.report-row { display: grid; grid-template-columns: minmax(110px, 1fr) auto minmax(80px, auto); align-items: center; gap: 10px; font-size: .92rem; }
+.report-row b { font-weight: 650; text-align: right; }
+.report-bar { display: inline-flex; gap: 3px; }
+.report-bar i { width: 14px; height: 14px; border-radius: 4px; background: var(--line); }
+.report-bar i.on { background: var(--green); }
+.report-bar i.on.low { background: var(--amber); }
+.warn-text { color: var(--warn-ink); }
+.report-tip { margin: 4px 0; }
+.cook-menu .menu-preview { white-space: pre-wrap; font: inherit; font-size: .92rem; background: var(--tip-bg); border: 1px solid var(--tip-line); border-radius: 12px;
+  padding: 10px 12px; margin: 10px 0; max-height: 220px; overflow: auto; }
+.listen-page .screen { max-width: 640px; margin: 0 auto; }
+.listen-card h1 { font-size: 1.6rem; margin: 0 0 14px; }
+.listen-controls { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.listen-play { font-size: 1.35rem; padding: 16px 30px; min-width: 200px; }
+.listen-slow { display: inline-flex; align-items: center; gap: 6px; font-size: 1.05rem; }
+.listen-text p { font-size: 1.3rem; line-height: 1.5; margin: 6px 0; }
+.listen-text hr { border: 0; border-top: 1px solid var(--hairline); margin: 12px 0; }
+.city-setting { display: grid; gap: 6px; }
+.city-setting select { max-width: 320px; }
+.city-row [role="status"] { flex-basis: 100%; }
+.note.good { background: linear-gradient(135deg, var(--green-soft), color-mix(in srgb, var(--green-soft) 50%, var(--card))); color: var(--green); }
+.city-setting select { min-height: 44px; border: 1.5px solid var(--line); border-radius: 12px; padding: 8px 12px; background: var(--card); color: inherit; }

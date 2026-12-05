@@ -12,7 +12,7 @@ import functools
 import re
 from datetime import date as Date, datetime, timedelta, timezone
 
-from . import dishnames, i18n, nutrition
+from . import dishnames, i18n, nutrition, seasons
 from .data.ingredients import ASSUMED, BY_ID
 from .data.rescue import RESCUES
 from .engine import (FLAVOURINGS, LIGHT_KCAL, PROTEIN_G, RECIPE_BY_ID, find_rescue, household_check, match_recipe, now_ms,
@@ -86,8 +86,8 @@ def normalize_log(history=(), tz=INDIA):
 # ---------------------------------------------------- what is in a dish
 AROMATICS = {'onion', 'tomato', 'garlic', 'ginger', *FLAVOURINGS}
 NOT_PROTEIN = {'peanuts', 'cashew'}
-GREENS = {'spinach', 'methi'}
-WHOLE_GRAINS = {'atta', 'oats', 'ragi', 'jowar', 'bajra', 'kuttu', 'samak', 'leftover_roti'}
+GREENS = {'spinach', 'methi', 'mustard_greens'}
+WHOLE_GRAINS = {'atta', 'oats', 'ragi', 'jowar', 'bajra', 'makki_atta', 'kuttu', 'samak', 'leftover_roti'}
 NOT_VEG = AROMATICS | {'potato', 'sweet_potato', 'sweet_corn'}
 BASES = {
     'rice': ['rice', 'leftover_rice', 'dosa_batter', 'poha'],
@@ -433,9 +433,10 @@ def _special_score(recipe, occasion):
 
 
 def recommend(pantry=(), members=(), ratings=None, log=(), pins=(), filters=None, slot=None, date=None, now=None,
-              extra_recipes=(), hidden=(), extra=None, only_vrat=False, fasting_applies=True, tz=INDIA, occasion=None):
+              extra_recipes=(), hidden=(), extra=None, only_vrat=False, fasting_applies=True, tz=INDIA, occasion=None, climate=None):
     """Best dishes for one meal on one day. Unlike suggest(), this also considers dishes you'd need to shop for.
-    `occasion` (from occasion_on) puts special dishes first on Sundays and birthdays."""
+    `occasion` (from occasion_on) puts special dishes first on Sundays and birthdays. `climate` (seasons.climate) brings
+    up dishes that suit the season and the day's weather."""
     ratings, filters = ratings or {}, filters or {}
     now = now or now_ms()
     date = date or day_key(now, tz)
@@ -443,6 +444,7 @@ def recommend(pantry=(), members=(), ratings=None, log=(), pins=(), filters=None
     soon_ids = [p['id'] for p in use_soon(pantry, now)]
     diners = list(members) if fasting_applies else [{**m, 'fasting': False} for m in members]
     weekday = weekday_of(date)
+    mood = seasons.mood(date, climate)
     out = []
     for recipe in recipes_from(extra_recipes, hidden):
         if slot and not fits_slot(recipe, slot):
@@ -468,14 +470,16 @@ def recommend(pantry=(), members=(), ratings=None, log=(), pins=(), filters=None
                     and (not slot or not p.get('slot') or p['slot'] == slot)), None)
         rating = ratings.get(recipe['id'])
         special, special_why = _special_score(recipe, occasion)
-        score = (coverage * 60 - len(m['majorMissing']) * 8 + len(m['usesSoon']) * 15 + m['optionalHave'] + special
+        season, season_why = seasons.score(recipe, mood)
+        season_why = season_why if season > 0 else None
+        score = (coverage * 60 - len(m['majorMissing']) * 8 + len(m['usesSoon']) * 15 + m['optionalHave'] + special + season
                  + ((rating - 3) * 6 if rating else 0) + goal['bonus'] - rep['penalty'] + _hash(date + recipe['id']) % 9 + (200 if pin else 0))
         if 'vrat' in recipe['tags'] and not filters.get('vrat'):
             if only_vrat:
                 score += 10 if ((recipe.get('nutrition') or {}).get('kcal') or 0) >= 180 else 0  # a meal, not just a side
             elif not any(m.get('fasting') for m in diners):
                 score -= 20 if slot in ('lunch', 'dinner') else 8
-        why = [special_why] if special_why else []
+        why = [w for w in (special_why, season_why) if w]
         if only_vrat:
             why.append(i18n.t('Good for your fast'))
         if pin:
@@ -487,7 +491,8 @@ def recommend(pantry=(), members=(), ratings=None, log=(), pins=(), filters=None
             why.append(i18n.t('Your family rated this highly'))
         if not m['majorMissing']:
             why.append(i18n.t('You have everything'))
-        out.append({'recipe': recipe, **m, 'coverage': coverage, 'score': score, 'why': why[:3], 'repeat': rep, 'notes': house['notes']})
+        out.append({'recipe': recipe, **m, 'coverage': coverage, 'score': score, 'why': why[:3], 'repeat': rep, 'notes': house['notes'],
+                    'seasonal': season_why})
     out.sort(key=lambda r: (-r['score'], r['recipe']['time']))
     return out
 
@@ -934,34 +939,47 @@ def lighter_swap(dishes, extra=None, members=(), extra_recipes=(), hidden=()):
 
 # ---------------------------------------------------- sharing with a house cook
 MENU_WORDS = {
-    'en': {'hello': "Today's menu", 'breakfast': 'Breakfast', 'lunch': 'Lunch', 'dinner': 'Dinner', 'note': 'Special portions'},
-    'hi': {'hello': 'आज का मेन्यू', 'breakfast': 'नाश्ता', 'lunch': 'दोपहर का खाना', 'dinner': 'रात का खाना', 'note': 'खास ध्यान दें'},
-    'te': {'hello': 'ఈ రోజు మెనూ', 'breakfast': 'అల్పాహారం', 'lunch': 'మధ్యాహ్న భోజనం', 'dinner': 'రాత్రి భోజనం', 'note': 'ప్రత్యేక గమనిక'},
-    'ta': {'hello': 'இன்றைய மெனு', 'breakfast': 'காலை உணவு', 'lunch': 'மதிய உணவு', 'dinner': 'இரவு உணவு', 'note': 'சிறப்பு குறிப்பு'},
+    'en': {'hello': "Today's menu", 'tomorrow': "Tomorrow's menu", 'breakfast': 'Breakfast', 'lunch': 'Lunch', 'dinner': 'Dinner',
+           'note': 'Special portions', 'listen': 'Tap to listen'},
+    'hi': {'hello': 'आज का मेन्यू', 'tomorrow': 'कल का मेन्यू', 'breakfast': 'नाश्ता', 'lunch': 'दोपहर का खाना', 'dinner': 'रात का खाना',
+           'note': 'खास ध्यान दें', 'listen': 'सुनने के लिए दबाएँ'},
+    'te': {'hello': 'ఈ రోజు మెనూ', 'tomorrow': 'రేపటి మెనూ', 'breakfast': 'అల్పాహారం', 'lunch': 'మధ్యాహ్న భోజనం', 'dinner': 'రాత్రి భోజనం',
+           'note': 'ప్రత్యేక గమనిక', 'listen': 'వినడానికి నొక్కండి'},
+    'ta': {'hello': 'இன்றைய மெனு', 'tomorrow': 'நாளைய மெனு', 'breakfast': 'காலை உணவு', 'lunch': 'மதிய உணவு', 'dinner': 'இரவு உணவு',
+           'note': 'சிறப்பு குறிப்பு', 'listen': 'கேட்க தொடவும்'},
 }
 
 
-def menu_message(day, lang='en', members=(), extra=None):
+def menu_message(day, lang='en', members=(), extra=None, tomorrow=False):
+    """The day's menu for a house cook, all in the cook's language (dish names too), for WhatsApp and for reading aloud."""
     w = MENU_WORDS.get(lang, MENU_WORDS['en'])
     day = day or {}
-    lines, notes = [w['hello'] + ':'], []
-    if day.get('fastFor') == 'all':
-        lines.append('Vrat' + (f" ({day['festival']})" if day.get('festival') else ''))
-    for s in SLOTS:
-        r = day.get(s) and lookup(day[s], extra)
-        if not r:
-            continue
-        lines.append(f"{w[s]}: {r['name']}")
-        notes.extend(f"{p['who']} ({r['name']}): {' '.join(p['tips'])}" for p in plates_for(r, members))
-    for who, id_ in (day.get('tiffins') or {}).items():
-        if r := lookup(id_, extra):
-            lines.append(f"Tiffin, {who}: {r['name']}")
-    vrat = [f"{w[s]} {r['name']}" for s in SLOTS if (r := lookup((day.get('vrat') or {}).get(s), extra))]
-    if vrat:
-        lines.append(f"Vrat, {day.get('fastFor')}: {', '.join(vrat)}")
-    if notes:
-        lines.extend(['', w['note'] + ':', *notes[:6]])
-    return '\n'.join(lines)
+    token = i18n.use(lang)
+    try:
+        t = i18n.t
+        name = lambda r: i18n.dish(r['id'], r['name'])  # noqa: E731
+        lines, notes = [w['tomorrow' if tomorrow else 'hello'] + ':'], []
+        if day.get('fastFor') == 'all':
+            lines.append(t('Vrat') + (f" ({t(day['festival'])})" if day.get('festival') else ''))
+        for s in SLOTS:
+            r = day.get(s) and lookup(day[s], extra)
+            if not r:
+                continue
+            lines.append(f"{w[s]}: {name(r)}")
+            notes.extend(f"{p['who']} ({name(r)}): {' '.join(p['tips'])}" for p in plates_for(r, members))
+        if (r := lookup(day.get('sweet'), extra)):
+            lines.append(t('Sweet: {dish}', dish=name(r)))
+        for who, id_ in (day.get('tiffins') or {}).items():
+            if r := lookup(id_, extra):
+                lines.append(t('Tiffin, {who}: {dish}', who=who, dish=name(r)))
+        vrat = [f"{w[s]} {name(r)}" for s in SLOTS if (r := lookup((day.get('vrat') or {}).get(s), extra))]
+        if vrat:
+            lines.append(t('Vrat, {who}: {dishes}', who=day.get('fastFor'), dishes=', '.join(vrat)))
+        if notes:
+            lines.extend(['', w['note'] + ':', *notes[:6]])
+        return '\n'.join(lines)
+    finally:
+        i18n.done(token)
 
 
 # ---------------------------------------------------- Ask Ballava

@@ -12,6 +12,7 @@ import { TodayCard, DEMO } from './Home.jsx';
 import { FestivalCard } from '../fasting.jsx';
 import { SpecialDaysCard } from '../specialdays.jsx';
 import { RunningLowCard, UseSoonRows, useStock } from '../stock.jsx';
+import { SeasonCard, WeeklyReport } from '../season.jsx';
 import { VoteResults, ballotOf, useBallots } from '../votes.jsx';
 
 
@@ -95,6 +96,7 @@ function Welcome(ctx) {
             </section>
           )}
           <RunningLowCard ctx={ctx} stock={stock.data} />
+          <SeasonCard ctx={ctx} />
         </div>
       )}
     </>
@@ -145,7 +147,8 @@ function MealKcal({ meal, ai, setHistory, notify }) {
   );
 }
 
-function Overview({ history, setHistory, aiRecipes, plan, members, prefs, setPrefs, savedDishes, pantry, notify, aiStatus }) {
+function Overview(ctx) {
+  const { history, setHistory, aiRecipes, plan, members, prefs, setPrefs, savedDishes, pantry, notify, aiStatus } = ctx;
   const [days, setDays] = useState(7);
   const [editGoal, setEditGoal] = useState(false);
   const goal = Number(prefs.kcalGoal) || DEFAULT_GOAL;
@@ -196,6 +199,8 @@ function Overview({ history, setHistory, aiRecipes, plan, members, prefs, setPre
         <div><span aria-hidden="true">🧺</span><b>{pantry.length}</b><small>{t("in your kitchen")}</small></div>
       </div>
       </div>
+
+      <WeeklyReport ctx={ctx} />
 
       <section className="card span-2">
         <div className="row between"><h3>{t("🔥 Calories per day")}</h3><span className="muted small">{t('goal line {kcal}', { kcal: fmt(goal) })}</span></div>

@@ -3,8 +3,18 @@ import { useEffect, useState } from 'react';
 import { tabAccount, pinAccount, storeKey } from './account.js';
 import { currentLang, t } from './i18n.js';
 
-// Voices and speech recognition in the app's language.
-export const speechLang = () => ({ hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN' })[currentLang()] || 'en-IN';
+// Voices and speech recognition in the app's language (or another one: the cook's menu is read in the cook's).
+export const speechLang = (code = currentLang()) => ({ hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN' })[code] || 'en-IN';
+
+// The phone's voice for a language ('hi-IN'), or null if it has none. Phones load their voices a moment after the page.
+export function voiceFor(locale) {
+  try {
+    const voices = speechSynthesis.getVoices();
+    const want = locale.toLowerCase(), base = want.split('-')[0];
+    const tag = v => v.lang.replace('_', '-').toLowerCase();
+    return voices.find(v => tag(v) === want) || voices.find(v => tag(v).split('-')[0] === base) || null;
+  } catch { return null; }
+}
 
 // State that survives a page reload (saved in this browser only).
 export function useStored(key, initial) {
@@ -52,17 +62,29 @@ export function listenOnce(onText, onEnd) {
 let speakingUntil = 0;
 let voiceRate = 0.95; // Settings → Cooking → Voice speed
 export const setVoiceRate = rate => { voiceRate = Number(rate) || 0.95; };
-export function speak(text) {
+export function speak(text, options) { speakLines([text], options); }
+
+/** Read lines one after another (one long text gets cut off on some phones). `lang`: 'hi', 'te'... (default: the app's);
+ * `rate`: the speed (default: Settings -> Voice speed); `onEnd` after the last line (or when stopped). */
+export function speakLines(lines, { lang, rate, onEnd } = {}) {
   try {
-    if (!('speechSynthesis' in window)) return;
+    if (!('speechSynthesis' in window)) { onEnd?.(); return; }
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = speechLang();
-    u.rate = voiceRate;
-    speakingUntil = Date.now() + 60000; // until it finishes (or a minute, if the browser never says)
-    u.onend = u.onerror = () => { speakingUntil = Date.now() + 1200; }; // the tail of our voice can still arrive
-    speechSynthesis.speak(u);
-  } catch { /* ignore */ }
+    const locale = speechLang(lang);
+    const voice = lang ? voiceFor(locale) : null; // another language than the app's: pick its voice, or the phone may use the app's
+    const parts = lines.map(l => String(l || '').trim()).filter(Boolean);
+    speakingUntil = Date.now() + 60000 * Math.max(1, parts.length); // until it finishes (or a while, if the browser never says)
+    parts.forEach((line, i) => {
+      const u = new SpeechSynthesisUtterance(line);
+      u.lang = locale;
+      if (voice) u.voice = voice;
+      u.rate = rate || voiceRate;
+      if (i === parts.length - 1) u.onend = () => { speakingUntil = Date.now() + 1200; onEnd?.(); }; // the tail of our voice can still arrive
+      u.onerror = () => { speakingUntil = Date.now() + 1200; if (i === parts.length - 1) onEnd?.(); };
+      speechSynthesis.speak(u);
+    });
+    if (!parts.length) onEnd?.();
+  } catch { onEnd?.(); }
 }
 export function stopSpeaking() { try { speechSynthesis.cancel(); speakingUntil = Math.min(speakingUntil, Date.now() + 600); } catch { /* ignore */ } }
 export const isSpeaking = () => Date.now() < speakingUntil || (typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking);

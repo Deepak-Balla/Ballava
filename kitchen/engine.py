@@ -281,7 +281,7 @@ def use_soon(pantry, now=None, within=2):
 # ------------------------------------------------------------------ fasting
 # What most families eat on a fast (phalahar). Customs differ, so this only decides which AI recipes count as vrat dishes.
 VRAT_OK = {'potato', 'sweet_potato', 'pumpkin', 'bottle_gourd', 'raw_banana', 'cucumber', 'tomato', 'lemon', 'green_chilli', 'ginger', 'coriander',
-           'curry_leaves', 'mint', 'banana', 'apple', 'mango', 'papaya', 'orange', 'grapes', 'pomegranate', 'guava', 'watermelon',
+           'curry_leaves', 'mint', 'banana', 'apple', 'mango', 'raw_mango', 'papaya', 'orange', 'grapes', 'pomegranate', 'guava', 'watermelon',
            'pineapple', 'strawberry', 'pear', 'avocado', 'kiwi', 'milk', 'curd', 'paneer', 'butter', 'ghee', 'cream', 'sabudana', 'samak',
            'kuttu', 'rajgira', 'singhara', 'makhana', 'peanuts', 'cashew', 'cumin', 'black_pepper', 'cardamom', 'coconut', 'coconut_milk', 'sesame',
            'sugar', 'jaggery', 'salt', 'oil', 'water'}
