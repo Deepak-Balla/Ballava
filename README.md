@@ -8,6 +8,7 @@ Ballava is a web app that runs in any browser and installs on a phone like a nor
 - **family vote on WhatsApp**: one link with the days and meals you choose; the family votes on one page, and the results show in the app
 - **fasting days**: pick a day, a weekly fast or a festival, and the plan, swaps, votes, Cook screen and Chef recommend fasting (vrat) dishes
 - **Sunday specials and birthdays**: biryani, puri bhaji, paneer and other special dishes for Sunday breakfast and lunch; add a date of birth in Family and Ballava reminds you a week before and plans a special menu with a sweet for the day
+- **order the shopping list from Blinkit, Zepto or BigBasket**: each item opens in the app, already searched, so you add it to the cart without typing (or share the list on WhatsApp)
 - remembers what's in your kitchen and warns you before things spoil. Anything you type or photograph is kept, even items Ballava doesn't know yet (they're marked "your own"; recipes don't count them until an admin adds them)
 - suggests dishes from what you already have (126 everyday recipes, mostly Indian)
 - understands family needs: veg, Jain, no onion or garlic, diabetic, fasting, allergies, spice level, age and health goals
@@ -319,6 +320,12 @@ There are three ways to fast, and all of them change what Ballava recommends for
 When everyone fasts, breakfast, lunch and dinner are fasting (vrat) dishes; when some do, they get their own three dishes and the others eat as usual. Swapping a meal, the family vote, the Cook screen, groceries, the cook's menu, Recipe Studio and Chef all follow. If a day is already planned, choosing to fast changes that day only, and calling the fast off brings the usual meals back. When a fasting festival is added after you planned, the day shows **Plan fasting meals**, so nothing you planned is replaced without asking.
 
 The 24 fasting dishes use no grains, dals, onion or garlic (sabudana, samak, kuttu, rajgira, makhana, potato, fruit, milk and so on). Families keep fasts differently, so skip what yours avoids. Fasting isn't right for everyone: check with a doctor if you're pregnant, diabetic or on medicine.
+
+## Ordering the shopping list online
+
+In **List**, under **🛒 Order online**, pick the app you use: **Blinkit**, **Zepto** or **BigBasket** (Ballava remembers it). Each item then has a **Blinkit ↗** button: it opens Blinkit (the app if it's on the phone, its website otherwise) with that item already searched. Add it to your cart there, come back, and tap the next one; items you've opened get a ✓. When the order arrives, tick the items and tap **I bought the ticked items** to move them into your kitchen.
+
+Why not fill the cart in one go? None of these apps lets another app put things in your cart, so Ballava does the next best thing: no typing, one tap per item. The search addresses live in `src/shops.js`; if a store changes its website, fix it there. (Swiggy Instamart does let approved partners build a cart, through its MCP service at mcp.swiggy.com; that needs an application to Swiggy.) Only the item's name goes to the store, and only when you tap.
 
 ## Sunday specials and birthdays
 

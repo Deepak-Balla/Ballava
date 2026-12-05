@@ -48,6 +48,8 @@ export const ingredient = id => byId.ingredients[id];
 const pretty = id => { const s = String(id).replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
 export const ingName = id => tIngredient(id, byId.ingredients[id]?.name || pretty(id));
 export const isOwnItem = id => !byId.ingredients[id];
+// The English name, whatever the app's language: what grocery apps search best.
+export const englishName = id => byId.ingredients[id]?.name || pretty(id);
 // What to say about items added to the kitchen that aren't in Ballava's list (no full stop at the end). A signed-in
 // family's kitchen is saved to their account, and the server asks the admins to add them (kitchen/missing.py).
 export function newToBallava(ids) {
