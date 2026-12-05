@@ -191,5 +191,14 @@ DATA_RETENTION_DAYS = int(os.environ.get('DATA_RETENTION_DAYS', '180'))
 # Shown on the privacy policy (/privacy): who runs Ballava, and an email for questions about personal data.
 SITE_OWNER = os.environ.get('SITE_OWNER', '').strip()
 PRIVACY_CONTACT = os.environ.get('PRIVACY_CONTACT', '').strip()
+
+# Phone alerts (Web Push): food about to go off, staples running low, special days. Make the key with
+# `python manage.py vapid_keys`. Empty = no phone alerts. VAPID_SUBJECT is how push services can reach you
+# (mailto:you@example.com or your site's https address). Alerts go out once a day from REMINDER_HOUR (the family's own
+# time); CRON_SECRET lets a scheduler call /api/cron/reminders (README: "Phone alerts").
+VAPID_PRIVATE_KEY = '' if TESTING else os.environ.get('VAPID_PRIVATE_KEY', '').strip()
+VAPID_SUBJECT = os.environ.get('VAPID_SUBJECT', '').strip()
+REMINDER_HOUR = int(os.environ.get('REMINDER_HOUR', '9'))
+CRON_SECRET = '' if TESTING else os.environ.get('CRON_SECRET', '').strip()
 # Phone sign-in: OTP_DEV_MODE=1 shows the code on screen (your own computer only), or set the TWILIO_* values.
 OTP_DEV_MODE = env_flag('OTP_DEV_MODE') and DEBUG

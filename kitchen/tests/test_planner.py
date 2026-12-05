@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from kitchen.engine import ALL_RECIPES, RECIPE_BY_ID, household_check
 from kitchen import engine
 from kitchen.planner import (SLOTS, TIFFIN_IDS, add_days, assistant_reply, base_of, birthday_of, birthdays_on, dashboard, day_key, day_recipe_ids,
-                             days_between, occasion_on,
+                             days_between, members_on, occasion_on, occasions_on,
                              fast_on, goal_score, groups_of, leftover_chains, mains_of, menu_message, normalize_log, plan_groceries,
                              plan_week, plates_for, prep_for, prep_tonight, recommend, repeat_check, slot_now)
 
@@ -465,3 +465,60 @@ def test_no_birthday_sweet_for_a_diabetic_and_a_fast_comes_first():
     family = [{'name': 'Amma', 'fastWeekdays': [0]}, {'name': 'Dad', 'fastWeekdays': [0]}]
     day = plan_week(start=MONDAY, pantry=KITCHEN, now=NOW, members=family, fasts={SUNDAY: fast_on(SUNDAY, family)})[SUNDAY]
     assert all(is_vrat(day[s]) for s in SLOTS) and 'special' not in day
+
+
+# ---- the family's own days: anniversaries, a puja at home, exam days
+ANNIVERSARY = {'kind': 'anniversary', 'name': 'Amma & Appa', 'date': '2001-11-10', 'yearly': True}
+PUJA = {'kind': 'puja', 'name': 'Satyanarayan puja', 'date': WEDNESDAY, 'yearly': False, 'noOnionGarlic': True}
+EXAMS = {'kind': 'exam', 'name': '', 'date': add_days(MONDAY, 3), 'end': add_days(MONDAY, 4), 'who': ['Riya']}
+KIDS = [{'name': 'Amma'}, {'name': 'Riya', 'age': 'child', 'tiffin': True}]
+
+
+def uses_onion_or_garlic(id_):
+    return any(o in ('onion', 'garlic') for it in R[id_]['ingredients'] if not it['optional'] for o in it['options'])
+
+
+def test_an_anniversary_comes_every_year_with_special_dishes_and_a_sweet():
+    assert occasions_on('2026-11-10', [ANNIVERSARY]) == [ANNIVERSARY] and occasions_on('2000-11-10', [ANNIVERSARY]) == [], 'not before the wedding'
+    leap = {**ANNIVERSARY, 'date': '2004-02-29'}
+    assert occasions_on('2027-02-28', [leap]) and not occasions_on('2028-02-28', [leap]) and occasions_on('2028-02-29', [leap])
+    plan = plan_week(start=MONDAY, pantry=KITCHEN, now=NOW, members=KIDS, occasions=[ANNIVERSARY])
+    day = plan['2026-11-10']
+    assert day['occasion'] == {'kind': 'anniversary', 'name': 'Amma & Appa'} and all(is_special(day[s]) for s in SLOTS)
+    assert 'sweet' in R[day['sweet']]['tags']
+    rows = recommend(pantry=KITCHEN, slot='lunch', date='2026-11-10', now=NOW, occasion=occasion_on('2026-11-10', 'lunch', KIDS, True, [ANNIVERSARY]))
+    assert rows[0]['why'][0] == "For Amma & Appa's anniversary"
+    # A birthday on the same day comes first
+    assert occasion_on('2026-11-10', None, [{'name': 'Riya', 'dob': '2018-11-10'}], True, [ANNIVERSARY])['kind'] == 'birthday'
+
+
+def test_a_puja_day_has_no_onion_or_garlic_and_a_sweet_for_prasad():
+    plan = plan_week(start=MONDAY, pantry=KITCHEN, now=NOW, members=KIDS, occasions=[PUJA])
+    day = plan[WEDNESDAY]
+    assert day['occasion'] == {'kind': 'puja', 'name': 'Satyanarayan puja'} and day['sweet']
+    assert not any(uses_onion_or_garlic(i) for i in day_recipe_ids(day)), 'the meals, the lunchbox and the sweet'
+    assert any(uses_onion_or_garlic(plan[d][s]) for d in plan if d != WEDNESDAY for s in SLOTS), 'only that day'
+    assert all(m['noOnionGarlic'] for m in members_on(WEDNESDAY, KIDS, [PUJA])) and members_on(MONDAY, KIDS, [PUJA]) == KIDS
+    # A family that cooks onion and garlic on that puja day
+    kept = plan_week(start=MONDAY, pantry=KITCHEN, now=NOW, members=KIDS, occasions=[{**PUJA, 'noOnionGarlic': False}])
+    assert members_on(WEDNESDAY, KIDS, [{**PUJA, 'noOnionGarlic': False}]) == KIDS and kept[WEDNESDAY]['occasion']['kind'] == 'puja'
+    # Every year, if they keep it every year
+    assert occasions_on(add_days(WEDNESDAY, 365), [{**PUJA, 'yearly': True}]) and not occasions_on(add_days(WEDNESDAY, 365), [PUJA])
+
+
+def test_exam_days_get_lighter_meals_and_lunchboxes():
+    def kcal(i):
+        return (R[i].get('nutrition') or {}).get('kcal') or 0
+    plan = plan_week(start=MONDAY, pantry=KITCHEN, now=NOW, members=KIDS, occasions=[EXAMS])
+    plain = plan_week(start=MONDAY, pantry=KITCHEN, now=NOW, members=KIDS)
+    exam_days = [EXAMS['date'], EXAMS['end']]
+    for d in exam_days:
+        assert plan[d]['occasion'] == {'kind': 'exam', 'name': 'Riya'} and 'sweet' not in plan[d]
+        assert all(kcal(plan[d][s]) < 650 and not is_special(plan[d][s]) for s in SLOTS), {s: plan[d][s] for s in SLOTS}
+    assert sum(kcal(plan[d][s]) for d in exam_days for s in SLOTS) <= sum(kcal(plain[d][s]) for d in exam_days for s in SLOTS)
+    assert 'occasion' not in plan[add_days(MONDAY, 5)]
+    rows = recommend(pantry=KITCHEN, slot='dinner', date=EXAMS['date'], now=NOW, occasion=occasion_on(EXAMS['date'], 'dinner', KIDS, True, [EXAMS]))
+    assert 'Light for exam days' in rows[0]['why']
+    # Exam days on a Sunday: lighter meals, not the big Sunday lunch
+    sunday_exams = {**EXAMS, 'date': SUNDAY, 'end': SUNDAY}
+    assert occasion_on(SUNDAY, 'lunch', KIDS, True, [sunday_exams])['kind'] == 'exam'

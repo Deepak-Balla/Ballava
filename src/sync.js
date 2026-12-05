@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './lib.js';
 import { storeKey, setSpace, currentSpace, spaceFor, tabAccount } from './account.js';
 
-const KEYS = ['pantry', 'members', 'shopping', 'history', 'aiRecipes', 'filters', 'plan', 'pins', 'prefs', 'savedDishes'];
+const KEYS = ['pantry', 'members', 'shopping', 'history', 'aiRecipes', 'filters', 'plan', 'pins', 'prefs', 'savedDishes', 'occasions'];
 // The plain names that are a person's data (a guest's, or from before accounts were kept apart). Other plain names
 // (the recipe book, the voting id...) belong to the device.
 const PERSONAL = /^ballava\.(pantry|members|shopping|history|aiRecipes|filters|plan|pins|prefs|savedDishes|_versions|_dirty|chats|chat|brain\..+)$/;
@@ -47,7 +47,7 @@ const saveMeta = () => { write('_versions', sync.versions); write('_dirty', [...
 
 const ID_OF = {
   pantry: x => x.id, shopping: x => x.id, members: x => x.name,
-  history: x => x.id || `${x.at}:${x.name}`, pins: x => `${x.recipeId}:${x.weekday}`, savedDishes: x => x.id,
+  history: x => x.id || `${x.at}:${x.name}`, pins: x => `${x.recipeId}:${x.weekday}`, savedDishes: x => x.id, occasions: x => x.id,
 };
 
 // When two people changed the same thing, keep both sides. This device wins on the same item.

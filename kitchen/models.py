@@ -41,7 +41,7 @@ class Profile(models.Model):
 class FamilyData(models.Model):
     """One piece of a family's data, e.g. key='pantry'. `version` goes up on every save, so two phones
     editing at once can be detected and merged instead of one overwriting the other."""
-    KEYS = ['pantry', 'members', 'shopping', 'history', 'aiRecipes', 'filters', 'plan', 'pins', 'prefs', 'savedDishes']
+    KEYS = ['pantry', 'members', 'shopping', 'history', 'aiRecipes', 'filters', 'plan', 'pins', 'prefs', 'savedDishes', 'occasions']
     household = models.ForeignKey(Household, on_delete=models.CASCADE, related_name='data')
     key = models.CharField(max_length=20)
     value = models.JSONField()
@@ -344,3 +344,18 @@ class Housekeeping(models.Model):
 class CatalogStamp(models.Model):
     """Goes up whenever admins change content, so every server process reloads the recipe book."""
     value = models.PositiveIntegerField(default=0)
+
+
+class PushSubscription(models.Model):
+    """A phone or browser that asked for Ballava's alerts (Settings -> Phone alerts). `endpoint`, `p256dh` and `auth` are
+    what the browser gave (Web Push); `lang` and `tz` say how and when to word and send them. `told` remembers what was
+    already said ({'low:atta': '2026-12-05'}), so the same thing isn't repeated every day."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='push_subscriptions')
+    endpoint = models.URLField(max_length=1000, unique=True)
+    p256dh = models.CharField(max_length=200)
+    auth = models.CharField(max_length=100)
+    lang = models.CharField(max_length=5, default='en')
+    tz = models.IntegerField(default=-330)  # minutes, as the browser's getTimezoneOffset() gives: India is -330
+    told = models.JSONField(default=dict, blank=True)
+    last_sent_on = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)

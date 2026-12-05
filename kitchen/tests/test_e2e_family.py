@@ -81,13 +81,13 @@ def test_guest_data_moves_into_a_new_account(page):
 
 def test_family_profile_with_age_goals_tiffin_and_dislikes(page):
     more(page, 'Family')
-    page.get_by_placeholder('e.g. Amma').fill('Dadaji')
+    page.get_by_placeholder('e.g. Amma', exact=True).fill('Dadaji')
     page.get_by_label('Diabetic').check()
     page.get_by_label('Age group').select_option('senior')
     page.get_by_role('button', name='Low salt (BP)').click()
     page.get_by_role('button', name='Add member').click()
     page.get_by_text(re.compile('Added Dadaji')).wait_for()
-    page.get_by_placeholder('e.g. Amma').fill('Riya')
+    page.get_by_placeholder('e.g. Amma', exact=True).fill('Riya')
     page.get_by_label('Age group').select_option('child')
     page.get_by_label('Spice level').select_option('1')
     page.get_by_label(re.compile('Takes a tiffin')).check()
@@ -138,6 +138,12 @@ def test_groceries_for_the_plan(page):
     page.get_by_text(re.compile('to your shopping list')).wait_for()
     tab(page, 'List')
     page.locator('.shop-list li').first.wait_for()
+    # How much the week's plan needs, for this family, and for which dishes; the WhatsApp list says it too.
+    amount = page.locator('.shop-list .shop-amount').first
+    expect(amount).to_contain_text(re.compile(r'^about \S+ (g|kg|L|ml|pcs?|bunch(es)?|bottle|small pack)'))
+    expect(amount).to_contain_text(' · for ')
+    wa = unquote(page.get_by_role('link', name='Share list on WhatsApp').get_attribute('href'))
+    assert re.search(r'\n- .+ \(\d', wa), wa
 
 
 def test_menu_for_the_cook_in_hindi(page):
@@ -829,6 +835,29 @@ def test_a_birthday_is_remembered_a_week_before_with_a_special_menu(page):
     sunday = next(timezone.localdate() + timedelta(days=n) for n in range(7) if (timezone.localdate() + timedelta(days=n)).weekday() == 6)
     if sunday not in (soon, timezone.localdate()):  # a birthday or a fasting day comes first
         expect(page.locator('.pill', has_text='✨ Sunday special')).to_have_count(1)
+
+
+def test_exam_days_get_lighter_meals_and_the_kitchen_knows_whats_left(page):
+    start = timezone.localdate() + timedelta(days=2)
+    more(page, 'Family')
+    form = page.locator('.special-days')
+    form.get_by_role('group', name='Kind of day').get_by_role('button', name='📚 Exam days').click()
+    form.get_by_label('First day').fill(f'{start:%Y-%m-%d}')
+    form.get_by_label('Last day').fill(f'{start + timedelta(days=1):%Y-%m-%d}')
+    form.get_by_role('button', name='Riya', exact=True).click()
+    form.get_by_role('button', name='Add special day').click()
+    form.locator('.special-day', has_text='📚 Exams: Riya').wait_for()
+
+    tab(page, 'Plan')
+    row = page.locator('.birthday-row', has=page.get_by_role('heading', name='📚 Exam days: Riya'))
+    row.get_by_role('button', name='Plan lighter meals').click()
+    row.get_by_text('✨ Lighter meals are planned.').wait_for()
+    expect(page.locator('.plan-day .pill', has_text='📚 Exam days: Riya')).to_have_count(2)
+    snap(page, '47-exam-days')
+
+    # Staples that keep say about how much is left (kitchen/groceries.py), instead of "Keeps well".
+    tab(page, 'Kitchen')
+    page.locator('.pantry-list li', has_text='Atta').get_by_text(re.compile(r'^about [\d.]+ k?g left$')).wait_for()
 
 
 def test_every_screen_fits_a_phone(page, site):

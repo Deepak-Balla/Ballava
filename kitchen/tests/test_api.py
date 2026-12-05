@@ -107,6 +107,20 @@ def test_sunday_specials_and_birthdays_through_the_api(api):
     assert '2017' not in assistant.describe_member(1, body['members'][0]) and '11-11' not in assistant.describe_member(1, body['members'][0]),         'a date of birth never goes to the AI'
 
 
+def test_special_days_through_the_api(api):
+    puja = {'id': 'p1', 'kind': 'puja', 'name': 'Satyanarayan puja', 'date': '2026-11-11', 'noOnionGarlic': True}
+    junk = ['x', {'kind': 'party', 'date': '2026-11-12'}, {'kind': 'exam', 'date': 'soon'}, {'kind': 'exam', 'date': '2026-11-13', 'end': '2027-06-01', 'who': ['Riya', 5]}]
+    body = {'pantry': KITCHEN, 'start': '2026-11-09', 'members': [{'name': 'Amma'}, {'name': 'Riya', 'age': 'child'}], 'occasions': [puja, *junk]}
+    plan = api.post_json('brain/plan', body)[1]['plan']
+    assert plan['2026-11-11']['occasion'] == {'kind': 'puja', 'name': 'Satyanarayan puja'} and plan['2026-11-11']['sweet']
+    assert plan['2026-11-13']['occasion'] == {'kind': 'exam', 'name': 'Riya'}, 'a month of exams at most, and only real names'
+    no_onion = lambda i: not any(o in ('onion', 'garlic') for it in engine.RECIPE_BY_ID[i]['ingredients'] if not it['optional'] for o in it['options'])  # noqa: E731
+    ideas = api.post_json('brain/alternatives', {**body, 'plan': plan, 'date': '2026-11-11', 'slot': 'dinner'})[1]['options']
+    assert ideas and all(no_onion(o['id']) for o in ideas), 'swapping a puja-day meal keeps it without onion or garlic'
+    lunch = api.post_json('brain/alternatives', {**body, 'plan': {}, 'date': '2026-11-11', 'slot': 'lunch'})[1]['options']
+    assert lunch[0]['why'][0] == 'For the puja: Satyanarayan puja', 'special dishes first, when the week has not used them'
+
+
 def test_plan_uses_the_family_time_zone(api):
     # A phone in New York (UTC-5, offset +300) and one in India get their own "today".
     _, ny = api.post_json('brain/plan-info', {'plan': {}, 'tz': 300})

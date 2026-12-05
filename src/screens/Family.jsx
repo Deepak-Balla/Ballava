@@ -3,12 +3,78 @@ import { dayKey, getCatalog, WEEKDAYS } from '../catalog.js';
 import { api } from '../lib.js';
 import { Header, Empty, ingName } from '../ui.jsx';
 import { t, dayName } from '../i18n.js';
-import { birthdayText } from '../birthdays.jsx';
+import { birthdayText, occasionText } from '../specialdays.jsx';
 import { chosenFor, fastingActions } from '../fasting.jsx';
 
 const ALLERGIES = ['dairy', 'gluten', 'nuts', 'egg', 'seafood'];
 const blank = { name: '', diet: 'nonveg', jain: false, noOnionGarlic: false, diabetic: false, allergies: [], spice: 2, age: 'adult', goals: [], fastWeekdays: [], tiffin: false, likes: [], dislikes: [], dob: '' };
 const toggle = (list, v) => (list.includes(v) ? list.filter(x => x !== v) : [...list, v]);
+const KINDS = [['anniversary', '💍 Anniversary'], ['puja', '🙏 Puja at home'], ['exam', '📚 Exam days']];
+const blankDay = { kind: 'anniversary', name: '', date: '', end: '', who: [], noOnionGarlic: true, yearly: false };
+
+// Family → Special days: the family's own days. Ballava reminds you a week before and plans those days to suit
+// (kitchen/planner.py -> occasion_on). Shared with the family, like everything here, and never sent to the AI.
+function SpecialDays({ members, occasions, setOccasions, notify }) {
+  const [form, setForm] = useState(blankDay);
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const kids = members.filter(m => ['toddler', 'child', 'teen'].includes(m.age));
+  const people = kids.length ? kids : members;
+  function add(e) {
+    e.preventDefault();
+    if (!form.date) { notify(t("Please choose a date")); return; }
+    if (form.kind === 'exam' && members.length && !form.who.length) { notify(t("Choose who has exams")); return; }
+    const day = { id: Date.now().toString(36), kind: form.kind, name: form.kind === 'exam' ? '' : form.name.trim(), date: form.date };
+    if (form.kind === 'exam') Object.assign(day, { end: form.end && form.end >= form.date ? form.end : form.date, who: form.who });
+    if (form.kind === 'puja') Object.assign(day, { noOnionGarlic: form.noOnionGarlic, yearly: form.yearly });
+    setOccasions(list => [...list, day]);
+    notify(t("Added. Ballava reminds you a week before and plans that day's meals to suit."));
+    setForm({ ...blankDay, kind: form.kind });
+  }
+  return (
+    <section className="card form special-days" aria-labelledby="special-days">
+      <h3 id="special-days">{t("🎉 Special days")}</h3>
+      <p className="muted small">{t("Anniversaries, a puja at home, or exam days. Ballava reminds you a week before and plans the meals to suit: special dishes and a sweet, or lighter food for exams.")}</p>
+      {occasions.map(o => (
+        <div key={o.id} className="row between special-day">
+          <span>{occasionText(o)}</span>
+          <button type="button" className="btn link danger" onClick={() => setOccasions(list => list.filter(x => x.id !== o.id))} aria-label={t("Remove {name}", { name: occasionText(o) })}>{t("Remove")}</button>
+        </div>
+      ))}
+      <form onSubmit={add}>
+        <div className="chips wrap" role="group" aria-label={t("Kind of day")}>
+          {KINDS.map(([id, label]) => <button type="button" key={id} className={'chip' + (form.kind === id ? ' on' : '')} aria-pressed={form.kind === id} onClick={() => set('kind', id)}>{t(label)}</button>)}
+        </div>
+        {form.kind !== 'exam' && (
+          <label>{form.kind === 'anniversary' ? t("Whose (optional)") : t("Name of the puja (optional)")}
+            <input value={form.name} onChange={e => set('name', e.target.value)} placeholder={form.kind === 'anniversary' ? t("e.g. Amma & Appa") : t("e.g. Satyanarayan puja")} />
+          </label>
+        )}
+        <label>{form.kind === 'anniversary' ? t("Wedding date") : form.kind === 'exam' ? t("First day") : t("Date")}
+          <input type="date" value={form.date} min="1900-01-01" onChange={e => set('date', e.target.value)} />
+        </label>
+        {form.kind === 'exam' && (
+          <>
+            <label>{t("Last day")}<input type="date" value={form.end} min={form.date || undefined} onChange={e => set('end', e.target.value)} /></label>
+            {people.length > 0 && (
+              <fieldset><legend>{t("Who has exams")}</legend>
+                <div className="chips wrap">
+                  {people.map(m => <button type="button" key={m.name} className={'chip' + (form.who.includes(m.name) ? ' on' : '')} aria-pressed={form.who.includes(m.name)} onClick={() => set('who', toggle(form.who, m.name))}>{m.name}</button>)}
+                </div>
+              </fieldset>
+            )}
+          </>
+        )}
+        {form.kind === 'puja' && (
+          <div className="checks">
+            <label className="check"><input type="checkbox" checked={form.noOnionGarlic} onChange={e => set('noOnionGarlic', e.target.checked)} /> {t("No onion or garlic that day")}</label>
+            <label className="check"><input type="checkbox" checked={form.yearly} onChange={e => set('yearly', e.target.checked)} /> {t("Every year")}</label>
+          </div>
+        )}
+        <button className="btn primary" type="submit">{t("Add special day")}</button>
+      </form>
+    </section>
+  );
+}
 
 export default function Family(ctx) {
   const { members, setMembers, notify } = ctx;
@@ -129,6 +195,7 @@ export default function Family(ctx) {
           {editing !== null && <button type="button" className="btn link" onClick={() => { setForm(blank); setEditing(null); setLikes(''); setDislikes(''); }}>{t("Cancel")}</button>}
         </div>
       </form>
+      <SpecialDays members={members} occasions={ctx.occasions || []} setOccasions={ctx.setOccasions} notify={notify} />
       <p className="muted small">{t("Allergy matching is a helper, not a guarantee. Always check packaged ingredients' labels. Health goals only guide suggestions and are not medical advice, so please follow your doctor or dietitian.")}</p>
     </div>
   );

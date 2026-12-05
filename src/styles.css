@@ -369,6 +369,8 @@ button.plan-dish { display: flex; align-items: center; gap: 10px; }
 .birthday-row h3 { margin: 0 0 2px; }
 .birthday-row p { margin: 4px 0 8px; }
 .pill.birthday { background: var(--amber-soft); color: var(--warn-ink); }
+.special-days form { display: grid; gap: 10px; margin-top: 8px; }
+.special-day { padding: 6px 0; border-top: 1px solid var(--line); gap: 8px; }
 .link-card { display: block; width: 100%; border: 0; text-align: left; cursor: pointer; }
 .vote-box { background: var(--bg); border-radius: 10px; padding: 10px; margin-top: 8px; display: grid; gap: 6px; }
 .small-btn { font-size: .88rem; margin-top: 6px; }
@@ -926,3 +928,14 @@ details summary { cursor: pointer; font-weight: 600; margin-top: 8px; }
   .app.chat-open { padding-right: 420px; }
   .app.chat-open.no-nav { padding-right: 420px; }
 }
+
+/* Shopping amounts, running low, use it soon (src/stock.jsx) */
+.shop-what { display: grid; gap: 1px; }
+.shop-amount { font-size: .78rem; font-weight: 500; color: var(--muted); }
+.shop-list li.done .shop-amount { text-decoration: none; }
+.low-row { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--hairline); flex-wrap: wrap; }
+.low-row:first-of-type { border-top: 0; }
+.low-what { flex: 1 1 140px; display: grid; gap: 1px; }
+.low-what small { font-size: .8rem; }
+.use-row { padding: 4px 0; }
+.use-row .use-dish { padding: 0; min-height: 0; font-size: .82rem; text-align: left; }

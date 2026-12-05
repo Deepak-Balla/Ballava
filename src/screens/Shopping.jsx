@@ -1,12 +1,26 @@
 import React, { useState } from 'react';
 import { englishName, shoppingText } from '../catalog.js';
 import { Header, Empty, ingName } from '../ui.jsx';
-import { whatsappLink, api } from '../lib.js';
+import { whatsappLink, api, useBrain } from '../lib.js';
 import { t } from '../i18n.js';
 import { SHOPS, shopById } from '../shops.js';
+import { listNames } from '../fasting.jsx';
 
-export default function Shopping({ shopping, setShopping, addToShopping, addToPantry, notify, prefs, setPrefs }) {
+// "about 500 g · for Dal Tadka and Sambar": how much this week's plan needs (Python works it out for the family's size,
+// kitchen/groceries.py -> amounts), or what Ballava said to buy for a staple running low.
+function amountLine(a) {
+  if (!a?.amount) return '';
+  const n = a.dishes?.length || 0;
+  const what = n === 0 ? '' : n <= 2 ? t('for {dishes}', { dishes: listNames(a.dishes) }) : t('for {count} dishes this week', { count: n });
+  return [t('about {amount}', { amount: a.amount }), what].filter(Boolean).join(' · ');
+}
+
+export default function Shopping({ shopping, setShopping, addToShopping, addToPantry, notify, prefs, setPrefs, plan, members, aiRecipes }) {
   const [text, setText] = useState('');
+  const planned = Object.keys(plan || {}).length > 0;
+  const need = useBrain('shopping', { plan, members, aiRecipes, items: shopping.map(s => s.id) }, shopping.length > 0 && planned);
+  const fromPlan = need.data?.amounts || {};
+  const amountOf = s => (s.amount ? { amount: s.amount, grams: s.grams } : fromPlan[s.id]); // a staple running low says its own
   const shop = shopById(prefs.shopApp); // the grocery app the family orders from (Settings-like choice, kept in prefs)
   const [opened, setOpened] = useState([]); // items already opened in that app this visit, so you can see where you are
   const pickShop = id => { setPrefs(p => ({ ...p, shopApp: p.shopApp === id ? null : id })); setOpened([]); };
@@ -23,10 +37,11 @@ export default function Shopping({ shopping, setShopping, addToShopping, addToPa
   }
   const toggle = id => setShopping(shopping.map(s => (s.id === id ? { ...s, done: !s.done } : s)));
 
+  // Into the kitchen, with how much was bought, so Ballava can tell when it runs low. Something already there is restocked.
   function bought() {
-    const added = addToPantry(done.map(s => (s.shelfDays ? { id: s.id, shelfDays: s.shelfDays } : s.id)));
+    addToPantry(done.map(s => ({ id: s.id, shelfDays: s.shelfDays, grams: amountOf(s)?.grams, restock: true })));
     setShopping(open);
-    notify(t("Moved {count} item(s) into your kitchen", { count: added.length }));
+    notify(t("Moved {count} item(s) into your kitchen", { count: done.length }));
   }
 
   return (
@@ -40,7 +55,9 @@ export default function Shopping({ shopping, setShopping, addToShopping, addToPa
       <ul className="shop-list">
         {[...open, ...done].map(s => (
           <li key={s.id} className={s.done ? 'done' : ''}>
-            <label className="check"><input type="checkbox" checked={s.done} onChange={() => toggle(s.id)} /> {ingName(s.id)}</label>
+            <label className="check"><input type="checkbox" checked={s.done} onChange={() => toggle(s.id)} />
+              <span className="shop-what">{ingName(s.id)}{amountLine(amountOf(s)) && <small className="shop-amount">{amountLine(amountOf(s))}</small>}</span>
+            </label>
             {shop && !s.done && (
               <a className={'btn sm shop-find' + (opened.includes(s.id) ? ' opened' : '')} href={shop.search(englishName(s.id))} target="_blank" rel="noreferrer"
                 onClick={() => setOpened(o => [...new Set([...o, s.id])])} aria-label={t("Find {item} on {shop}", { item: ingName(s.id), shop: shop.name })}>
@@ -65,7 +82,7 @@ export default function Shopping({ shopping, setShopping, addToShopping, addToPa
       {shopping.length > 0 && (
         <div className="stack">
           {done.length > 0 && <button className="btn primary" onClick={bought}>{t("✓ I bought the ticked items: add to my kitchen")}</button>}
-          {open.length > 0 && <a className="btn whatsapp" href={whatsappLink(shoppingText(open.map(s => s.id)))} target="_blank" rel="noreferrer">{t("Share list on WhatsApp")}</a>}
+          {open.length > 0 && <a className="btn whatsapp" href={whatsappLink(shoppingText(open.map(s => s.id), Object.fromEntries(open.map(s => [s.id, amountOf(s)?.amount]))))} target="_blank" rel="noreferrer">{t("Share list on WhatsApp")}</a>}
         </div>
       )}
     </div>

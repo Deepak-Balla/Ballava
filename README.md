@@ -7,8 +7,10 @@ Ballava is a web app that runs in any browser and installs on a phone like a nor
 - **plans the whole week** in one tap, with no repeated dishes, and lets you lock or swap meals
 - **family vote on WhatsApp**: one link with the days and meals you choose; the family votes on one page, and the results show in the app
 - **fasting days**: pick a day, a weekly fast or a festival, and the plan, swaps, votes, Cook screen and Chef recommend fasting (vrat) dishes
-- **Sunday specials and birthdays**: biryani, puri bhaji, paneer and other special dishes for Sunday breakfast and lunch; add a date of birth in Family and Ballava reminds you a week before and plans a special menu with a sweet for the day
-- **order the shopping list from Blinkit, Zepto or BigBasket**: each item opens in the app, already searched, so you add it to the cart without typing (or share the list on WhatsApp)
+- **Sunday specials and special days**: biryani, puri bhaji, paneer and other special dishes for Sunday breakfast and lunch; add a date of birth, an anniversary, a puja at home or exam days in Family, and Ballava reminds you a week before and plans the day to suit (special dishes and a sweet, a puja without onion or garlic, lighter food in exam week)
+- **how much to buy**: the shopping list says how much of each item the week's plan needs for your family ("Toor dal · about 500 g"), and Ballava notices when atta, rice, dal or other staples are **running low** from what you bought and what you've cooked since
+- **order the shopping list from Blinkit, Zepto or BigBasket**: each item opens in the app, already searched, so you add it to the cart without typing (or share the list on WhatsApp, with amounts)
+- **phone alerts**: one short message a day: "Paneer goes off tomorrow. How about Palak Paneer?", staples running low, and special days a week ahead
 - remembers what's in your kitchen and warns you before things spoil. Anything you type or photograph is kept, even items Ballava doesn't know yet (they're marked "your own"; recipes don't count them until an admin adds them)
 - suggests dishes from what you already have (126 everyday recipes, mostly Indian)
 - understands family needs: veg, Jain, no onion or garlic, diabetic, fasting, allergies, spice level, age and health goals
@@ -127,14 +129,14 @@ After 5 wrong admin passwords, that login is locked for 15 minutes.
 .venv\Scripts\python -m pip install -r requirements-dev.txt
 .venv\Scripts\python -m pytest
 ```
-This runs **499 checks** in a few minutes: the recipe book has no typos, a vegetarian never sees chicken, a week has 21 different meals, families can't see each other's data, admins can't see family health details, wrong passwords get locked out, and much more. You should see `499 passed`. The tests never call a real AI or use your keys.
+This runs **524 checks** in a few minutes: the recipe book has no typos, a vegetarian never sees chicken, a week has 21 different meals, families can't see each other's data, admins can't see family health details, wrong passwords get locked out, and much more. You should see `524 passed`. The tests never call a real AI or use your keys.
 
 **Real-browser checks (about a minute):**
 ```
 .venv\Scripts\python -m playwright install chromium
 .venv\Scripts\python -m pytest -m e2e
 ```
-This opens a hidden Chrome on a phone-sized screen and uses the whole app like a family would: sign up, plan the week, cook with the whistle counter, log meals, join a family on a second phone, edit offline, share the plan and vote from the WhatsApp link, see a festival an admin just added, fast for a day, get a birthday reminder and plan the birthday menu, paste, check and publish a recipe as an admin, send a support request that an admin answers, add a kitchen item Ballava doesn't know that an admin then adds, check the pan with a pretend camera, and count cooker whistles from a sound file (and ignore a tap, talking and a mixer). It also tries hands-free cooking with a pretend microphone, a fridge photo with a pretend AI, a real photo for a dish Chef's AI writes, planning a day with Chef, changing a planned meal, the settings (dark theme, colour, text size) and the computer layout. Screenshots go to `test-screenshots/`. You should see `78 passed`.
+This opens a hidden Chrome on a phone-sized screen and uses the whole app like a family would: sign up, plan the week, cook with the whistle counter, log meals, join a family on a second phone, edit offline, share the plan and vote from the WhatsApp link, see a festival an admin just added, fast for a day, get a birthday reminder and plan the birthday menu, add exam days and plan lighter meals, see how much to buy, paste, check and publish a recipe as an admin, send a support request that an admin answers, add a kitchen item Ballava doesn't know that an admin then adds, check the pan with a pretend camera, and count cooker whistles from a sound file (and ignore a tap, talking and a mixer). It also tries hands-free cooking with a pretend microphone, a fridge photo with a pretend AI, a real photo for a dish Chef's AI writes, planning a day with Chef, changing a planned meal, the settings (dark theme, colour, text size) and the computer layout. Screenshots go to `test-screenshots/`. You should see `79 passed`.
 
 > The tests switch AI **off** on purpose (so they never use your key or your free limit). That's why the test screenshots say "AI is off"; your own app is not affected.
 
@@ -224,7 +226,8 @@ Saved in your account, so they follow you to every device:
 - **Look:** theme (match my phone, light or dark), colour (saffron, curry leaf, peacock, brinjal, turmeric, chilli), text size (normal, large, extra large), less movement, and show or hide calories.
 - **Starting the app:** open on the Dashboard, Cook, Plan or Kitchen; menu language.
 - **Cooking:** read steps aloud and hands-free voice commands on by default, voice speed (with a "Hear it" button).
-- **Food and health:** vegetarian dishes only, daily calorie goal, and a link to family diets and allergies.
+- **Phone alerts:** turn on the daily alert for this phone (see **Phone alerts** below).
+- **Food and health:** vegetarian dishes only, Sunday specials, daily calorie goal, and a link to family diets and allergies.
 - **Chef:** short, normal or detailed answers; reply in English, Hindi, Telugu or Tamil (or the language you write in); delete all chats.
 - **Your data:** the 6-month rule, and download or delete your data. **Reset settings** puts everything back.
 
@@ -327,11 +330,29 @@ In **List**, under **🛒 Order online**, pick the app you use: **Blinkit**, **Z
 
 Why not fill the cart in one go? None of these apps lets another app put things in your cart, so Ballava does the next best thing: no typing, one tap per item. The search addresses live in `src/shops.js`; if a store changes its website, fix it there. (Swiggy Instamart does let approved partners build a cart, through its MCP service at mcp.swiggy.com; that needs an application to Swiggy.) Only the item's name goes to the store, and only when you tap.
 
-## Sunday specials and birthdays
+## How much to buy, and what's running low
+
+- **Amounts on the shopping list:** each item says how much this week's plan needs, for the people in your family, in a size shops sell: "Toor dal · about 500 g · for Dal Tadka and Sambar", "Spinach · about 2 bunches", "Eggs · about 12 pcs". A lunchbox counts as one child's portion, a fasting meal as the people fasting. The amounts also go into the WhatsApp list ("- Toor dal (500 g)") and show on the Plan's groceries. Items you added by hand that no planned dish needs have no amount. The sums come from the recipes' own quantities (`kitchen/groceries.py`), so they say "about".
+- **Running low:** when you tick bought items, Ballava remembers how much you bought. For staples that keep (atta, rice, dals, besan, spices, sugar, ghee...), it counts what the meals since then used (your food diary, or the plan when a meal wasn't logged) and what the coming week's plan needs. Anything that won't last the week shows in a **📉 Running low** card on the Dashboard, with **+ List** (adds it with an amount: what you bought last time, or two weeks of the plan) and **Still have enough** (if Ballava is wrong, it counts from today). The Kitchen shows "about 400 g left" next to each staple. Items with no amount count as a usual pack (5 kg of atta or rice, 1 kg of a dal, 100 g of a spice). Perishables (milk, paneer, vegetables) have use-by days instead.
+- **Use these soon:** the Dashboard's ⏳ card now suggests a dish for each item about to go off: one already in today's or tomorrow's plan, or the best dish your kitchen can make with it ("Try Palak Paneer →").
+
+## Phone alerts
+
+One short message a day on the phone, in the app's language, from 9 in the morning (the family's own time): food that goes off today or tomorrow with a dish to use it in ("⏳ Paneer goes off tomorrow. How about Palak Paneer?"), staples running low (each one at most once a week), and birthdays, anniversaries, a puja or exam days a week ahead and on the day. No alert when there's nothing to say. Turn it on in **Settings → 🔔 Phone alerts** (signed-in accounts; on an iPhone, add Ballava to the Home Screen first and open it from there).
+
+Setting it up (once, for whoever runs Ballava):
+1. Make the key: `.venv\Scripts\python manage.py vapid_keys`, and put the `VAPID_PRIVATE_KEY=...` line it prints in `.env` (on Render: Environment). Keep it secret and keep it; a new key means everyone turns alerts on again.
+2. Set `VAPID_SUBJECT=mailto:you@your-domain.com` (how browser push services can reach you if something goes wrong). `REMINDER_HOUR` changes the 9 o'clock.
+3. That's it: the alerts go out when anyone opens the app after that hour, or when the uptime monitor from DEPLOY.md ("Keep it awake") checks `/api/health`. Without such a monitor, free hosting that sleeps when nobody visits needs a wake-up: set `CRON_SECRET` to a long random word, and have a free scheduler (cron-job.org, for example) open `https://your-site/api/cron/reminders` every 30 minutes with the header `X-Cron-Secret: <that word>`. Or run `python manage.py send_reminders` from any scheduler (`--now` sends today's alert straight away, for a test).
+
+How it works: the browser gives Ballava a private address at its push service (Google's for Chrome, Mozilla's for Firefox, Apple's for an iPhone). Each message is encrypted for that one phone (`kitchen/push.py`, the Web Push standard), so the push service passes it on without being able to read it. The words are worked out on the server from your saved data (`kitchen/reminders.py`); nothing goes to the AI. Signing out stops the alerts for that account on that phone.
+
+## Sunday specials and special days
 
 - **Sundays:** the plan puts special dishes at Sunday breakfast and lunch: masala dosa, puri bhaji or aloo paratha in the morning, and biryani, chole, rajma or a paneer curry for lunch (and chicken or mutton curry for families who eat meat). Dinner after the big lunch is an ordinary one. The day shows **✨ Sunday special**, and swapping a Sunday meal offers special dishes first. Don't want it? Settings → Food and health → **Sunday specials**.
 - **Birthdays:** in More → Family, add a **Date of birth** (it's optional). From a week before, the Dashboard and Plan show a **🎂 birthday card** ("Asha's birthday, Sat 12 Dec, in 7 days · Asha turns 9"), and the app says it once when you open it. Tap **Plan the birthday menu**: that day gets special dishes at every meal, what the birthday person loves, and a sweet (rice kheer, sooji halwa...) shown as **🎂 Sweet** in the plan. Meals you locked stay. Nobody diabetic gets a sweet pushed on them; on a fasting day the meals stay fasting dishes and the sweet is a fasting one. Someone born on 29 February has their birthday on the 28th in other years.
-- **Privacy:** the date of birth is only used for the reminder and the menu. It's never sent to the AI (Chef sees "Person 1: vegetarian", not names or birthdays).
+- **The family's own days:** in More → Family → **🎉 Special days**, add an **anniversary** (every year), a **puja at home** (once or every year; without onion or garlic that day unless you untick it, and with a sweet for prasad), or **exam days** (from the first to the last day, for the children who have them). They get the same reminder card a week before. An anniversary or puja gets special dishes and a sweet; exam days get lighter meals (protein, greens, nothing deep-fried, not too heavy) and a light lunchbox for the children with exams.
+- **Privacy:** dates of birth and special days are only used for the reminders and the menu. They're never sent to the AI (Chef sees "Person 1: vegetarian", not names, birthdays or special days).
 
 ## Your data: kept in your account, for 6 months
 
@@ -370,7 +391,9 @@ ballava/
 │   ├── webphotos.py       ← real photos for dishes that aren't in the recipe book, found by name (DISH_PHOTO_SEARCH)
 │   ├── templates/, static/ ← the admin portal's look, dashboard, recipe book and ingredient pages, the privacy page
 │   ├── engine.py          ← understanding what people type, matching dishes, family rules
-│   ├── planner.py         ← weekly plans, no repeats, goals, plates, tiffins, Sunday specials and birthdays, dashboard, Chef's built-in answers (when AI is off)
+│   ├── planner.py         ← weekly plans, no repeats, goals, plates, tiffins, Sunday specials, birthdays and special days, dashboard, Chef's built-in answers (when AI is off)
+│   ├── groceries.py       ← how much to buy for the plan, what's running low, and a dish for food about to go off
+│   ├── push.py, reminders.py ← phone alerts: Web Push encryption and signing, and the daily alert
 │   ├── nutrition.py       ← calories: turns "1/2 cup", "2 cloves" into grams, then kcal per serving
 │   ├── assistant.py       ← what Ballava Chef is told about the family, and the checks on its answers
 │   ├── api.py, urls.py    ← the API the phone screens call

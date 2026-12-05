@@ -15,3 +15,6 @@ def test_privacy_policy_page(client, settings, monkeypatch):
     monkeypatch.setenv('GEMINI_API_KEY', 'test-key')
     html = client.get('/privacy').content.decode()
     assert 'Google Gemini' in html and 'without names' in html and 'mailto:privacy@example.com' in html and 'run by The Ballava team' in html
+    assert 'push service' not in html  # phone alerts are off on this server
+    settings.VAPID_PRIVATE_KEY = 'set'
+    assert 'push service' in client.get('/privacy').content.decode()
