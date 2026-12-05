@@ -208,6 +208,15 @@ def test_rain_in_your_city_brings_pakodas_and_the_week_gets_a_report(page, site,
     card.get_by_text('For a rainy day').first.wait_for()
     card.scroll_into_view_if_needed()
     snap(page, '50-rainy-dashboard')
+    # An ordinary day (no rain, not hot or cold): the card still shows the city's weather.
+    n = len(rainy_week)
+    ordinary = {'daily': {'time': rainy_week, 'temperature_2m_max': [29] * n, 'temperature_2m_min': [22] * n, 'precipitation_sum': [0.0] * n,
+                          'precipitation_probability_max': [0] * n, 'weather_code': [3] * n}}
+    monkeypatch.setattr(weather, '_get', lambda url: ordinary)
+    weather._kept.clear()
+    page.reload()
+    card.get_by_role('heading', name="🌤️ Today's weather").wait_for()
+    card.get_by_text('Chennai: 22–29°C').wait_for()
     page.locator('.report-card').get_by_role('heading', name="🥗 Your family's week").wait_for()
     page.goto(site + '#/settings')
     # Location not allowed: it says so, and the list still works.

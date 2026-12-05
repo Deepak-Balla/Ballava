@@ -37,6 +37,9 @@ BONUS = 12            # a dish that suits the day
 IN_SEASON_BONUS = 8   # ...and more for one made from this season's produce
 OUT_OF_SEASON = -30
 HOT_C, COLD_DAY_C, COLD_NIGHT_C, RAIN_MM = 35, 22, 12, 4
+# An ordinary day by the forecast still feels like its season when the weather agrees: cool mornings in winter (Hyderabad,
+# Bengaluru, Kolkata), a warm afternoon in summer. Chennai's 22 °C December nights don't count as winter.
+COOL_NIGHT_C, WARM_DAY_C = 18, 32
 RAIN_CODES = set(range(51, 68)) | set(range(80, 83)) | set(range(95, 100))  # WMO weather codes: drizzle, rain, showers, storms
 
 
@@ -55,7 +58,9 @@ def climate(city='', tz=-330, on=True):
 
 
 def mood(date, climate):
-    """What one day calls for: {'season', 'weather' (that day's forecast, or None), 'rainy', 'hot', 'cold', 'monsoon'}."""
+    """What one day calls for: {'season', 'weather' (that day's forecast, or None), 'rainy', 'hot', 'cold', 'monsoon',
+    'wintry', 'summery'}. `hot` and `cold` are the weather's own (a hot or cold day), or the month's when there's no
+    forecast; `wintry` and `summery` are an ordinary day by the forecast that still feels like its season."""
     if not climate or not isinstance(date, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', date):
         return None
     month = int(date[5:7])
@@ -65,10 +70,14 @@ def mood(date, climate):
         rainy = f['rain'] >= RAIN_MM or (f['rain'] >= 1 and (f['chance'] >= 60 or f['code'] in RAIN_CODES))
         hot = f['max'] >= HOT_C
         cold = not hot and (f['max'] <= COLD_DAY_C or f['min'] <= COLD_NIGHT_C)
+        ordinary = not (rainy or hot or cold)
+        wintry = ordinary and season == 'winter' and f['min'] <= COOL_NIGHT_C
+        summery = ordinary and season == 'summer' and f['max'] >= WARM_DAY_C
     else:
         rainy, hot, cold = False, season == 'summer', season == 'winter'
+        wintry = summery = False
     return {'date': date, 'month': month, 'season': season, 'weather': f, 'rainy': rainy, 'hot': hot, 'cold': cold,
-            'monsoon': season == 'monsoon' and not f}
+            'monsoon': season == 'monsoon' and not f, 'wintry': wintry, 'summery': summery}
 
 
 @functools.lru_cache(maxsize=2048)
@@ -106,15 +115,15 @@ def score(recipe, m):
     bonus, why = 0, None
     if m['rainy'] and 'rainy' in kinds:
         bonus, why = BONUS + extra, i18n.t('For a rainy day')
-    elif m['cold'] and 'warming' in kinds:
-        bonus, why = BONUS + extra, i18n.t('Warming for a cold day') if m['weather'] else i18n.t('Warming for winter')
-    elif m['hot'] and 'cooling' in kinds:
-        bonus, why = BONUS + extra, i18n.t('Cooling for a hot day') if m['weather'] else i18n.t('Cooling for summer')
+    elif (m['cold'] or m['wintry']) and 'warming' in kinds:
+        bonus, why = BONUS + extra, i18n.t('Warming for a cold day') if m['weather'] and m['cold'] else i18n.t('Warming for winter')
+    elif (m['hot'] or m['summery']) and 'cooling' in kinds:
+        bonus, why = BONUS + extra, i18n.t('Cooling for a hot day') if m['weather'] and m['hot'] else i18n.t('Cooling for summer')
     elif m['monsoon'] and 'rainy' in kinds:
         bonus, why = BONUS // 2, i18n.t('A monsoon favourite')
     elif months:
         bonus, why = extra, i18n.t('In season now')
-    if m['hot'] and not m['rainy']:
+    if (m['hot'] or m['summery']) and not m['rainy']:
         bonus -= (8 if 'fried' in kinds else 0) + (6 if 'warming' in kinds else 0)
     return bonus, why
 
@@ -135,12 +144,15 @@ def describe(m):
 
 
 def heading(m):
-    """The title for today's seasonal picks, or None when the day doesn't call for anything special."""
+    """The title for today's seasonal picks, or None when the day doesn't call for anything special. With the city's
+    forecast there's always one, so the Dashboard shows the weather even on an ordinary day."""
     if not m:
         return None
     if m['weather']:
+        kind = 'rainy' if m['rainy'] else 'hot' if m['hot'] else 'cold' if m['cold'] else 'winter' if m['wintry'] else 'summer' if m['summery'] else ''
         return {'rainy': i18n.t('🌧️ Rain today: something hot and crisp'), 'hot': i18n.t('🔥 A hot day: keep it cool'),
-                'cold': i18n.t('❄️ A cold day: something warming')}.get('rainy' if m['rainy'] else 'hot' if m['hot'] else 'cold' if m['cold'] else '')
+                'cold': i18n.t('❄️ A cold day: something warming'), 'winter': i18n.t('❄️ Winter warmers'),
+                'summer': i18n.t('☀️ Summer coolers')}.get(kind) or i18n.t("🌤️ Today's weather")
     return {'winter': i18n.t('❄️ Winter warmers'), 'summer': i18n.t('☀️ Summer coolers'), 'monsoon': i18n.t('🌦️ Monsoon favourites')}.get(m['season'])
 
 

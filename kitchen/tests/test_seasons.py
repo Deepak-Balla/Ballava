@@ -101,6 +101,11 @@ def test_what_a_day_calls_for_comes_from_the_month_or_the_forecast():
     warm_winter = seasons.mood('2026-12-07', with_weather(**{'2026-12-07': MILD}))
     assert not warm_winter['cold'], 'a warm December day in Chennai is not a cold day'
     assert seasons.describe(warm_winter) == {'icon': '🌤️', 'text': '18–28°C', 'kind': None}
+    assert warm_winter['wintry'], '...but an 18 °C morning still feels like winter'
+    chennai = seasons.mood('2026-12-07', with_weather(**{'2026-12-07': {'max': 29, 'min': 22, 'rain': 0.0, 'chance': 0, 'code': 3}}))
+    assert not chennai['cold'] and not chennai['wintry'], "Chennai's December has no winter"
+    assert seasons.heading(chennai) == "🌤️ Today's weather", 'with a city, the Dashboard shows the weather even on an ordinary day'
+    assert seasons.heading(warm_winter) == '❄️ Winter warmers'
     assert seasons.climate(tz=300) is None, "families on another continent's time: India's seasons don't apply"
     assert seasons.climate(tz=INDIA, on=False) is None and seasons.mood('2026-12-07', None) is None
 
@@ -112,6 +117,11 @@ def test_winter_brings_warming_dishes_and_its_own_produce():
     assert may['sarson_ka_saag']['seasonal'] is None and may['gajar_halwa']['seasonal'] is None
     assert may['masala_chaas']['seasonal'] == 'Cooling for summer'
     assert seasonal('2026-12-07', None)['sarson_ka_saag']['seasonal'] is None, 'switched off: no nudges'
+    # Picking a city doesn't take winter away where mornings are cool (Hyderabad), only where there's no winter (Chennai).
+    cool_morning = seasonal('2026-12-07', with_weather(**{'2026-12-07': MILD}))
+    assert cool_morning['sarson_ka_saag']['seasonal'] == 'Warming for winter'
+    warm_night = seasonal('2026-12-07', with_weather(**{'2026-12-07': {'max': 29, 'min': 22, 'rain': 0.0, 'chance': 0, 'code': 3}}))
+    assert warm_night['sarson_ka_saag']['seasonal'] == 'In season now', 'still its produce season, but not warming food at 29 °C'
 
 
 def test_a_rainy_day_brings_pakodas_and_a_hot_one_coolers():
@@ -161,6 +171,11 @@ def test_seasonal_picks_and_the_weather_reach_the_screens(api, forecast):
     assert info['menu'].startswith('आज का मेन्यू:') and info['menuTomorrow'].startswith('कल का मेन्यू:') and 'इडली' in info['menu']
     assert info['listenLabel'] == 'सुनने के लिए दबाएँ' and info['shareBase'].startswith('http')
     assert len(forecast.asked) == 1, 'one lookup for the city'
+    forecast.days[today] = {'max': 29, 'min': 22, 'rain': 0.0, 'chance': 0, 'code': 3}
+    weather._kept.clear()
+    _, ordinary = api.post_json('brain/season', body)
+    assert ordinary['title'] == "🌤️ Today's weather" and ordinary['weather'] == {'icon': '☁️', 'text': '22–29°C', 'kind': None}, \
+        'an ordinary day still shows the weather on the Dashboard'
     _, off = api.post_json('brain/season', {**body, 'seasonal': False})
     assert off['title'] is None and off['picks'] == []
     _, info = api.post_json('brain/plan-info', {**body, 'plan': plan, 'city': ''})

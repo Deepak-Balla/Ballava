@@ -1,7 +1,7 @@
 // 🌦️ Seasonal picks and the weekly family report, on the Dashboard.
 // - SeasonCard: dishes for today's season and weather (kitchen/api.py -> season_view): winter warmers, summer coolers,
-//   pakodas when it rains in the family's city. Hidden when the day calls for nothing special, or the family switched
-//   seasonal picks off (Settings -> Season and weather).
+//   pakodas when it rains in the family's city. With a city it always shows today's weather, even on an ordinary day
+//   with no dishes to suggest. Hidden when there's neither, or the family switched seasonal picks off (Settings).
 // - WeeklyReport: the last 7 days at the table (kitchen/report.py): leafy greens, vegetables and protein, sweets, fried
 //   food and repeats, with a tip for next week, to share on the family's WhatsApp group.
 import React from 'react';
@@ -14,19 +14,21 @@ export function SeasonCard({ ctx }) {
   const on = prefs.seasonal !== false;
   const { data } = useBrain('season', family, on);
   const picks = (data?.picks || []).map(p => ({ ...p, recipe: findRecipe(p.id) })).filter(p => p.recipe);
-  if (!on || !data?.title || !picks.length) return null;
+  if (!on || !data?.title || (!picks.length && !data.weather)) return null;
   return (
     <section className="card season-card">
       <h3>{data.title}</h3>
-      {data.weather && <p className="muted small">{data.weather.icon} {data.city ? `${t(data.city)}: ` : ''}{data.weather.text}</p>}
-      <div className="season-picks">
-        {picks.map(p => (
-          <button key={p.id} className="season-pick" onClick={() => go('recipe/' + p.id)}>
-            <DishPhoto recipe={p.recipe} className="mini" />
-            <span><b>{p.recipe.name}</b><small className="muted">{p.why}</small></span>
-          </button>
-        ))}
-      </div>
+      {data.weather && <p className={picks.length ? 'muted small' : 'season-weather'}>{data.weather.icon} {data.city ? `${t(data.city)}: ` : ''}{data.weather.text}</p>}
+      {picks.length > 0 && (
+        <div className="season-picks">
+          {picks.map(p => (
+            <button key={p.id} className="season-pick" onClick={() => go('recipe/' + p.id)}>
+              <DishPhoto recipe={p.recipe} className="mini" />
+              <span><b>{p.recipe.name}</b><small className="muted">{p.why}</small></span>
+            </button>
+          ))}
+        </div>
+      )}
       {data.weather && <p className="muted small"><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{t("Weather data by Open-Meteo.com")}</a></p>}
     </section>
   );
