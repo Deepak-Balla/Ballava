@@ -87,6 +87,8 @@ export default function Settings({ prefs, setPrefs, filters, setFilters, notify,
       <section className="card">
         <h3>{t("🥗 Food and health")}</h3>
         <Toggle label={t("Vegetarian dishes only")} checked={filters.veg} onChange={v => setFilters(f => ({ ...f, veg: v }))} hint="Hides egg, meat and fish everywhere you choose dishes." />
+        <Toggle label={t("Sunday specials")} checked={p.sundaySpecial !== false} onChange={v => set('sundaySpecial', v)}
+          hint={t("Biryani, puri bhaji, paneer and other special dishes for Sunday breakfast and lunch in your plan.")} />
         <form className="setting row" onSubmit={e => { e.preventDefault(); const n = Number(goal); if (n >= 800 && n <= 5000) { set('kcalGoal', n); notify(t("Daily goal: {n} kcal", { n })); } else notify(t("Choose between 800 and 5000 kcal.")); }}>
           <label>{t("Daily calorie goal per person")} <input type="number" min="800" max="5000" step="50" value={goal} onChange={e => setGoal(e.target.value)} /></label>
           <button className="btn sm" type="submit">{t("Save")}</button>

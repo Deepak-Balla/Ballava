@@ -143,6 +143,15 @@
   "link": "https://commons.wikimedia.org/wiki/File:Kothu_Parotta.jpg",
   "source": "Wikimedia Commons"
  },
+ "chicken_biryani": {
+  "v": "0208e900",
+  "title": "Chicken Hyderabadi Biryani",
+  "by": "Dheerajk88",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "link": "https://commons.wikimedia.org/wiki/File:Chicken_Hyderabadi_Biryani.JPG",
+  "source": "Wikimedia Commons"
+ },
  "chicken_curry": {
   "v": "966f72fb",
   "title": "Homemade chicken tikka masala.jpg",
@@ -512,6 +521,15 @@
   "link": "https://commons.wikimedia.org/wiki/File:Tasty_Mango_lassi_picture.JPG",
   "source": "Wikimedia Commons"
  },
+ "masala_dosa": {
+  "v": "6af98f5e",
+  "title": "Masala dosa 2",
+  "by": "Harpreet 712",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "link": "https://commons.wikimedia.org/wiki/File:Masala_dosa_2.jpg",
+  "source": "Wikimedia Commons"
+ },
  "masala_noodles": {
   "v": "82a5081b",
   "title": "A full plate of Indian masala noodles made at home.jpg",
@@ -647,6 +665,15 @@
   "link": "https://commons.wikimedia.org/wiki/File:Homemade_Paneer_Bhurji.jpg",
   "source": "Wikimedia Commons"
  },
+ "paneer_butter_masala": {
+  "v": "bd62221b",
+  "title": "Paneer butter masala 2",
+  "by": "Gannu03",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "link": "https://commons.wikimedia.org/wiki/File:Paneer_butter_masala_2.jpg",
+  "source": "Wikimedia Commons"
+ },
  "paneer_sandwich": {
   "v": "4e76560a",
   "title": "Grilled Veggie Tofu Paneer Sandwich with Mango Chutney Number 2",
@@ -735,6 +762,15 @@
   "license": "CC BY-SA 4.0",
   "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
   "link": "https://commons.wikimedia.org/wiki/File:Pumpkin_Curry_(Kaddu_Ki_Sabzi).JPG",
+  "source": "Wikimedia Commons"
+ },
+ "puri_bhaji": {
+  "v": "24109eb5",
+  "title": "Puri bhaji",
+  "by": "Fatimahope",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "link": "https://commons.wikimedia.org/wiki/File:Puri_bhaji.jpg",
   "source": "Wikimedia Commons"
  },
  "ragi_dosa": {
@@ -1014,6 +1050,15 @@
   "license": "CC BY-SA 4.0",
   "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
   "link": "https://commons.wikimedia.org/wiki/File:Turai_ki_Sabzi_(Ridge_Gourd_Curry).JPG",
+  "source": "Wikimedia Commons"
+ },
+ "veg_biryani": {
+  "v": "1432c353",
+  "title": "Vegetable Biryani",
+  "by": "Miansari66",
+  "license": "CC0",
+  "license_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "link": "https://commons.wikimedia.org/wiki/File:Vegetable_Biryani.JPG",
   "source": "Wikimedia Commons"
  },
  "veg_cutlet": {

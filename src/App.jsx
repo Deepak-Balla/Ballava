@@ -23,6 +23,8 @@ import Settings from './screens/Settings.jsx';
 import Support from './screens/Support.jsx';
 import Assistant from './Assistant.jsx';
 import { applyLook } from './look.js';
+import { upcomingBirthdays } from './birthdays.jsx';
+import { listNames, whenLabel } from './fasting.jsx';
 import { hasReturned } from './supabase.js';
 
 const isGuest = () => { try { return localStorage.getItem('ballava.guest') === '1'; } catch { return false; } };
@@ -184,8 +186,10 @@ export default function App() {
   // Older diary entries only have a timestamp; give each a day and a meal for display.
   const log = useMemo(() => history.map(h => ({ ...h, date: h.date || dayKey(h.at), slot: h.slot || slotNow(h.at) })), [history]);
   // What the family knows, sent along whenever the Python brain is asked something.
-  const family = useMemo(() => ({ pantry, members, history, pins, aiRecipes, savedDishes, fastDays: prefs.fastDays, notKept: prefs.notKept }),
-    [pantry, members, history, pins, aiRecipes, savedDishes, prefs.fastDays, prefs.notKept]);
+  // sundaySpecial: biryani, puri bhaji and other special dishes on Sunday mornings and afternoons (on unless switched off).
+  const family = useMemo(() => ({ pantry, members, history, pins, aiRecipes, savedDishes, fastDays: prefs.fastDays, notKept: prefs.notKept,
+    sundaySpecial: prefs.sundaySpecial !== false }),
+  [pantry, members, history, pins, aiRecipes, savedDishes, prefs.fastDays, prefs.notKept, prefs.sundaySpecial]);
   // Who fasts in the next month (weekly fasts, fasting festivals and chosen days), worked out by Python.
   const fastInfo = useBrain('fasts', { ...family, festivals: catalog.festivals }, auth.checked && hasCatalog() && route[0] !== 'vote');
   const fasts = fastInfo.data?.fasts || null;
@@ -197,6 +201,21 @@ export default function App() {
     setPrefs(p => ({ ...p, fastDays: { ...p.fastDays, [today]: ticked.length === members.length ? ['*'] : ticked } }));
     setMembers(ms => ms.map(({ fasting: _f, ...m }) => m));
   }, [members]);
+
+  // 🎂 A birthday (Family → date of birth) is said once a week before, and once on the day. The Dashboard keeps a card.
+  useEffect(() => {
+    if (!auth.checked || route[0] === 'vote') return;
+    const today = dayKey();
+    const told = prefs.birthdaysTold || {};
+    const said = b => `${b.date}:${b.days ? 'soon' : 'day'}`;
+    const due = upcomingBirthdays(members, today).filter(b => !told[said(b)]);
+    if (!due.length) return;
+    const who = listNames(due[0].people.map(p => p.name));
+    notify(due[0].days ? t("🎂 {who}'s birthday: {when}. Ballava can plan a special menu for the day.", { who, when: whenLabel(due[0].date, today) })
+      : t('🎂 Happy birthday, {who}!', { who }));
+    const still = Object.fromEntries(Object.entries(told).filter(([k]) => k.slice(0, 10) >= today));
+    setPrefs(p => ({ ...p, birthdaysTold: { ...still, ...Object.fromEntries(due.map(b => [said(b), true])) } }));
+  }, [auth.checked, members, prefs.birthdaysTold]);
 
   // Returns the ids that were actually new (so messages can be accurate).
   // `items` are ingredient ids, or {id, shelfDays} for an item of the family's own (not in Ballava's list yet, so the

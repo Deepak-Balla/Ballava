@@ -93,6 +93,20 @@ def test_plan_swap_and_info(api):
     assert api.post_json('brain/swap', {'plan': plan, 'date': days[0], 'slot': 'brunch'})[0] == 400
 
 
+def test_sunday_specials_and_birthdays_through_the_api(api):
+    from kitchen import assistant
+    sunday, birthday = '2026-11-15', '2026-11-11'
+    body = {'pantry': KITCHEN, 'start': '2026-11-09', 'members': [{'name': 'Asha', 'age': 'child', 'dob': '2017-11-11'}]}
+    plan = api.post_json('brain/plan', body)[1]['plan']
+    assert plan[sunday]['special'] == 'sunday' and plan[birthday]['birthday'] == ['Asha'] and plan[birthday]['sweet']
+    assert 'special' not in api.post_json('brain/plan', {**body, 'sundaySpecial': False})[1]['plan'][sunday], 'switched off in Settings'
+    swap = {**body, 'plan': plan, 'date': sunday, 'slot': 'lunch'}
+    ideas = api.post_json('brain/alternatives', swap)[1]['options']
+    assert 'special' in engine.RECIPE_BY_ID[ideas[0]['id']]['tags'] and ideas[0]['why'][0] == 'Sunday special'
+    assert 'Sunday special' not in str(api.post_json('brain/alternatives', {**swap, 'sundaySpecial': False})[1]['options'])
+    assert '2017' not in assistant.describe_member(1, body['members'][0]) and '11-11' not in assistant.describe_member(1, body['members'][0]),         'a date of birth never goes to the AI'
+
+
 def test_plan_uses_the_family_time_zone(api):
     # A phone in New York (UTC-5, offset +300) and one in India get their own "today".
     _, ny = api.post_json('brain/plan-info', {'plan': {}, 'tz': 300})
@@ -408,17 +422,17 @@ def test_ai_chef_asks_again_when_a_dish_breaks_a_family_rule(api, gemini):
     assert 'rejected because' in fake.calls[1]['contents'][0]
 
 
-# ---------------------------------------------------------------- "give me chicken biryani" gives chicken biryani
-BIRYANI = {'name': 'Chicken Biryani', 'diet': 'nonveg', 'requested': True, 'serves': 4,
-           'ingredients': [{'name': 'Chicken', 'quantity': '500 g'}, {'name': 'Basmati rice', 'quantity': '2 cups'},
+# ---------------------------------------------------------------- "give me mutton biryani" gives mutton biryani
+BIRYANI = {'name': 'Mutton Biryani', 'diet': 'nonveg', 'requested': True, 'serves': 4,
+           'ingredients': [{'name': 'Mutton', 'quantity': '500 g'}, {'name': 'Basmati rice', 'quantity': '2 cups'},
                            {'name': 'Curd', 'quantity': '1/2 cup'}, {'name': 'Mint leaves', 'quantity': 'a handful'}],
-           'steps': ['Marinate the chicken in curd and spices.', 'Layer with half-cooked rice and cook on dum.']}
+           'steps': ['Marinate the mutton in curd and spices.', 'Layer with half-cooked rice and cook on dum.']}
 
 
 def test_ai_chef_gives_exactly_the_dish_asked_for(api, gemini):
     fake = gemini(text=json.dumps(BIRYANI))
-    status, body = api.post_json('ai/invent', {'pantry': ['Rice', 'Eggs', 'Tomato'], 'wish': 'chicken biryani', 'household': [{'diet': 'veg'}]})
-    assert status == 200 and body['recipe']['name'] == 'Chicken Biryani', 'never swapped for a different dish'
+    status, body = api.post_json('ai/invent', {'pantry': ['Rice', 'Eggs', 'Tomato'], 'wish': 'mutton biryani', 'household': [{'diet': 'veg'}]})
+    assert status == 200 and body['recipe']['name'] == 'Mutton Biryani', 'never swapped for a different dish'
     assert body['warning'] == "Someone doesn't eat meat or fish" and body['recipe']['requested'] is True
     assert len(fake.calls) == 1, 'no second attempt for a dish asked for by name'
     prompt = fake.calls[0]['config'].system_instruction
@@ -440,16 +454,16 @@ def test_chat_answers_about_the_named_recipe_book_dish(api, gemini):
 
 
 def test_chat_keeps_a_requested_dish_with_a_warning(api, gemini):
-    gemini(text=json.dumps({'reply': 'Here is chicken biryani.', 'recipe': BIRYANI, 'followups': ['Make it spicier', 'Veg version?']}))
-    body = api.post_json('ai/chat', {'text': 'Give me chicken biryani recipe', **VEG_FAMILY})[1]
-    assert body['recipe']['name'] == 'Chicken Biryani' and body['recipe']['warning'] == "Amma doesn't eat meat or fish"
+    gemini(text=json.dumps({'reply': 'Here is mutton biryani.', 'recipe': BIRYANI, 'followups': ['Make it spicier', 'Veg version?']}))
+    body = api.post_json('ai/chat', {'text': 'Give me mutton biryani recipe', **VEG_FAMILY})[1]
+    assert body['recipe']['name'] == 'Mutton Biryani' and body['recipe']['warning'] == "Amma doesn't eat meat or fish"
     assert body['followups'] == ['Make it spicier', 'Veg version?']
 
 
 def test_built_in_chat_names_the_exact_dish_and_whats_missing(api):
     body = api.post_json('ai/chat', {'text': 'How do I make dal tadka?', 'pantry': [{'id': 'tomato'}]})[1]
     assert body['dishes'] == ['dal_tadka'] and "You're missing: Toor dal" in body['reply']
-    body = api.post_json('ai/chat', {'text': 'Give me chicken biryani recipe', **VEG_FAMILY})[1]
+    body = api.post_json('ai/chat', {'text': 'Give me mutton biryani recipe', **VEG_FAMILY})[1]
     assert "isn't in the recipe book" in body['reply'] and 'AI' in body['reply']
 
 
@@ -488,6 +502,25 @@ def test_chef_plans_the_day_without_ai(api):
     meals = [d[s] for d in week['days'].values() for s in ('breakfast', 'lunch', 'dinner')]
     assert len(week['days']) == 7 and len(set(meals)) == 21, 'a week with no repeats'
     assert 'plan' not in api.post_json('ai/chat', {'text': "What's planned for tomorrow?", 'pantry': PANTRY})[1], 'a question, not a request'
+
+
+def test_chef_week_has_sunday_specials_and_birthdays_and_they_are_saved(make_user):
+    from kitchen.planner import weekday_of
+    c = make_user()
+    today = day_key(None, -330)
+    soon = add_days(today, 3)
+    ask = {'text': 'plan my week', 'pantry': PANTRY, 'tz': -330, 'members': [{'name': 'Asha', 'dob': '2016' + soon[4:]}]}
+    reply = c.post_json('ai/chat', ask)[1]
+    week = reply['plan']['days']
+    assert week[soon]['birthday'] == ['Asha'] and week[soon]['sweet']
+    assert 'Asha' not in reply['reply'] and '2016' not in reply['reply'], "the plan's text (which may go to the AI) names nobody"
+    sunday = next(d for d in week if weekday_of(d) == 0)
+    if sunday != soon:
+        assert week[sunday]['special'] == 'sunday'
+    assert not any(d.get('special') for d in c.post_json('ai/chat', {**ask, 'sundaySpecial': False})[1]['plan']['days'].values())
+    c.post_json('chats', {'id': 'weekchat1', 'title': 'Week', 'at': 1, 'messages': [{'from': 'bot', 'text': 'Your week', 'plan': reply['plan']}]})
+    saved = c.get_json('chats')[1]['chats'][0]['messages'][0]['plan']['days'][soon]
+    assert saved['birthday'] == ['Asha'] and saved['sweet'] == week[soon]['sweet']
 
 
 def test_chef_plan_keeps_locked_meals_and_lets_the_ai_adjust(api, gemini):

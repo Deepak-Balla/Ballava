@@ -3,10 +3,11 @@ import { dayKey, getCatalog, WEEKDAYS } from '../catalog.js';
 import { api } from '../lib.js';
 import { Header, Empty, ingName } from '../ui.jsx';
 import { t, dayName } from '../i18n.js';
+import { birthdayText } from '../birthdays.jsx';
 import { chosenFor, fastingActions } from '../fasting.jsx';
 
 const ALLERGIES = ['dairy', 'gluten', 'nuts', 'egg', 'seafood'];
-const blank = { name: '', diet: 'nonveg', jain: false, noOnionGarlic: false, diabetic: false, allergies: [], spice: 2, age: 'adult', goals: [], fastWeekdays: [], tiffin: false, likes: [], dislikes: [] };
+const blank = { name: '', diet: 'nonveg', jain: false, noOnionGarlic: false, diabetic: false, allergies: [], spice: 2, age: 'adult', goals: [], fastWeekdays: [], tiffin: false, likes: [], dislikes: [], dob: '' };
 const toggle = (list, v) => (list.includes(v) ? list.filter(x => x !== v) : [...list, v]);
 
 export default function Family(ctx) {
@@ -51,6 +52,7 @@ export default function Family(ctx) {
     m.age && m.age !== 'adult' && t(AGE_GROUPS.find(a => a[0] === m.age)?.[1] || ''),
     ...(m.goals || []).map(g => t(GOALS.find(x => x[0] === g)?.[1] || '')), m.tiffin && t("Takes tiffin"),
     m.fastWeekdays?.length && t('Fasts {days}', { days: m.fastWeekdays.map(d => dayName(d)).join(', ') }),
+    birthdayText(m),
     m.dislikes?.length && t('Dislikes {items}', { items: m.dislikes.map(ingName).join(', ') }),
   ].filter(Boolean).join(' · ');
 
@@ -104,6 +106,10 @@ export default function Family(ctx) {
           <select value={form.age} onChange={e => set('age', e.target.value)}>
             {AGE_GROUPS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
+        </label>
+        <label>{t("Date of birth (optional)")}
+          <input type="date" value={form.dob || ''} max={today} min="1900-01-01" onChange={e => set('dob', e.target.value)} />
+          <span className="muted small">{t("Ballava reminds you a week before their birthday and plans a special menu for the day.")}</span>
         </label>
         <fieldset><legend>{t("Health goals")}</legend>
           <div className="chips wrap">
