@@ -224,6 +224,17 @@ def test_missing_items_go_to_the_shopping_list(page, site):
     page.locator('.shop-list li', has_text='Spinach').wait_for()
     wa = page.get_by_role('link', name='Share list on WhatsApp').get_attribute('href')
     assert wa.startswith('https://wa.me/?text=Ballava%20shopping%20list')
+    # Order online: each item opens the family's grocery app already searched (in English, whatever the app's language)
+    expect(page.get_by_role('link', name=re.compile('Find Spinach on'))).to_have_count(0)
+    page.get_by_role('group', name='Order from').get_by_role('button', name='Blinkit').click()
+    find = page.get_by_role('link', name='Find Spinach on Blinkit')
+    assert find.get_attribute('href') == 'https://blinkit.com/s/?q=Spinach' and find.get_attribute('target') == '_blank'
+    page.get_by_role('group', name='Order from').get_by_role('button', name='Zepto').click()
+    assert page.get_by_role('link', name='Find Spinach on Zepto').get_attribute('href') == 'https://www.zepto.com/search?query=Spinach'
+    page.get_by_role('group', name='Order from').get_by_role('button', name='BigBasket').click()
+    assert page.get_by_role('link', name='Find Spinach on BigBasket').get_attribute('href') == 'https://www.bigbasket.com/ps/?q=Spinach'
+    page.reload()
+    page.get_by_role('link', name='Find Spinach on BigBasket').wait_for()  # the choice is remembered
     page.locator('.shop-list li', has_text='Spinach').get_by_role('checkbox').check()
     page.get_by_role('button', name=re.compile('I bought the ticked items')).click()
     page.get_by_text(re.compile('Moved 1 item')).wait_for()
