@@ -23,8 +23,8 @@ import Settings from './screens/Settings.jsx';
 import Support from './screens/Support.jsx';
 import Assistant from './Assistant.jsx';
 import { applyLook } from './look.js';
-import { upcomingBirthdays } from './birthdays.jsx';
-import { listNames, whenLabel } from './fasting.jsx';
+import { upcomingDays, remindText } from './specialdays.jsx';
+import { refreshAlerts } from './alerts.js';
 import { hasReturned } from './supabase.js';
 
 const isGuest = () => { try { return localStorage.getItem('ballava.guest') === '1'; } catch { return false; } };
@@ -45,6 +45,7 @@ export default function App() {
   const [pins, setPins] = useSynced('pins', []);
   const [prefs, setPrefs] = useSynced('prefs', {});
   const [savedDishes, setSavedDishes] = useSynced('savedDishes', []);
+  const [occasions, setOccasions] = useSynced('occasions', []); // Family → Special days: anniversaries, pujas, exam days
   const [chatOpen, setChatOpen] = useState(false);
   const [catalog, setCatalog] = useState(getCatalog);
   const [catalogFailed, setCatalogFailed] = useState(false);
@@ -168,6 +169,9 @@ export default function App() {
     try { if (auth.user) localStorage.setItem(storeKey('_me'), JSON.stringify(auth.user)); } catch { /* ignore */ }
   }, [auth.user]);
 
+  // 🔔 Phone alerts come in the app's language and at the family's time: keep the server's copy of both up to date.
+  useEffect(() => { if (auth.user?.id) refreshAlerts(prefs.lang || 'en'); }, [auth.user?.id, prefs.lang]);
+
   // A reply from the Ballava team shows as a red dot on More, even when the app stays open.
   useEffect(() => {
     if (!auth.user) return undefined;
@@ -187,9 +191,9 @@ export default function App() {
   const log = useMemo(() => history.map(h => ({ ...h, date: h.date || dayKey(h.at), slot: h.slot || slotNow(h.at) })), [history]);
   // What the family knows, sent along whenever the Python brain is asked something.
   // sundaySpecial: biryani, puri bhaji and other special dishes on Sunday mornings and afternoons (on unless switched off).
-  const family = useMemo(() => ({ pantry, members, history, pins, aiRecipes, savedDishes, fastDays: prefs.fastDays, notKept: prefs.notKept,
+  const family = useMemo(() => ({ pantry, members, history, pins, aiRecipes, savedDishes, occasions, fastDays: prefs.fastDays, notKept: prefs.notKept,
     sundaySpecial: prefs.sundaySpecial !== false }),
-  [pantry, members, history, pins, aiRecipes, savedDishes, prefs.fastDays, prefs.notKept, prefs.sundaySpecial]);
+  [pantry, members, history, pins, aiRecipes, savedDishes, occasions, prefs.fastDays, prefs.notKept, prefs.sundaySpecial]);
   // Who fasts in the next month (weekly fasts, fasting festivals and chosen days), worked out by Python.
   const fastInfo = useBrain('fasts', { ...family, festivals: catalog.festivals }, auth.checked && hasCatalog() && route[0] !== 'vote');
   const fasts = fastInfo.data?.fasts || null;
@@ -202,45 +206,54 @@ export default function App() {
     setMembers(ms => ms.map(({ fasting: _f, ...m }) => m));
   }, [members]);
 
-  // 🎂 A birthday (Family → date of birth) is said once a week before, and once on the day. The Dashboard keeps a card.
+  // 🎉 A birthday, anniversary, puja or exam days (Family) are said once a week before, and once on the day. The Dashboard keeps a card.
   useEffect(() => {
     if (!auth.checked || route[0] === 'vote') return;
     const today = dayKey();
-    const told = prefs.birthdaysTold || {};
-    const said = b => `${b.date}:${b.days ? 'soon' : 'day'}`;
-    const due = upcomingBirthdays(members, today).filter(b => !told[said(b)]);
+    const told = prefs.daysTold || {};
+    const said = e => `${e.key}:${e.days ? 'soon' : 'day'}`;
+    const due = upcomingDays(members, occasions, today).filter(e => !(e.kind === 'exam' && e.start < today) && !told[said(e)]);
     if (!due.length) return;
-    const who = listNames(due[0].people.map(p => p.name));
-    notify(due[0].days ? t("🎂 {who}'s birthday: {when}. Ballava can plan a special menu for the day.", { who, when: whenLabel(due[0].date, today) })
-      : t('🎂 Happy birthday, {who}!', { who }));
-    const still = Object.fromEntries(Object.entries(told).filter(([k]) => k.slice(0, 10) >= today));
-    setPrefs(p => ({ ...p, birthdaysTold: { ...still, ...Object.fromEntries(due.map(b => [said(b), true])) } }));
-  }, [auth.checked, members, prefs.birthdaysTold]);
+    notify(remindText(due[0], today));
+    const still = Object.fromEntries(Object.entries(told).filter(([, date]) => date >= today));
+    setPrefs(p => ({ ...p, daysTold: { ...still, ...Object.fromEntries(due.map(e => [said(e), e.date])) } }));
+  }, [auth.checked, members, occasions, prefs.daysTold]);
 
-  // Returns the ids that were actually new (so messages can be accurate).
-  // `items` are ingredient ids, or {id, shelfDays} for an item of the family's own (not in Ballava's list yet, so the
-  // server guessed how long it keeps). Returns the ids that were actually new.
+  // `items` are ingredient ids, or {id, shelfDays, grams, restock}: shelfDays for an item of the family's own (not in
+  // Ballava's list yet, so the server guessed how long it keeps), grams for how much was bought (from the shopping list,
+  // so Ballava can tell when it runs low), and restock for something bought again: it's counted afresh from today, with
+  // a new use-by date. Returns the ids that were actually new (so messages can be accurate).
   const addToPantry = useCallback((items) => {
     const now = Date.now();
-    const days = {};
-    const ids = items.map(it => { if (typeof it === 'string') return it; days[it.id] = it.shelfDays; return it.id; });
+    const days = {}, grams = {}, again = new Set();
+    const ids = items.map(it => {
+      if (typeof it === 'string') return it;
+      if (it.shelfDays) days[it.id] = it.shelfDays;
+      if (it.grams > 0) grams[it.id] = it.grams;
+      if (it.restock) again.add(it.id);
+      return it.id;
+    });
     const have = new Set(pantry.map(p => p.id));
     const added = [...new Set(ids)].filter(id => !have.has(id));
     const expiry = id => (days[id] ? now + days[id] * DAY : defaultExpiry(id, now));
-    if (added.length) {
+    const amount = id => (grams[id] ? { amount: grams[id] } : {});
+    if (added.length || [...again].some(id => have.has(id))) {
       setPantry(prev => {
         const h = new Set(prev.map(p => p.id));
-        return [...prev, ...added.filter(id => !h.has(id)).map(id => ({ id, addedAt: now, expiresAt: expiry(id) }))];
+        const kept = prev.map(p => (again.has(p.id) ? { ...p, stockFrom: now, amount: grams[p.id], expiresAt: expiry(p.id) ?? p.expiresAt } : p));
+        return [...kept, ...added.filter(id => !h.has(id)).map(id => ({ id, addedAt: now, expiresAt: expiry(id), ...amount(id) }))];
       });
     }
     return added;
   }, [pantry, setPantry]);
 
-  // Like addToPantry: ids, or {id, shelfDays} for an item of the family's own (kept, for when it's bought).
+  // Like addToPantry: ids, or {id, shelfDays} for an item of the family's own (kept, for when it's bought), with
+  // {amount, grams} when Ballava says how much to buy (a staple running low: "5 kg").
   const addToShopping = useCallback((items) => {
     setShopping(prev => {
       const have = new Set(prev.map(s => s.id));
-      const rows = items.map(it => (typeof it === 'string' ? { id: it } : { id: it.id, shelfDays: it.shelfDays || undefined }));
+      const rows = items.map(it => (typeof it === 'string' ? { id: it }
+        : { id: it.id, shelfDays: it.shelfDays || undefined, amount: it.amount || undefined, grams: it.grams || undefined }));
       return [...prev, ...rows.filter(r => !have.has(r.id) && have.add(r.id)).map(r => ({ ...r, done: false }))];
     });
   }, [setShopping]);
@@ -289,7 +302,7 @@ export default function App() {
   }
 
   const ctx = {
-    pantry, setPantry, addToPantry, members, setMembers, shopping, setShopping, addToShopping, history, setHistory, log, logMeal, ratings, aiRecipes, setAiRecipes,
+    pantry, setPantry, addToPantry, members, setMembers, occasions, setOccasions, shopping, setShopping, addToShopping, history, setHistory, log, logMeal, ratings, aiRecipes, setAiRecipes,
     filters, setFilters, notify, aiStatus, findRecipe, plan, setPlan, pins, setPins, prefs, setPrefs, catalog, family, fasts, fastsLoading: fastInfo.loading, auth, loadMe, signedOut,
     savedDishes, isSaved, toggleSave, openAssistant: () => setChatOpen(true), refreshAi, supportUnread, setSupportUnread,
   };

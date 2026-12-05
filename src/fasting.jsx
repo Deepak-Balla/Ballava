@@ -66,7 +66,7 @@ function withFast(old, fresh) {
     if (fresh.festival) out.festival = fresh.festival;
   }
   // A birthday sweet (a fasting one when everyone fasts) and the Sunday special follow who fasts too.
-  for (const k of ['birthday', 'sweet', 'special']) { if (fresh[k]) out[k] = fresh[k]; else delete out[k]; }
+  for (const k of ['birthday', 'occasion', 'sweet', 'special']) { if (fresh[k]) out[k] = fresh[k]; else delete out[k]; }
   return out;
 }
 

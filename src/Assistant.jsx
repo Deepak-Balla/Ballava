@@ -11,6 +11,7 @@ import PhotoScan from './PhotoScan.jsx';
 import { DishPhoto } from './ui.jsx';
 import { t, currentLang } from './i18n.js';
 import { listNames } from './fasting.jsx';
+import { KIND_ICON, occasionPill } from './specialdays.jsx';
 
 const hello = name => ({ from: 'bot', text: t(name ? "Hi {name}! I'm Ballava Chef 🧑‍🍳 Ask me for any recipe by name, what to cook with what you have, calories, swaps, tiffin ideas, or how to fix a dish." : "Hi! I'm Ballava Chef 🧑‍🍳 Ask me for any recipe by name, what to cook with what you have, calories, swaps, tiffin ideas, or how to fix a dish.", { name }) });
 const MAX_CHATS = 50;
@@ -183,8 +184,8 @@ function PlanCard({ m, i, ctx, close, update }) {
         const merged = { ...old };
         for (const s of SLOTS) if (day[s] && !locked.includes(s)) merged[s] = day[s]; // your locked meals stay
         if (day.tiffins && Object.keys(day.tiffins).length) merged.tiffins = day.tiffins;
-        for (const k of ['vrat', 'fastFor', 'festival', 'fast', 'usual', 'birthday', 'sweet', 'special']) delete merged[k];
-        for (const k of ['vrat', 'fastFor', 'festival', 'birthday', 'sweet', 'special']) if (day[k]) merged[k] = day[k];
+        for (const k of ['vrat', 'fastFor', 'festival', 'fast', 'usual', 'birthday', 'occasion', 'sweet', 'special']) delete merged[k];
+        for (const k of ['vrat', 'fastFor', 'festival', 'birthday', 'occasion', 'sweet', 'special']) if (day[k]) merged[k] = day[k];
         next[date] = merged;
       }
       return next;
@@ -217,6 +218,7 @@ function PlanCard({ m, i, ctx, close, update }) {
               </button>
             )}
             {day.birthday?.length > 0 && <span className="muted small">🎂 {t("{who}'s birthday", { who: listNames(day.birthday) })}</span>}
+            {day.occasion && <span className="muted small">{KIND_ICON[day.occasion.kind]} {occasionPill(day.occasion)}</span>}
             {day.special === 'sunday' && <span className="muted small">✨ {t("Sunday special")}</span>}
             {day.fastFor === 'all' && <span className="muted small">{day.festival ? t('🪔 Fasting day: {festival}', { festival: t(day.festival) }) : t('🪔 Fasting day')}</span>}
             {kcal > 0 && <span className="muted small chat-plan-total">{t('≈ {kcal} kcal for the day, one serving each', { kcal })}</span>}

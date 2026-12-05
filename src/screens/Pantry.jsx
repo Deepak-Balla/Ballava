@@ -4,10 +4,13 @@ import { Header, ingName, expiryLabel } from '../ui.jsx';
 import { SpeechRec, listenOnce, api } from '../lib.js';
 import PhotoScan, { scanLines } from '../PhotoScan.jsx';
 import { t } from '../i18n.js';
+import { useStock, refill } from '../stock.jsx';
 
 const DAY = 86400000;
 
-export default function Pantry({ pantry, setPantry, addToPantry, notify }) {
+export default function Pantry(ctx) {
+  const { pantry, setPantry, addToPantry, notify } = ctx;
+  const stock = useStock(ctx).data?.items || {}; // staples: about how much is left (kitchen/groceries.py)
   const { ingredients: INGREDIENTS, categories: CATEGORIES, kits: KITS, assumed: ASSUMED } = getCatalog();
   const [text, setText] = useState('');
   const [listening, setListening] = useState(false);
@@ -98,7 +101,8 @@ export default function Pantry({ pantry, setPantry, addToPantry, notify }) {
       <ul className="pantry-list">
         {sorted.map(p => {
           const d = daysLeft(p);
-          const lab = expiryLabel(d);
+          const left = d === null && stock[p.id];
+          const lab = left ? { text: left.leftText, cls: left.low ? 'warn' : 'ok' } : expiryLabel(d);
           return (
             <li key={p.id} className={soonIds.has(p.id) ? 'soon' : ''}>
               <span className="p-name">{ingName(p.id)}
@@ -107,7 +111,11 @@ export default function Pantry({ pantry, setPantry, addToPantry, notify }) {
                   <span className="p-kcal" title={t("Approximate, per 100 g")}>{t('{kcal} kcal · {protein} g protein /100 g', { kcal: Math.round(ingredient(p.id).nutrition.kcal), protein: ingredient(p.id).nutrition.protein })}</span>
                 )}
               </span>
-              <span className={'p-exp ' + lab.cls}>{lab.text}</span>
+              <span className={'p-exp ' + lab.cls} title={left?.note || undefined}>{lab.text}</span>
+              {left?.low && (
+                <button className="icon-btn sm" onClick={() => { refill(setPantry, p.id); notify(t("Got it. Ballava counts {item} from today.", { item: ingName(p.id) })); }}
+                  aria-label={t("I have more {item}", { item: ingName(p.id) })} title={t("I have more {item}", { item: ingName(p.id) })}>↻</button>
+              )}
               {d !== null && (
                 <span className="p-adjust">
                   <button className="icon-btn sm" onClick={() => shift(p.id, -1)} aria-label={t("One day less for {ingName}", { ingName: ingName(p.id) })}>−</button>

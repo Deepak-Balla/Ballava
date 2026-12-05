@@ -274,7 +274,7 @@ def test_cook_mode_steps_timer_whistles_bachao_finish(page, site):
 
 def test_jain_vegetarian_member_changes_suggestions(page):
     more(page, 'Family')
-    page.get_by_placeholder('e.g. Amma').fill('Amma')
+    page.get_by_placeholder('e.g. Amma', exact=True).fill('Amma')
     page.locator('select').first.select_option('veg')
     page.get_by_label('Jain').check()
     page.get_by_role('button', name='Add member').click()

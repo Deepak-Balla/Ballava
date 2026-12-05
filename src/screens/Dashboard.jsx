@@ -2,15 +2,16 @@
 // Python works the numbers out (kitchen/planner.py -> calorie_dashboard). Calories are one serving of each logged
 // meal, so they're a rough guide per person, not a medical report.
 import React, { useState } from 'react';
-import { WEEKDAYS, SLOTS, SLOT_LABEL, dayKey, daysLeft, useSoon } from '../catalog.js';
-import { Thinking, ingName, expiryLabel } from '../ui.jsx';
+import { WEEKDAYS, SLOTS, SLOT_LABEL, dayKey, useSoon } from '../catalog.js';
+import { Thinking } from '../ui.jsx';
 import { api, go, useBrain, whatsappLink } from '../lib.js';
 import { t, tb, dayName, monthName, dishName } from '../i18n.js';
 import { firstName } from '../Assistant.jsx';
 import Track from './Track.jsx';
 import { TodayCard, DEMO } from './Home.jsx';
 import { FestivalCard } from '../fasting.jsx';
-import { BirthdayCard } from '../birthdays.jsx';
+import { SpecialDaysCard } from '../specialdays.jsx';
+import { RunningLowCard, UseSoonRows, useStock } from '../stock.jsx';
 import { VoteResults, ballotOf, useBallots } from '../votes.jsx';
 
 
@@ -37,6 +38,7 @@ function Welcome(ctx) {
   const name = firstName(auth, prefs);
   const [asking, setAsking] = useState(false);
   const soon = useSoon(pantry);
+  const stock = useStock(ctx); // what's running low, and a dish for each thing that goes off soon
   const toBuy = shopping.filter(s => !s.done).length;
   return (
     <>
@@ -57,7 +59,7 @@ function Welcome(ctx) {
 
       {catalog.announcements.map(a => <div key={a.id} className="note info">📣 {a.text}</div>)}
 
-      <BirthdayCard ctx={ctx} />
+      <SpecialDaysCard ctx={ctx} />
       <FestivalCard ctx={ctx} within={30} />
       <VoteCards {...ctx} />
 
@@ -88,12 +90,11 @@ function Welcome(ctx) {
           {soon.length > 0 && (
             <section className="card soon-card">
               <h3>{t("⏳ Use these soon")}</h3>
-              {soon.slice(0, 5).map(p => (
-                <div key={p.id} className="row between"><span>{ingName(p.id)}</span><span className={'p-exp ' + expiryLabel(daysLeft(p)).cls}>{expiryLabel(daysLeft(p)).text}</span></div>
-              ))}
+              <UseSoonRows soon={soon} stock={stock.data} />
               <button className="btn link sm" onClick={() => go('home')}>{t("Dishes that use them up →")}</button>
             </section>
           )}
+          <RunningLowCard ctx={ctx} stock={stock.data} />
         </div>
       )}
     </>

@@ -3,7 +3,7 @@ import { SLOTS, SLOT_LABEL, WEEKDAYS, addDays, dayKey, getCatalog } from '../cat
 import { Header, DietDot, DishPhoto, Empty, ingName } from '../ui.jsx';
 import { brain, go, useBrain, whatsappLink } from '../lib.js';
 import { FastToggle, FestivalCard, fastingActions, fastsText, festivalsOn, listNames, planNeedsFast } from '../fasting.jsx';
-import { BirthdayCard } from '../birthdays.jsx';
+import { SpecialDaysCard, KIND_ICON, occasionPill } from '../specialdays.jsx';
 import { ShareSheet, VoteResults, ballotOf, useBallots } from '../votes.jsx';
 import { t, LANGS, dayName, monthName, dishName } from '../i18n.js';
 
@@ -155,7 +155,7 @@ export default function Plan(ctx) {
         </div>
       )}
 
-      <BirthdayCard ctx={ctx} here />
+      <SpecialDaysCard ctx={ctx} here />
 
       {!planned && <Empty title={t("No plan yet")}>{t("Tap the button above. Ballava plans 7 days of meals around your kitchen, your family's diets and what you ate recently.")}</Empty>}
 
@@ -175,6 +175,7 @@ export default function Plan(ctx) {
             <div className="day-pills"><span>
               {festivalsOn(catalog, date).map(f => <span key={f.id} className="pill warn">🪔 {t(f.name)}</span>)}
               {day.birthday?.length > 0 && <span className="pill birthday">🎂 {t("{who}'s birthday", { who: listNames(day.birthday) })}</span>}
+              {day.occasion && <span className="pill birthday">{KIND_ICON[day.occasion.kind]} {occasionPill(day.occasion)}</span>}
               {day.special === 'sunday' && <span className="pill good">✨ {t("Sunday special")}</span>}
             </span></div>
             {SLOTS.map(slot => (
@@ -206,7 +207,7 @@ export default function Plan(ctx) {
           <h3>{t("🛒 Groceries for this plan")}</h3>
           {info.loading && !info.data ? <p className="muted">{t("Working out what you need…")}</p> : groceries.length === 0 ? <p className="muted">{t("You have everything for this plan.")}</p> : (
             <>
-              <p className="muted small">{groceries.slice(0, 8).map(g => ingName(g.id)).join(', ')}{groceries.length > 8 ? ` ${t('and {n} more', { n: groceries.length - 8 })}` : ''}</p>
+              <p className="muted small">{groceries.slice(0, 8).map(g => (g.amount ? `${ingName(g.id)} (${g.amount})` : ingName(g.id))).join(', ')}{groceries.length > 8 ? ` ${t('and {n} more', { n: groceries.length - 8 })}` : ''}</p>
               <button className="btn ghost" onClick={addGroceries}>{t('+ Add {count} items to shopping list', { count: groceries.length })}</button>
             </>
           )}

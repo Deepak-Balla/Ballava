@@ -8,10 +8,11 @@ on UTC). So every function that needs "today" takes `tz`, the phone's time-zone 
 minutes, exactly as the browser reports it (India is -330). It defaults to India.
 """
 import calendar
+import functools
 import re
 from datetime import date as Date, datetime, timedelta, timezone
 
-from . import dishnames, i18n
+from . import dishnames, i18n, nutrition
 from .data.ingredients import ASSUMED, BY_ID
 from .data.rescue import RESCUES
 from .engine import (FLAVOURINGS, LIGHT_KCAL, PROTEIN_G, RECIPE_BY_ID, find_rescue, household_check, match_recipe, now_ms,
@@ -297,7 +298,7 @@ def fits_slot(recipe, slot):
     return slot in recipe['meal'] and 'side' not in recipe['meal']
 
 
-# ---------------------------------------------------- special days: Sundays and birthdays
+# ---------------------------------------------------- special days: Sundays, birthdays and the family's own days
 SPECIAL_BONUS = 35  # enough to put a special dish first, not enough to beat a family tradition (a pin) or a diet rule
 EVERYDAY_SPECIAL = -12  # on other days special dishes come up a little less, so there are some left for Sunday
 SUNDAY_SLOTS = ('breakfast', 'lunch')  # and a lighter dinner after the big lunch
@@ -326,17 +327,83 @@ def birthdays_on(date, members=()):
     return out
 
 
-def occasion_on(date, slot=None, members=(), sundays=True):
-    """What kind of meal it is: someone's birthday (every meal), a Sunday (breakfast and lunch; `sundays` is the family's
-    "Sunday specials" setting), or an everyday one. `slot` None asks about the whole day."""
+def _said(names):
+    """'Asha', 'Asha and Ravi', 'Asha, Ravi and Dev', in this request's language."""
+    names = [n for n in names if n]
+    return names[0] if len(names) == 1 else i18n.t('{items} and {value}', items=', '.join(names[:-1]), value=names[-1]) if names else ''
+
+
+def _every_year(first, date):
+    """Does a yearly day that began on `first` (a wedding, say) fall on `date`? 29 February is kept on the 28th in other years."""
+    try:
+        y, mo, d = map(int, date.split('-'))
+        _, fmo, fd = map(int, first.split('-'))
+    except ValueError:
+        return False
+    return first <= date and ((fmo, fd) == (mo, d) or ((fmo, fd) == (2, 29) and (mo, d) == (2, 28) and not calendar.isleap(y)))
+
+
+def occasions_on(date, occasions=()):
+    """The family's own days on `date` (Family -> Special days): an anniversary (every year), a puja at home (that day, or
+    every year), or exam days (from `date` to `end`). Each is {kind, name, date, yearly, end, who, noOnionGarlic}."""
+    found = []
+    for o in occasions or ():
+        if o['kind'] == 'exam':
+            if o['date'] <= date <= o.get('end', o['date']):
+                found.append(o)
+        elif o['date'] == date or (o.get('yearly') and _every_year(o['date'], date)):
+            found.append(o)
+    return found
+
+
+def members_on(date, members=(), occasions=()):
+    """Who eats what on `date`: on a puja day kept without onion or garlic, nobody gets onion or garlic."""
+    if not any(o['kind'] == 'puja' and o.get('noOnionGarlic', True) for o in occasions_on(date, occasions)):
+        return members
+    return [{**m, 'noOnionGarlic': True} for m in members or [{'name': 'Everyone'}]]
+
+
+def occasion_on(date, slot=None, members=(), sundays=True, occasions=()):
+    """What kind of meal it is: someone's birthday or the family's anniversary or puja (every meal), exam days (lighter meals),
+    a Sunday (breakfast and lunch; `sundays` is the family's "Sunday specials" setting), or an everyday one. The first of
+    these that applies wins. `slot` None asks about the whole day."""
     born = birthdays_on(date, members)
     if born:
-        names = [str(m.get('name') or i18n.t('Someone')) for m in born]
-        said = names[0] if len(names) == 1 else i18n.t('{items} and {value}', items=', '.join(names[:-1]), value=names[-1])
-        return {'kind': 'birthday', 'who': born, 'names': said, 'slot': slot}
+        return {'kind': 'birthday', 'who': born, 'names': _said([str(m.get('name') or i18n.t('Someone')) for m in born]), 'slot': slot}
+    found = occasions_on(date, occasions)
+    for kind in ('anniversary', 'puja'):
+        hits = [o for o in found if o['kind'] == kind]
+        if hits:
+            return {'kind': kind, 'who': [], 'names': _said([o.get('name') for o in hits]), 'slot': slot}
+    exam = [n for o in found if o['kind'] == 'exam' for n in o.get('who') or []]
+    if any(o['kind'] == 'exam' for o in found):
+        return {'kind': 'exam', 'who': [m for m in members if m.get('name') in exam], 'names': _said(list(dict.fromkeys(exam))), 'slot': slot}
     if sundays and weekday_of(date) == 0 and (slot is None or slot in SUNDAY_SLOTS):
         return {'kind': 'sunday', 'who': [], 'slot': slot}
     return {'kind': 'everyday', 'who': [], 'slot': slot}
+
+
+@functools.cache
+def _deep_fried(recipe_id, steps):
+    return bool(nutrition.DEEP_FRY.search(steps.lower()))
+
+
+def _exam_score(recipe, occasion):
+    """Exam days: lighter, steadier food (protein, greens, not too heavy), nothing deep-fried, and what the children like."""
+    kcal = (recipe.get('nutrition') or {}).get('kcal') or 0
+    bonus = 0
+    if (kcal and kcal <= 450) or 'high-protein' in recipe['tags'] or 'greens' in groups_of(recipe):
+        bonus += 15
+    if _deep_fried(recipe['id'], ' '.join(st['text'] for st in recipe['steps'])):
+        bonus -= 25
+    if kcal >= 650:
+        bonus -= 15
+    if 'special' in recipe['tags']:
+        bonus += EVERYDAY_SPECIAL
+    for m in occasion['who']:
+        if any(not it['optional'] and any(i in it['options'] for i in m.get('likes') or []) for it in recipe['ingredients']):
+            bonus += 8
+    return bonus, (i18n.t('Light for exam days') if bonus > 0 else None)
 
 
 def _special_score(recipe, occasion):
@@ -345,15 +412,21 @@ def _special_score(recipe, occasion):
         return 0, None
     if occasion['kind'] == 'everyday':
         return (EVERYDAY_SPECIAL if 'special' in recipe['tags'] else 0), None
+    if occasion['kind'] == 'exam':
+        return _exam_score(recipe, occasion)
+    names = occasion.get('names')
+    because = {'sunday': i18n.t('Sunday special'), 'birthday': i18n.t("For {who}'s birthday", who=names),
+               'anniversary': i18n.t("For {who}'s anniversary", who=names) if names else i18n.t('For the anniversary'),
+               'puja': i18n.t('For the puja: {name}', name=names) if names else i18n.t('For the puja')}[occasion['kind']]
     bonus, why = 0, None
     # A special lunch or dinner is a proper main meal (biryani, chole), not a breakfast dish that also does for lunch.
     if 'special' in recipe['tags'] and not (occasion.get('slot') in ('lunch', 'dinner') and 'breakfast' in recipe['meal']):
         bonus += SPECIAL_BONUS
-        why = i18n.t('Sunday special') if occasion['kind'] == 'sunday' else i18n.t("For {who}'s birthday", who=occasion['names'])
+        why = because
     for m in occasion['who']:
         if any(not it['optional'] and any(i in it['options'] for i in m.get('likes') or []) for it in recipe['ingredients']):
             bonus += 15
-            why = why or i18n.t("For {who}'s birthday", who=occasion['names'])
+            why = why or because
         if m.get('age') in ('toddler', 'child') and 'kid-friendly' in recipe['tags']:
             bonus += 10
     return bonus, why
@@ -473,7 +546,7 @@ def vrat_ideas(slot=None, **ctx):
 
 
 def birthday_sweet(date, members=(), fast=None, log=(), tz=INDIA, **rest):
-    """A sweet for a birthday that suits everyone eating it (a fasting sweet when everyone fasts), or None. Nobody who is
+    """A sweet for a birthday, anniversary or puja (prasad) that suits everyone eating it (a fasting sweet when everyone fasts), or None. Nobody who is
     diabetic is given one: the family's usual rule for sweets."""
     everyone_fasts = bool(fast and fast['all'])
     eaters = members if everyone_fasts else split_family(members, fast)[1]
@@ -482,13 +555,15 @@ def birthday_sweet(date, members=(), fast=None, log=(), tz=INDIA, **rest):
     return rows[0]['recipe']['id'] if rows else None
 
 
-def plan_week(start=None, days=7, existing=None, log=(), fasts=None, members=(), tz=INDIA, sundays=True, **rest):
+def plan_week(start=None, days=7, existing=None, log=(), fasts=None, members=(), tz=INDIA, sundays=True, occasions=(), **rest):
     """Plan the week: {'YYYY-MM-DD': {breakfast, lunch, dinner, tiffins: {name: id}, locked: [...]}}.
     `fasts` is {date: fast_on(...)}. When everyone fasts, all three meals are fasting (vrat) dishes. When some do, the others
     eat as usual and the people fasting get their own `vrat` meals. `fastFor` says who it was planned for.
     Anything the family locked is kept and never overwritten (a fasting meal is locked as "vrat:lunch").
     Special days: on someone's birthday every meal is a special dish, with a sweet (`birthday`: their names, `sweet`: the dish);
-    on Sundays breakfast and lunch are (`special`: 'sunday'), unless `sundays` is off."""
+    on Sundays breakfast and lunch are (`special`: 'sunday'), unless `sundays` is off. The family's own days (`occasions`, see
+    occasions_on) show as `occasion`: {kind, name}: an anniversary or a puja gets special dishes and a sweet (a puja kept without
+    onion or garlic has none all day), and exam days get lighter meals."""
     existing = existing or {}
     start = start or day_key(rest.get('now'), tz)
     plan = {}
@@ -509,7 +584,8 @@ def plan_week(start=None, days=7, existing=None, log=(), fasts=None, members=(),
         locked = old.get('locked') or []
         day = {'locked': locked, 'tiffins': {}}
         fast = (fasts or {}).get(date)
-        fasting, usual = split_family(members, fast)
+        eating = members_on(date, members, occasions)  # the same people; on a puja day, with no onion or garlic
+        fasting, usual = split_family(eating, fast)
         mains = set()  # what the fasting dishes of this day are built on
         for slot in SLOTS:
             if slot in locked and old.get(slot):
@@ -517,26 +593,31 @@ def plan_week(start=None, days=7, existing=None, log=(), fasts=None, members=(),
                 continue
             day_log = [e for e in sim if not (e['date'] == date and e['slot'] == slot)]
             if fast and fast['all']:
-                ranked = differently(vrat_ideas(**rest, members=members, slot=slot, date=date, log=day_log, tz=tz), mains)
+                ranked = differently(vrat_ideas(**rest, members=eating, slot=slot, date=date, log=day_log, tz=tz), mains)
             else:
                 ranked = recommend(**rest, members=usual, slot=slot, date=date, log=day_log, fasting_applies=False, tz=tz,
-                                   occasion=occasion_on(date, slot, members, sundays))
+                                   occasion=occasion_on(date, slot, members, sundays, occasions))
             day[slot] = ranked[0]['recipe']['id'] if ranked else None
             if ranked:
                 remember(ranked[0]['recipe']['id'], date, slot)
         # School days: a separate, non-repeating lunchbox for each child who takes one.
         if 1 <= weekday_of(date) <= 5:
-            for kid in (m for m in members if m.get('tiffin')):
+            for kid in (m for m in eating if m.get('tiffin')):
                 tiffin_log = [{**e, 'slot': 'tiffin'} for e in sim if e['slot'] == 'tiffin:' + kid['name']]
-                pick = vrat_ideas if kid in fasting else recommend
-                ranked = pick(**rest, members=[{**kid, 'fasting': False}], slot='tiffin', date=date, log=tiffin_log, tz=tz)
+                pick = vrat_ideas if kid.get('name') in {m.get('name') for m in fasting} else recommend
+                occ = occasion_on(date, 'tiffin', members, False, occasions)
+                extra_args = {'occasion': occ} if pick is recommend and occ['kind'] == 'exam' else {}  # a light lunchbox in exam week
+                ranked = pick(**rest, members=[{**kid, 'fasting': False}], slot='tiffin', date=date, log=tiffin_log, tz=tz, **extra_args)
                 if ranked:
                     day['tiffins'][kid['name']] = ranked[0]['recipe']['id']
                     remember(ranked[0]['recipe']['id'], date, 'tiffin:' + kid['name'])
-        special = occasion_on(date, None, members, sundays)
+        special = occasion_on(date, None, members, sundays, occasions)
         if special['kind'] == 'birthday':
             day['birthday'] = [str(m.get('name') or '') for m in special['who']]  # the phone says them in its language
-            sweet = birthday_sweet(date, members, fast, [e for e in sim if not (e['date'] == date and e['slot'] == 'sweet')], tz=tz, **rest)
+        elif special['kind'] in ('anniversary', 'puja', 'exam'):
+            day['occasion'] = {'kind': special['kind'], 'name': special['names']}
+        if special['kind'] in ('birthday', 'anniversary', 'puja'):
+            sweet = birthday_sweet(date, eating, fast, [e for e in sim if not (e['date'] == date and e['slot'] == 'sweet')], tz=tz, **rest)
             if sweet:
                 day['sweet'] = sweet
                 remember(sweet, date, 'sweet')
@@ -589,6 +670,9 @@ def chat_plan(text, plan=None, now=None, fasts=None, **ctx):
     return {'kind': req['kind'], 'days': made}
 
 
+OCCASION_SAID = {'anniversary': 'an anniversary, special dishes', 'puja': 'a puja at home, special dishes', 'exam': 'exam days, lighter meals'}
+
+
 def plan_summary(made, extra=None, today=None):
     """Plain-text plan, for the built-in answer and for the AI to talk about."""
     lines = []
@@ -600,6 +684,8 @@ def plan_summary(made, extra=None, today=None):
         vrat = [(s, r) for s in SLOTS if (r := lookup((day.get('vrat') or {}).get(s), extra))]
         if day.get('fastFor') == 'all':
             head += f" (fasting day{': ' + day['festival'] if day.get('festival') else ''}, all vrat dishes)"
+        elif (day.get('occasion') or {}).get('kind') in OCCASION_SAID:  # no names: this text may go to the AI
+            head += f" ({OCCASION_SAID[day['occasion']['kind']]})"
         elif day.get('special') == 'sunday':
             head += ' (Sunday special)'
         if sweet := lookup(day.get('sweet'), extra):  # a birthday sweet. Whose birthday isn't said: this text may go to the AI.

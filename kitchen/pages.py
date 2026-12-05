@@ -17,7 +17,7 @@ def privacy(request):
         'updated': PRIVACY_UPDATED, 'retention': settings.DATA_RETENTION_DAYS,
         'owner': settings.SITE_OWNER, 'contact': settings.PRIVACY_CONTACT,
         'ai_name': ai.provider_label() if ai.ai_key() else '', 'supabase': bool(settings.SUPABASE_AUTH_URL), 'phone': security.twilio_ready(),
-        'photo_search': settings.DISH_PHOTO_SEARCH,
+        'photo_search': settings.DISH_PHOTO_SEARCH, 'push': bool(settings.VAPID_PRIVATE_KEY),
     })
 
 

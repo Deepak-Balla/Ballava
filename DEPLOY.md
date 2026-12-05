@@ -82,7 +82,11 @@ The button appears on the sign-in screen by itself within 5 minutes.
 
 ## 6. Keep it awake
 
-A free Render app sleeps after 15 minutes without visitors, and takes up to a minute to wake. A free Supabase project pauses after a week without use. One free monitor fixes both: at [uptimerobot.com](https://uptimerobot.com) or [cron-job.org](https://cron-job.org), open `https://your-address/api/health` every 10 minutes. It also emails you when the site is down. (Render's rules don't mention such pings either way. If they ever mind, the app simply sleeps.)
+A free Render app sleeps after 15 minutes without visitors, and takes up to a minute to wake. A free Supabase project pauses after a week without use. One free monitor fixes both: at [uptimerobot.com](https://uptimerobot.com) or [cron-job.org](https://cron-job.org), open `https://your-address/api/health` every 10 minutes. It also emails you when the site is down. (Render's rules don't mention such pings either way. If they ever mind, the app simply sleeps.) The same check also sends the daily phone alerts on time, if you've set them up (step 7).
+
+## 7. Phone alerts (optional, 5 minutes)
+
+A short daily message on the family's phones: food about to go off, staples running low, special days. On your computer, run `.venv\Scripts\python manage.py vapid_keys`. In Render, **Environment**, add `VAPID_PRIVATE_KEY` with the value it printed, and `VAPID_SUBJECT` as `mailto:` and your email (push services use it if something's wrong). Save; Render restarts the app. Then in the app: **Settings → 🔔 Phone alerts**. Keep the key: a new one means everyone turns alerts on again. More in the README, "Phone alerts".
 
 ## What free doesn't include
 

@@ -7,7 +7,7 @@ pytestmark = pytest.mark.django_db
 
 PATHS = ('auth/signup auth/login auth/otp/request auth/otp/verify state household/join household/rename chats chats/delete support polls ballots '
          'polls/abc/vote parse suggest chat rescue brain/home brain/plan brain/fasts brain/swap brain/vote-options brain/alternatives '
-         'brain/recommend brain/plan-info brain/recipe brain/dashboard brain/calories brain/ask ai/invent ai/scan ai/chat ai/estimate '
+         'brain/recommend brain/plan-info brain/shopping brain/stock brain/recipe brain/dashboard brain/calories brain/ask ai/invent ai/scan ai/chat ai/estimate '
          'cook/voice cook/check').split()
 ODD = [
     {}, [], 'text', 5, None,

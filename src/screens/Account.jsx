@@ -3,6 +3,7 @@ import { Header } from '../ui.jsx';
 import { api, whatsappLink } from '../lib.js';
 import { wipeDevice } from '../sync.js';
 import { pinAccount, NONE } from '../account.js';
+import { pushEndpoint, forgetAlerts } from '../alerts.js';
 import { t } from '../i18n.js';
 
 function download(data) {
@@ -50,7 +51,7 @@ export default function Account({ auth, loadMe, signedOut, notify }) {
       <div className="card">
         <h3>{user.name}</h3>
         <p className="muted">{user.email || user.phone}</p>
-        <button className="btn ghost" disabled={busy} onClick={() => run(async () => { await api('auth/logout', {}); signedOut(); })}>{t('Sign out')}</button>
+        <button className="btn ghost" disabled={busy} onClick={() => run(async () => { const r = await api('auth/logout', { pushEndpoint: await pushEndpoint() }); if (r.pushRemoved) await forgetAlerts(); signedOut(); })}>{t('Sign out')}</button>
         <p className="muted small">{t("Signing out removes your family's data from this device. It stays safe in your account. Other accounts signed in on this browser stay signed in.")}</p>
       </div>
 
@@ -66,7 +67,7 @@ export default function Account({ auth, loadMe, signedOut, notify }) {
         <button className="btn ghost" onClick={() => reopen(NONE, '#/login')}>{t("➕ Add another account")}</button>
         {others.length > 0 && (
           <button className="btn link danger" disabled={busy}
-            onClick={() => run(async () => { await api('auth/logout', { all: true }); wipeDevice({ everyone: true }); reopen(NONE, '#/login'); })}>
+            onClick={() => run(async () => { const r = await api('auth/logout', { all: true, pushEndpoint: await pushEndpoint() }); if (r.pushRemoved) await forgetAlerts(); wipeDevice({ everyone: true }); reopen(NONE, '#/login'); })}>
             {t("Sign out of all accounts")}
           </button>
         )}

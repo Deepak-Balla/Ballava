@@ -24,8 +24,9 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 
-from . import accounts, ai, assistant, catalog, cooking, dishnames, engine, i18n, missing, photos, planner, retention, supabase, webphotos
-from .models import AiUsage, ChatThread, FamilyData, Household, Poll, Profile, SupportMessage, SupportRequest, Vote
+from . import (accounts, ai, assistant, catalog, cooking, dishnames, engine, groceries, i18n, missing, photos, planner, push, reminders, retention,
+               supabase, webphotos)
+from .models import AiUsage, ChatThread, FamilyData, Household, Poll, Profile, PushSubscription, SupportMessage, SupportRequest, Vote
 from .security import ApiError, auth_config, check_code, clear_limit, client_ip, limited, request_code
 
 log = logging.getLogger('kitchen')
@@ -121,6 +122,7 @@ def new_family_user(name, *, email=None, phone=None, password=None):
 @endpoint(methods=('GET',))
 def health(request, body):
     on = bool(ai.ai_key())
+    reminders.maybe_send()  # an uptime monitor that keeps the site awake also keeps the daily phone alerts on time
     return {'ok': True, 'ai': on, 'aiProvider': ai.provider_label() if on else None, 'retentionDays': retention.days(),
             'catalog': catalog.stamp(), 'version': '2.3.0'}  # `catalog` changes whenever admins change something
 
@@ -255,11 +257,75 @@ def otp_verify(request, body):
 def logout_view(request, body):
     """Signs this tab's account out of this browser ({all: true}: every family account). Other accounts and an admin
     stay signed in. Returns the accounts still signed in here."""
+    leaving = list(accounts.signed_in(request)) if body.get('all') is True else [u for u in [app_user(request)] if u]
+    # This phone's alerts stop if they were for an account signing out (another account here may have them instead).
+    removed = isinstance(body.get('pushEndpoint'), str) and leaving and         PushSubscription.objects.filter(endpoint=body['pushEndpoint'], user__in=leaving).delete()[0] > 0
     if body.get('all') is True:
         accounts.sign_out(request)
-    elif (user := app_user(request)):
-        accounts.sign_out(request, user.pk)
-    return {'ok': True, 'accounts': [accounts.summary(u) for u in accounts.signed_in(request)]}
+    elif leaving:
+        accounts.sign_out(request, leaving[0].pk)
+    return {'ok': True, 'accounts': [accounts.summary(u) for u in accounts.signed_in(request)], 'pushRemoved': bool(removed)}
+
+
+# ------------------------------------------------------------ phone alerts
+PUSH_PER_USER = 10
+
+
+@endpoint(methods=('GET',))
+def push_key(request, body):
+    """The key a browser needs to sign up for phone alerts, or null when this server doesn't send them."""
+    return {'key': push.public_key(), 'hour': settings.REMINDER_HOUR}
+
+
+@endpoint()
+def push_subscribe(request, body):
+    """This phone wants the daily alert: keep what the browser gave (its push address and keys), and send a first message
+    so they can see it works."""
+    user = require_user(request)
+    if not push.public_key():
+        raise ApiError(503, "Phone alerts aren't set up on this server.")
+    sub, keys = _dict(body.get('subscription')), _dict(_dict(body.get('subscription')).get('keys'))
+    url, p256dh, auth = str(sub.get('endpoint') or ''), str(keys.get('p256dh') or ''), str(keys.get('auth') or '')
+    try:
+        ok = len(url) <= 1000 and push.allowed(url) and len(push.unb64u(p256dh)) == 65 and 16 <= len(push.unb64u(auth)) <= 64
+    except ValueError:
+        ok = False
+    if not ok:
+        raise ApiError(400, "This browser's alerts can't be used. Try Chrome, or add Ballava to your Home Screen on an iPhone.")
+    try:
+        tz = max(-840, min(840, int(body.get('tz', planner.INDIA))))
+    except (TypeError, ValueError):
+        tz = planner.INDIA
+    lang = body.get('lang') if body.get('lang') in i18n.LANGS else 'en'
+    PushSubscription.objects.update_or_create(endpoint=url, defaults={'user': user, 'p256dh': p256dh, 'auth': auth, 'lang': lang, 'tz': tz})
+    for old in PushSubscription.objects.filter(user=user).order_by('-created_at')[PUSH_PER_USER:]:
+        old.delete()
+    if body.get('quiet') is True:  # the app keeping the language and time zone up to date, not someone turning alerts on
+        return {'ok': True, 'sent': False}
+    sent = push.send({'endpoint': url, 'p256dh': p256dh, 'auth': auth},
+                     {'title': i18n.t('🔔 Phone alerts are on'), 'body': i18n.t("Ballava will tell you when food is about to go off, staples run low, or a special day is coming."),
+                      'url': reminders.URL, 'tag': 'ballava-hello'})
+    return {'ok': True, 'sent': sent is True}
+
+
+@endpoint()
+def push_unsubscribe(request, body):
+    """No more alerts on this phone."""
+    user = require_user(request)
+    PushSubscription.objects.filter(user=user, endpoint=str(body.get('endpoint') or '')).delete()
+    return {'ok': True}
+
+
+@endpoint(methods=('GET', 'POST'))
+def cron_reminders(request, body):
+    """For a scheduler (cron-job.org, a Render cron job...): send the alerts that are due. Needs CRON_SECRET, in an
+    X-Cron-Secret header (or ?key=)."""
+    if not settings.CRON_SECRET:
+        raise ApiError(404, 'Not found')
+    given = request.headers.get('X-Cron-Secret') or request.GET.get('key') or ''
+    if not secrets.compare_digest(given.encode(), settings.CRON_SECRET.encode()):
+        raise ApiError(403, 'Not allowed')
+    return reminders.send_due()
 
 
 @endpoint(methods=('GET',))
@@ -267,6 +333,7 @@ def me(request, body):
     """Who this tab is signed in as. Also the other family accounts signed in on this browser (`accounts`, for "Continue
     as..."), and the admin's name when one is signed in here (`admin`). Both are left out when there are none."""
     retention.maybe_cleanup()  # once a day: remove what's older than 6 months
+    reminders.maybe_send()  # phone alerts that are due, in the background
     user = app_user(request)
     extra = {}
     if (others := accounts.signed_in(request)):
@@ -492,7 +559,9 @@ def clean_message(m):
                        'days': {str(d)[:10]: {**{s: str(v)[:60] for s, v in day.items()
                                                  if s in (*planner.SLOTS, 'fastFor', 'festival', 'sweet', 'special') and isinstance(v, str)},
                                               **({'vrat': {s: str(v)[:60] for s, v in day['vrat'].items() if s in planner.SLOTS}} if isinstance(day.get('vrat'), dict) else {}),
-                                              **({'birthday': [str(x)[:40] for x in day['birthday'][:10]]} if isinstance(day.get('birthday'), list) else {})}
+                                              **({'birthday': [str(x)[:40] for x in day['birthday'][:10]]} if isinstance(day.get('birthday'), list) else {}),
+                                              **({'occasion': {'kind': str(day['occasion'].get('kind'))[:20], 'name': str(day['occasion'].get('name') or '')[:60]}}
+                                                 if isinstance(day.get('occasion'), dict) else {})}
                                 for d, day in list(plan['days'].items())[:7] if isinstance(day, dict)}}
     if isinstance(m.get('at'), (int, float)):
         out['at'] = int(m['at'])
@@ -832,12 +901,35 @@ def plan_week(request, body):
     if not valid_date(start):
         raise ApiError(400, 'Unknown day.')
     fasts = fasting(body, ctx['members'], start, planner.day_key(None, ctx['tz']), days)
-    return {'plan': planner.plan_week(start=start, days=days, existing=_dict(body.get('existing')), fasts=fasts, sundays=sundays(body), **ctx)}
+    return {'plan': planner.plan_week(start=start, days=days, existing=_dict(body.get('existing')), fasts=fasts, sundays=sundays(body),
+                                      occasions=occasions(body), **ctx)}
 
 
 def sundays(body):
     """The family's "Sunday specials" setting (on unless they switched it off)."""
     return body.get('sundaySpecial') is not False
+
+
+OCCASION_KINDS = ('anniversary', 'puja', 'exam')
+
+
+def occasions(body):
+    """The family's own special days (Family -> Special days), checked: an anniversary (every year), a puja at home (once, or
+    every year; without onion or garlic unless they said otherwise), or exam days (a few days to a month, for some of the family)."""
+    out = []
+    for o in _list(body.get('occasions'))[:40]:
+        if not isinstance(o, dict) or o.get('kind') not in OCCASION_KINDS or not valid_date(o.get('date')):
+            continue
+        day = {'kind': o['kind'], 'name': str(o.get('name') or '').strip()[:60], 'date': o['date'],
+               'yearly': o['kind'] == 'anniversary' or (o['kind'] == 'puja' and o.get('yearly') is True)}
+        if o['kind'] == 'exam':
+            end = o.get('end') if valid_date(o.get('end')) and o['end'] >= o['date'] else o['date']
+            day['end'] = min(end, planner.add_days(o['date'], 31))
+            day['who'] = [str(n)[:40] for n in _list(o.get('who'))[:12] if isinstance(n, str)]
+        if o['kind'] == 'puja':
+            day['noOnionGarlic'] = o.get('noOnionGarlic') is not False
+        out.append(day)
+    return out
 
 
 @endpoint(limit=STATE)
@@ -867,7 +959,8 @@ def slot_options(ctx, body, date, slot, exclude=(), vrat=False):
     day_log = ctx['log'] + [{'recipeId': plan[d][s], 'date': d, 'slot': s} for d in days for s in planner.SLOTS
                             if (plan.get(d) or {}).get(s) and not (d == date and s == slot)]
     fast = fasting(body, ctx['members'], date, planner.day_key(None, ctx['tz'])).get(date)
-    fasters, usual = planner.split_family(ctx['members'], fast)
+    days_of = occasions(body)
+    fasters, usual = planner.split_family(planner.members_on(date, ctx['members'], days_of), fast)
     ctx = {**ctx, 'log': day_log}
     if vrat or (fast and fast['all']):
         rows = planner.vrat_ideas(**{**ctx, 'members': fasters or ctx['members']}, slot=slot, date=date)
@@ -876,7 +969,7 @@ def slot_options(ctx, body, date, slot, exclude=(), vrat=False):
         same_day = set(planner.day_recipe_ids(plan.get(date)))
         return new or [r for r in rows if r['recipe']['id'] not in same_day and r['recipe']['id'] not in tried]
     rows = planner.recommend(**{**ctx, 'members': usual}, slot=slot, date=date, fasting_applies=False,
-                             occasion=planner.occasion_on(date, slot, ctx['members'], sundays(body)))
+                             occasion=planner.occasion_on(date, slot, ctx['members'], sundays(body), days_of))
     return [r for r in rows if r['recipe']['id'] not in week and r['recipe']['id'] not in tried]
 
 
@@ -944,13 +1037,38 @@ def plan_info(request, body):
     today = planner.day_key(None, ctx['tz'])
     day = plan.get(today) or {}
     plate_tips = sum(len(planner.plates_for(r, ctx['members'])) for s in planner.SLOTS if (r := planner.lookup(day.get(s), ctx['extra'])))
+    rows = planner.plan_groceries(plan, today, pantry=ctx['pantry'], extra=ctx['extra'])
+    amounts = groceries.amounts(plan, today, 7, ctx['members'], ctx['extra'], [g['id'] for g in rows])
     return {
         'today': today,
         'prep': planner.prep_tonight(plan, today, ctx['extra']),
-        'groceries': planner.plan_groceries(plan, today, pantry=ctx['pantry'], extra=ctx['extra']),
+        'groceries': [{**g, 'amount': amounts.get(g['id'], {}).get('amount'), 'grams': amounts.get(g['id'], {}).get('grams')} for g in rows],
         'menu': planner.menu_message(day, lang=str(body.get('lang') or 'en'), members=ctx['members'], extra=ctx['extra']) if day else None,
         'plateTips': plate_tips,
     }
+
+
+@endpoint(limit=STATE)
+def shopping_amounts(request, body):
+    """How much of each shopping-list item the coming week's plan needs, for this family: {id: {amount, grams, need,
+    dishes}}. Items the plan doesn't use (added by hand) aren't in it."""
+    ctx = context(body)
+    ids = [s for s in (x.get('id') if isinstance(x, dict) else x for x in _list(body.get('items'))) if isinstance(s, str)][:300]
+    plan = _dict(body.get('plan'))
+    return {'amounts': groceries.amounts(plan, planner.day_key(None, ctx['tz']), 7, ctx['members'], ctx['extra'], ids)}
+
+
+@endpoint(limit=STATE)
+def stock_view(request, body):
+    """About how much of each staple is left in the kitchen and what's running low (`items`, `low`), and food that goes off
+    in the next two days with a dish to use it in (`useUp`)."""
+    ctx = context(body)
+    shopping = [x for x in _list(body.get('shopping')) if isinstance(x, (str, dict))]
+    plan = _dict(body.get('plan'))
+    out = groceries.stock(ctx['pantry'], ctx['log'], plan, ctx['members'], ctx['extra'], tz=ctx['tz'], shopping=shopping)
+    out['useUp'] = groceries.use_up(ctx['pantry'], plan, ctx['members'], ctx['extra'], ctx['extra_recipes'], ctx['hidden'], ctx['ratings'],
+                                    tz=ctx['tz'], within=2, limit=5)
+    return out
 
 
 @endpoint(limit=STATE)
@@ -1076,7 +1194,7 @@ def ai_chat(request, body):
     # "Plan my day" / "plan my week": make a real plan (the Plan tab's rules), which the phone can add with one tap.
     today = planner.day_key(None, ctx['tz'])
     fasts = fasting(body, ctx['members'], today, today, 8)
-    made = planner.chat_plan(question, plan=_dict(body.get('plan')), fasts=fasts, sundays=sundays(body), **ctx)
+    made = planner.chat_plan(question, plan=_dict(body.get('plan')), fasts=fasts, sundays=sundays(body), occasions=occasions(body), **ctx)
     if made:
         named = new_dish = None
 

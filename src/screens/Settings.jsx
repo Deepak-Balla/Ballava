@@ -1,7 +1,8 @@
 // ⚙️ Settings: everything you can make your own. Saved in your account (prefs), so it follows you everywhere.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Header } from '../ui.jsx';
 import { api, go, speak } from '../lib.js';
+import { alertsState, turnOn, turnOff } from '../alerts.js';
 import { storeKey } from '../account.js';
 import { LANGS, t } from '../i18n.js';
 import { ACCENTS, CHEF_LANGUAGES, CHEF_LENGTHS, START_PAGES, TEXT_SIZES, THEMES, VOICE_SPEEDS } from '../look.js';
@@ -26,6 +27,45 @@ function Toggle({ label, checked, onChange, hint }) {
       <input type="checkbox" checked={!!checked} onChange={e => onChange(e.target.checked)} />
       <span><b>{label}</b>{hint && <span className="muted small"> {hint}</span>}</span>
     </label>
+  );
+}
+
+// 🔔 The daily phone alert (kitchen/reminders.py). Hidden when this server doesn't send alerts.
+function PhoneAlerts({ auth, lang, notify }) {
+  const [server, setServer] = useState(undefined); // { key, hour }
+  const [state, setState] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api('push/key').then(setServer, () => setServer(null));
+    alertsState().then(setState);
+  }, []);
+  if (!server?.key) return null;
+
+  async function change(on) {
+    setBusy(true);
+    try {
+      if (on) {
+        const r = await turnOn(lang);
+        notify(r.sent ? t("Phone alerts are on. A first one is on its way.") : t("Phone alerts are on."));
+      } else {
+        await turnOff();
+        notify(t("Phone alerts are off on this phone."));
+      }
+    } catch (e) { notify(e.message); }
+    setState(await alertsState());
+    setBusy(false);
+  }
+
+  return (
+    <section className="card">
+      <h3>{t("🔔 Phone alerts")}</h3>
+      <p className="muted small">{t("One short message a day, from about {hour}:00: food that's about to go off (with a dish to use it in), staples running low, and birthdays and special days a week ahead.", { hour: server.hour })}</p>
+      {!auth.user ? <p className="small">{t("Sign in to get alerts on your phone.")}</p>
+        : state === 'homescreen' ? <p className="small">{t("On an iPhone, first add Ballava to your Home Screen (Share, then Add to Home Screen), and open it from there.")}</p>
+          : state === 'unsupported' ? <p className="small">{t("This browser can't show alerts. Try Chrome.")}</p>
+            : state === 'blocked' ? <p className="small">{t("Notifications are blocked for Ballava. Allow them in your browser's site settings, then come back.")}</p>
+              : state && <Toggle label={t("Alerts on this phone")} checked={state === 'on'} onChange={v => !busy && change(v)} />}
+    </section>
   );
 }
 
@@ -75,6 +115,8 @@ export default function Settings({ prefs, setPrefs, filters, setFilters, notify,
           </div>
         </fieldset>
       </section>
+
+      <PhoneAlerts auth={auth} lang={prefs.lang || 'en'} notify={notify} />
 
       <section className="card">
         <h3>{t("🍳 Cooking")}</h3>

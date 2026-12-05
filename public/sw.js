@@ -10,11 +10,25 @@ self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-// Tapping a notice (the cooker whistles are done) brings Ballava back to the front.
+// The daily phone alert (Settings -> Phone alerts; written by kitchen/reminders.py, encrypted for this phone only).
+self.addEventListener('push', e => {
+  let msg = {};
+  try { msg = e.data ? e.data.json() : {}; } catch { msg = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(msg.title || 'Ballava', {
+    body: msg.body || '', tag: msg.tag || 'ballava', icon: 'icon-192.png', badge: 'icon-192.png', data: { url: msg.url || './' },
+  }));
+});
+
+// Tapping a notice (the cooker whistles are done, or the daily alert) brings Ballava back to the front, on the right screen.
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    .then(open => (open.length ? open[0].focus() : self.clients.openWindow('./'))));
+  const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope);
+  const target = url.origin === location.origin ? url.href : self.registration.scope; // only ever our own pages
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(open => {
+    const tab = open[0];
+    if (!tab) return self.clients.openWindow(target);
+    return tab.focus().then(t => (target !== self.registration.scope && 'navigate' in t ? t.navigate(target) : t)).catch(() => tab.focus());
+  }));
 });
 
 self.addEventListener('fetch', e => {

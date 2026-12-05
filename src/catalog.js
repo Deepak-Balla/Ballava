@@ -101,7 +101,8 @@ export function useSoon(pantry, now = Date.now(), within = 2) {
   return pantry.filter(p => { const d = daysLeft(p, now); return d !== null && d <= within; }).sort((a, b) => a.expiresAt - b.expiresAt);
 }
 
-export const shoppingText = ids => t('Ballava shopping list:') + '\n' + ids.map(id => `- ${ingName(id)}`).join('\n');
+// For WhatsApp: "- Toor dal (500 g)". `amounts` is {id: '500 g'}, for the items Ballava knows how much of.
+export const shoppingText = (ids, amounts = {}) => t('Ballava shopping list:') + '\n' + ids.map(id => `- ${ingName(id)}${amounts[id] ? ` (${amounts[id]})` : ''}`).join('\n');
 
 // What a dish needs that isn't in the kitchen (required items only; salt, oil and water are assumed).
 export function missingFor(recipe, pantry) {
