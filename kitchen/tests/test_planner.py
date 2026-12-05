@@ -3,7 +3,8 @@ from datetime import datetime, timedelta, timezone
 
 from kitchen.engine import ALL_RECIPES, RECIPE_BY_ID, household_check
 from kitchen import engine
-from kitchen.planner import (SLOTS, TIFFIN_IDS, add_days, assistant_reply, base_of, dashboard, day_key, day_recipe_ids, days_between,
+from kitchen.planner import (SLOTS, TIFFIN_IDS, add_days, assistant_reply, base_of, birthday_of, birthdays_on, dashboard, day_key, day_recipe_ids,
+                             days_between, occasion_on,
                              fast_on, goal_score, groups_of, leftover_chains, mains_of, menu_message, normalize_log, plan_groceries,
                              plan_week, plates_for, prep_for, prep_tonight, recommend, repeat_check, slot_now)
 
@@ -398,3 +399,69 @@ def test_ask_ballava_respects_the_family():
     kw = dict(pantry=[{'id': i} for i in ['chicken', 'onion', 'tomato']], members=[{'name': 'Amma', 'diet': 'veg'}], now=NOW, log=[])
     assert 'chicken' not in assistant_reply('dinner ideas', **kw)['reply'].lower()
     assert 'Chicken' not in assistant_reply('I have chicken and onion', **kw)['reply'].split('make:')[-1]
+
+
+# ---- special days: Sundays and birthdays
+SUNDAY = add_days(MONDAY, 6)
+WEDNESDAY = add_days(MONDAY, 2)
+
+
+def is_special(id_):
+    return 'special' in R[id_]['tags']
+
+
+def test_sunday_breakfast_and_lunch_are_special_dishes():
+    plan = plan_week(start=MONDAY, pantry=KITCHEN, now=NOW)
+    sunday = plan[SUNDAY]
+    assert sunday['special'] == 'sunday' and is_special(sunday['breakfast']) and is_special(sunday['lunch'])
+    assert 'breakfast' not in R[sunday['lunch']]['meal'], 'a proper Sunday lunch, not a breakfast dish that also does for lunch'
+    assert not any(is_special(plan[d][s]) for d in plan if d != SUNDAY for s in SLOTS), 'kept for Sunday, not used up on weekdays'
+    assert all('special' not in plan[d] for d in plan if d != SUNDAY)
+    assert len({d[s] for d in plan.values() for s in SLOTS}) == 21, 'still no repeats'
+    # A vegetarian family gets vegetarian specials
+    members = [{'name': 'Amma', 'diet': 'veg'}]
+    veg = plan_week(start=MONDAY, pantry=KITCHEN, now=NOW, members=members)[SUNDAY]
+    assert is_special(veg['lunch']) and household_check(R[veg['lunch']], members)['ok']
+    # Swapping Sunday lunch offers special dishes first, and says why
+    rows = recommend(pantry=KITCHEN, slot='lunch', date=SUNDAY, now=NOW, occasion=occasion_on(SUNDAY, 'lunch'))
+    assert is_special(rows[0]['recipe']['id']) and rows[0]['why'][0] == 'Sunday special'
+    # Dinner after the big lunch is an ordinary one
+    assert occasion_on(SUNDAY, 'dinner')['kind'] == 'everyday'
+    # Settings -> Sunday specials off: an ordinary Sunday
+    assert 'special' not in plan_week(start=MONDAY, pantry=KITCHEN, now=NOW, sundays=False)[SUNDAY]
+    assert occasion_on(SUNDAY, 'lunch', sundays=False)['kind'] == 'everyday'
+
+
+def test_a_birthday_gets_special_meals_and_a_sweet():
+    family = [{'name': 'Asha', 'age': 'child', 'dob': '2017-11-11', 'likes': ['paneer']}, {'name': 'Dad'}]
+    plan = plan_week(start=MONDAY, pantry=KITCHEN, now=NOW, members=family)
+    day = plan[WEDNESDAY]
+    assert day['birthday'] == ['Asha'] and all(is_special(day[s]) for s in SLOTS)
+    assert 'sweet' in R[day['sweet']]['tags'] and day['sweet'] in day_recipe_ids(day), 'the sweet counts for groceries too'
+    assert [d for d in plan if plan[d].get('birthday')] == [WEDNESDAY] and not any(plan[d].get('sweet') for d in plan if d != WEDNESDAY)
+    rows = recommend(pantry=KITCHEN, slot='lunch', date=WEDNESDAY, now=NOW, members=family, occasion=occasion_on(WEDNESDAY, 'lunch', family))
+    assert "For Asha's birthday" in rows[0]['why']
+    assert occasion_on(WEDNESDAY, None, [*family, {'name': 'Ravi', 'dob': '2017-11-11'}])['names'] == 'Asha and Ravi'
+
+
+def test_birthday_dates():
+    assert birthday_of({'dob': '2017-11-11'}) == (11, 11)
+    for bad in ('2017-02-30', '2017-13-01', 'soon', '', None, '11/11/2017'):
+        assert birthday_of({'dob': bad}) is None, bad
+    leapling = [{'name': 'Dev', 'dob': '2016-02-29'}]
+    assert birthdays_on('2027-02-28', leapling) == leapling, '29 February is kept on the 28th in other years'
+    assert birthdays_on('2028-02-28', leapling) == [] and birthdays_on('2028-02-29', leapling) == leapling
+    assert birthdays_on('not a date', leapling) == []
+
+
+def test_no_birthday_sweet_for_a_diabetic_and_a_fast_comes_first():
+    plan = plan_week(start=MONDAY, pantry=KITCHEN, now=NOW, members=[{'name': 'Nani', 'diabetic': True, 'dob': '1950-11-11'}])
+    assert plan[WEDNESDAY]['birthday'] == ['Nani'] and 'sweet' not in plan[WEDNESDAY]
+    # Everyone fasting on the birthday: fasting dishes all day, and a fasting sweet
+    family = [{'name': 'Amma', 'dob': '1970-11-11', 'fastWeekdays': [3]}]
+    day = plan_week(start=MONDAY, pantry=KITCHEN, now=NOW, members=family, fasts={WEDNESDAY: fast_on(WEDNESDAY, family)})[WEDNESDAY]
+    assert all(is_vrat(day[s]) for s in SLOTS) and is_vrat(day['sweet']) and day['birthday'] == ['Amma']
+    # Everyone fasting on a Sunday: no Sunday special that day
+    family = [{'name': 'Amma', 'fastWeekdays': [0]}, {'name': 'Dad', 'fastWeekdays': [0]}]
+    day = plan_week(start=MONDAY, pantry=KITCHEN, now=NOW, members=family, fasts={SUNDAY: fast_on(SUNDAY, family)})[SUNDAY]
+    assert all(is_vrat(day[s]) for s in SLOTS) and 'special' not in day

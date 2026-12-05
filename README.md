@@ -7,8 +7,9 @@ Ballava is a web app that runs in any browser and installs on a phone like a nor
 - **plans the whole week** in one tap, with no repeated dishes, and lets you lock or swap meals
 - **family vote on WhatsApp**: one link with the days and meals you choose; the family votes on one page, and the results show in the app
 - **fasting days**: pick a day, a weekly fast or a festival, and the plan, swaps, votes, Cook screen and Chef recommend fasting (vrat) dishes
+- **Sunday specials and birthdays**: biryani, puri bhaji, paneer and other special dishes for Sunday breakfast and lunch; add a date of birth in Family and Ballava reminds you a week before and plans a special menu with a sweet for the day
 - remembers what's in your kitchen and warns you before things spoil. Anything you type or photograph is kept, even items Ballava doesn't know yet (they're marked "your own"; recipes don't count them until an admin adds them)
-- suggests dishes from what you already have (121 everyday recipes, mostly Indian)
+- suggests dishes from what you already have (126 everyday recipes, mostly Indian)
 - understands family needs: veg, Jain, no onion or garlic, diabetic, fasting, allergies, spice level, age and health goals
 - **one meal, many plates**: tells you how to adjust one dish for each family member
 - **food diary and dashboard**: logs what you made and spots what's missing, like greens or protein
@@ -106,11 +107,12 @@ Then open **http://localhost:8000** (the app) or **http://localhost:8000/admin**
 
 What the admin portal does:
 - **Dashboard:** numbers at a glance, quick actions, recipes waiting for review, recent changes, and AI use for the last 7 days. The bar under the header jumps to every section.
-- **Recipe book:** *every* recipe in one list, including the 121 built-in ones that live in the code, with search, filters (meal, diet, built-in or added, live, hidden or draft) and calories per serving. Click a dish to see everything about it: ingredients with grams and calories for each line, steps, allergens, Jain and onion/garlic checks. From there, **Edit** (for a built-in dish this starts your own copy), **Hide from users**, or **Open in the app**.
+- **Recipe book:** *every* recipe in one list, including the 126 built-in ones that live in the code, with search, filters (meal, diet, built-in or added, live, hidden or draft) and calories per serving. Click a dish to see everything about it: ingredients with grams and calories for each line, steps, allergens, Jain and onion/garlic checks. From there, **Edit** (for a built-in dish this starts your own copy), **Hide from users**, or **Open in the app**.
 - **Ingredients:** every ingredient with calories, protein, carbs, fat and fibre per 100 g, what a cup or piece weighs, and how many recipes use it. When you add an ingredient, fill in its nutrition so recipes count its calories.
 - **New kitchen items:** when a family adds something to their kitchen that isn't in Ballava's ingredient list (say kohlrabi), it's still kept in their kitchen, and you're told: **🥕 Ingredients** on the section bar shows a red count, the Dashboard lists it under **Needs your attention**, and the Ingredients page shows it at the top, with how many families added it. Click **➕ Add to Ballava**: the form is filled in with a first guess and the id the families' items already have. Check it, add the nutrition, and save. Their items then become that ingredient by themselves, and recipes count it. Something added under another name works too, if you put the family's word in **Other names**. **🆕 New kitchen items** lists them all; mark ones you don't need **Not needed**. Only families signed in to an account are counted (a guest's kitchen stays on their phone).
 - **Adding a recipe:** click **➕ Add a recipe** and choose how to start: **✨ Write it for me** (AI fills in everything from the dish's name), **📋 Paste a recipe** (from WhatsApp, a website or your notes; works without AI too), **📖 Copy a recipe**, or type it yourself. Pick ingredients by any name (tamatar, pyaz, kandi pappu) or type a whole line like "2 cups toor dal"; write "for 5 minutes" or "3 whistles" in a step and the timer is added. Calories, diet, allergens and anything left to fix show beside the form as you type. If an ingredient isn't in the list, add it right there. Then press **🚀 Publish**, or **💾 Save draft** to finish later.
 - **Changing a recipe:** open it in the Recipe book and click **Edit**. Users keep seeing the last published version until you publish again. Recipes that break the safety rules (for example "gluten-free" with atta, or meat without a food-safety note) can't be published. The owner (a superuser) publishes in one click; other admins press **Send to review**, and it's published after that.
+- **Special dishes:** tick the **Special** tag on a recipe and the plan suggests it for Sunday breakfast and lunch and on family birthdays (and a little less on other days, so there are some left for Sunday). 19 built-in dishes have it, like Veg and Chicken Dum Biryani, Puri Bhaji, Masala Dosa, Paneer Butter Masala, Chole and Rice Kheer. A birthday sweet is a dish tagged **Sweet** that's eaten as a dessert.
 - **Hidden recipes**, **Ingredients**, **Rescues** (Bachao fixes), **Announcements**, **Festivals**: changes reach users within a minute, even if they have the app open. A festival shows on the Plan tab, and on the Dashboard from 30 days before. Tick **Fasting day** and families get fasting dishes for it (they can say they don't keep it). A festival whose date has passed is not shown (the list says so).
 - **Support requests:** problems and questions people send from the app (More, Help & support). **🙋 Support** on the section bar shows how many wait for a reply, and so does the Dashboard. Open one to read the conversation, write **Your reply**, and set the **Status** (Open, In progress, Resolved); replying moves an open request to In progress. The person sees the reply in the app, signed "Ballava team", with a red dot on More. If they write again on a resolved request, it opens again. The **Users** list shows who has requests open. Requests are private to the person (their family doesn't see them), go when their account is deleted, and are removed 6 months after they're resolved.
 - **Audit log:** every change, with who made it and when.
@@ -124,14 +126,14 @@ After 5 wrong admin passwords, that login is locked for 15 minutes.
 .venv\Scripts\python -m pip install -r requirements-dev.txt
 .venv\Scripts\python -m pytest
 ```
-This runs **481 checks** in a few minutes: the recipe book has no typos, a vegetarian never sees chicken, a week has 21 different meals, families can't see each other's data, admins can't see family health details, wrong passwords get locked out, and much more. You should see `481 passed`. The tests never call a real AI or use your keys.
+This runs **499 checks** in a few minutes: the recipe book has no typos, a vegetarian never sees chicken, a week has 21 different meals, families can't see each other's data, admins can't see family health details, wrong passwords get locked out, and much more. You should see `499 passed`. The tests never call a real AI or use your keys.
 
 **Real-browser checks (about a minute):**
 ```
 .venv\Scripts\python -m playwright install chromium
 .venv\Scripts\python -m pytest -m e2e
 ```
-This opens a hidden Chrome on a phone-sized screen and uses the whole app like a family would: sign up, plan the week, cook with the whistle counter, log meals, join a family on a second phone, edit offline, share the plan and vote from the WhatsApp link, see a festival an admin just added, fast for a day, paste, check and publish a recipe as an admin, send a support request that an admin answers, add a kitchen item Ballava doesn't know that an admin then adds, check the pan with a pretend camera, and count cooker whistles from a sound file (and ignore a tap, talking and a mixer). It also tries hands-free cooking with a pretend microphone, a fridge photo with a pretend AI, a real photo for a dish Chef's AI writes, planning a day with Chef, changing a planned meal, the settings (dark theme, colour, text size) and the computer layout. Screenshots go to `test-screenshots/`. You should see `77 passed`.
+This opens a hidden Chrome on a phone-sized screen and uses the whole app like a family would: sign up, plan the week, cook with the whistle counter, log meals, join a family on a second phone, edit offline, share the plan and vote from the WhatsApp link, see a festival an admin just added, fast for a day, get a birthday reminder and plan the birthday menu, paste, check and publish a recipe as an admin, send a support request that an admin answers, add a kitchen item Ballava doesn't know that an admin then adds, check the pan with a pretend camera, and count cooker whistles from a sound file (and ignore a tap, talking and a mixer). It also tries hands-free cooking with a pretend microphone, a fridge photo with a pretend AI, a real photo for a dish Chef's AI writes, planning a day with Chef, changing a planned meal, the settings (dark theme, colour, text size) and the computer layout. Screenshots go to `test-screenshots/`. You should see `78 passed`.
 
 > The tests switch AI **off** on purpose (so they never use your key or your free limit). That's why the test screenshots say "AI is off"; your own app is not affected.
 
@@ -318,6 +320,12 @@ When everyone fasts, breakfast, lunch and dinner are fasting (vrat) dishes; when
 
 The 24 fasting dishes use no grains, dals, onion or garlic (sabudana, samak, kuttu, rajgira, makhana, potato, fruit, milk and so on). Families keep fasts differently, so skip what yours avoids. Fasting isn't right for everyone: check with a doctor if you're pregnant, diabetic or on medicine.
 
+## Sunday specials and birthdays
+
+- **Sundays:** the plan puts special dishes at Sunday breakfast and lunch: masala dosa, puri bhaji or aloo paratha in the morning, and biryani, chole, rajma or a paneer curry for lunch (and chicken or mutton curry for families who eat meat). Dinner after the big lunch is an ordinary one. The day shows **✨ Sunday special**, and swapping a Sunday meal offers special dishes first. Don't want it? Settings → Food and health → **Sunday specials**.
+- **Birthdays:** in More → Family, add a **Date of birth** (it's optional). From a week before, the Dashboard and Plan show a **🎂 birthday card** ("Asha's birthday, Sat 12 Dec, in 7 days · Asha turns 9"), and the app says it once when you open it. Tap **Plan the birthday menu**: that day gets special dishes at every meal, what the birthday person loves, and a sweet (rice kheer, sooji halwa...) shown as **🎂 Sweet** in the plan. Meals you locked stay. Nobody diabetic gets a sweet pushed on them; on a fasting day the meals stay fasting dishes and the sweet is a fasting one. Someone born on 29 February has their birthday on the 28th in other years.
+- **Privacy:** the date of birth is only used for the reminder and the menu. It's never sent to the AI (Chef sees "Person 1: vegetarian", not names or birthdays).
+
 ## Your data: kept in your account, for 6 months
 
 - **Everything you do is saved in your account:** kitchen, family, plan, shopping list, food diary, saved (❤️) dishes, AI recipes, your calorie goal and name, and your chats with Chef. Sign out and in again, or use another phone or computer, and it's all there. (Signing out clears the phone itself, because phones get shared.)
@@ -355,7 +363,7 @@ ballava/
 │   ├── webphotos.py       ← real photos for dishes that aren't in the recipe book, found by name (DISH_PHOTO_SEARCH)
 │   ├── templates/, static/ ← the admin portal's look, dashboard, recipe book and ingredient pages, the privacy page
 │   ├── engine.py          ← understanding what people type, matching dishes, family rules
-│   ├── planner.py         ← weekly plans, no repeats, goals, plates, tiffins, dashboard, Chef's built-in answers (when AI is off)
+│   ├── planner.py         ← weekly plans, no repeats, goals, plates, tiffins, Sunday specials and birthdays, dashboard, Chef's built-in answers (when AI is off)
 │   ├── nutrition.py       ← calories: turns "1/2 cup", "2 cloves" into grams, then kcal per serving
 │   ├── assistant.py       ← what Ballava Chef is told about the family, and the checks on its answers
 │   ├── api.py, urls.py    ← the API the phone screens call

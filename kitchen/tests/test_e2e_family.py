@@ -805,6 +805,32 @@ Method
     p.context.close()
 
 
+def test_a_birthday_is_remembered_a_week_before_with_a_special_menu(page):
+    soon = timezone.localdate() + timedelta(days=5)
+    more(page, 'Family')
+    page.locator('.member', has_text='Dadaji').get_by_role('button', name='Edit').click()
+    page.get_by_label('Date of birth (optional)').fill(f'1952-{soon:%m-%d}')  # a leap year, so even 29 February works
+    page.get_by_role('button', name='Save changes').click()
+    page.get_by_text(re.compile(r"🎂 Dadaji's birthday: .*in 5 days")).wait_for()  # said once, whichever screen you're on
+    page.locator('.member', has_text='Dadaji').get_by_text(f'Birthday {soon.day} {soon:%b}').wait_for()
+
+    tab(page, 'Dashboard')
+    card = page.locator('.birthday-card')
+    card.get_by_role('heading', name="🎂 Dadaji's birthday").wait_for()
+    card.get_by_text(f'Dadaji turns {soon.year - 1952}').wait_for()
+    card.get_by_role('button', name='Plan the birthday menu').click()
+    card.get_by_text('✨ A special menu is planned.').wait_for()  # and no sweet: Dadaji is diabetic
+    snap(page, '46-birthday-reminder')
+    card.get_by_role('button', name='See the menu').click()
+    day = page.locator('.plan-day', has=page.locator('.pill', has_text="Dadaji's birthday"))
+    day.wait_for()
+    expect(day.get_by_text('🎂 Sweet')).to_have_count(0)
+    expect(page.locator('.plan-day', has=page.locator('.pill', has_text="Dadaji's birthday"))).to_have_count(1)
+    sunday = next(timezone.localdate() + timedelta(days=n) for n in range(7) if (timezone.localdate() + timedelta(days=n)).weekday() == 6)
+    if sunday not in (soon, timezone.localdate()):  # a birthday or a fasting day comes first
+        expect(page.locator('.pill', has_text='✨ Sunday special')).to_have_count(1)
+
+
 def test_every_screen_fits_a_phone(page, site):
     for route in ['home', 'plan', 'dashboard', 'track', 'pantry', 'list', 'more', 'family', 'bachao', 'ask', 'account', 'ai', 'recipe/dal_tadka', 'saved']:
         page.goto(f'{site}#/{route}')

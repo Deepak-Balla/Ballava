@@ -10,6 +10,7 @@ import { firstName } from '../Assistant.jsx';
 import Track from './Track.jsx';
 import { TodayCard, DEMO } from './Home.jsx';
 import { FestivalCard } from '../fasting.jsx';
+import { BirthdayCard } from '../birthdays.jsx';
 import { VoteResults, ballotOf, useBallots } from '../votes.jsx';
 
 
@@ -56,6 +57,7 @@ function Welcome(ctx) {
 
       {catalog.announcements.map(a => <div key={a.id} className="note info">📣 {a.text}</div>)}
 
+      <BirthdayCard ctx={ctx} />
       <FestivalCard ctx={ctx} within={30} />
       <VoteCards {...ctx} />
 

@@ -70,7 +70,9 @@ def test_without_ai_help_with_a_new_dish_is_about_that_dish_not_the_plan(api):
 @pytest.mark.parametrize('question, recipe_id', [
     ('how do i make dal tadka', 'dal_tadka'), ('chicken curry recipe', 'chicken_curry'), ('leftover dal tadka', 'dal_tadka'),
     ('how do i make chole', 'chole'), ('calories in dal tadka?', 'dal_tadka'),
-    ('masala dosa recipe', None), ('chole bhature', None), ('andhra chicken curry', None), ('aloo dosa', None),
+    ('masala dosa recipe', 'masala_dosa'), ('chicken biryani recipe', 'chicken_biryani'), ('how do i make veg biryani', 'veg_biryani'),
+    ('vegetable biryani', 'veg_biryani'), ('paneer butter masala', 'paneer_butter_masala'), ('poori bhaji', 'puri_bhaji'),
+    ('mysore masala dosa', None), ('mutton biryani', None), ('chole bhature', None), ('andhra chicken curry', None), ('aloo dosa', None),
 ])
 def test_a_recipe_book_name_inside_a_longer_dish_is_not_that_dish(question, recipe_id):
     r = planner.mentioned_recipe(question)
@@ -84,8 +86,8 @@ def test_names_match_only_the_same_dish():
     assert not dishnames.dish_matches('masala dosa', 'Dosa')
 
 
-@pytest.mark.parametrize('question', ['give recipe of chicken biryani', 'chicken biryani', 'how to make mutton biryani', 'butter chicken',
-                                      'make chicken 65', 'paneer butter masala', 'how do i make paneer butter masala', 'how to make masala chai'])
+@pytest.mark.parametrize('question', ['give recipe of mutton biryani', 'mutton biryani', 'how to make prawn biryani', 'butter chicken',
+                                      'make chicken 65', 'paneer tikka masala', 'how do i make paneer tikka masala', 'how to make masala chai'])
 def test_without_ai_a_dish_not_in_the_book_is_never_swapped(api, question):
     body = api.post_json('ai/chat', {'text': question, **NONVEG})[1]
     assert "isn't in the recipe book" in body['reply'] and body['dishes'] == [], body
@@ -93,11 +95,11 @@ def test_without_ai_a_dish_not_in_the_book_is_never_swapped(api, question):
 
 
 def test_without_ai_the_plainer_book_dish_is_named_as_that(api):
-    body = api.post_json('ai/chat', {'text': 'masala dosa recipe', **NONVEG})[1]
-    assert body['reply'].startswith("Masala dosa isn't in the recipe book") and 'A plainer dish in the recipe book: Dosa' in body['reply']
+    body = api.post_json('ai/chat', {'text': 'onion dosa recipe', **NONVEG})[1]
+    assert body['reply'].startswith("Onion dosa isn't in the recipe book") and 'A plainer dish in the recipe book: Dosa' in body['reply']
     assert body['dishes'] == ['plain_dosa']
-    body = api.post_json('ai/chat', {'text': 'calories in chicken biryani', **NONVEG})[1]
-    assert "don't have its calories" in body['reply'] and 'Chicken: 140 kcal' not in body['reply']
+    body = api.post_json('ai/chat', {'text': 'calories in mutton biryani', **NONVEG})[1]
+    assert "don't have its calories" in body['reply'] and 'Mutton:' not in body['reply']
 
 
 def test_without_ai_everyday_questions_still_work(api):
@@ -108,10 +110,10 @@ def test_without_ai_everyday_questions_still_work(api):
 
 
 def test_ai_is_told_the_dish_is_not_in_the_book(api, gemini):
-    fake = gemini(text=json.dumps({'reply': 'Here is chicken biryani.', 'recipe': BIRYANI}))
-    body = api.post_json('ai/chat', {'text': 'give recipe of chicken biryani', **NONVEG})[1]
-    assert body['recipe']['name'] == 'Chicken Biryani' and body['dishes'] == [] and len(fake.calls) == 1
-    assert 'NOT IN THE RECIPE BOOK: "chicken biryani"' in fake.calls[0]['config'].system_instruction
+    fake = gemini(text=json.dumps({'reply': 'Here is mutton biryani.', 'recipe': BIRYANI}))
+    body = api.post_json('ai/chat', {'text': 'give recipe of mutton biryani', **NONVEG})[1]
+    assert body['recipe']['name'] == 'Mutton Biryani' and body['dishes'] == [] and len(fake.calls) == 1
+    assert 'NOT IN THE RECIPE BOOK: "mutton biryani"' in fake.calls[0]['config'].system_instruction
 
 
 @pytest.mark.parametrize('first', [
@@ -120,9 +122,9 @@ def test_ai_is_told_the_dish_is_not_in_the_book(api, gemini):
 ])
 def test_ai_answering_about_another_dish_is_asked_again(api, gemini, first):
     fake = gemini(text=[json.dumps(first), json.dumps(BIRYANI)])
-    body = api.post_json('ai/chat', {'text': 'give recipe of chicken biryani', **NONVEG})[1]
-    assert body['recipe']['name'] == 'Chicken Biryani' and body['dishes'] == [], 'exactly the dish they named, nothing else'
-    assert body['reply'].startswith("Here's Chicken Biryani") and len(fake.calls) == 2
+    body = api.post_json('ai/chat', {'text': 'give recipe of mutton biryani', **NONVEG})[1]
+    assert body['recipe']['name'] == 'Mutton Biryani' and body['dishes'] == [], 'exactly the dish they named, nothing else'
+    assert body['reply'].startswith("Here's Mutton Biryani") and len(fake.calls) == 2
     assert 'Ravi' not in fake.calls[1]['contents'][0], 'family names never leave the server'
 
 
@@ -154,27 +156,27 @@ def test_the_ai_says_which_dish_was_asked_for_in_words_the_app_does_not_know(api
 
 def test_when_the_ai_is_busy_the_quick_answer_is_honest(api, gemini):
     gemini(error=gemini_error(gemini_errors.ClientError, 429))
-    body = api.post_json('ai/chat', {'text': 'give recipe of chicken biryani', **NONVEG})[1]
+    body = api.post_json('ai/chat', {'text': 'give recipe of mutton biryani', **NONVEG})[1]
     assert body['source'] == 'builtin' and 'free AI limit' in body['note']
     assert "isn't in the recipe book" in body['reply'] and 'ask again in a minute' in body['reply'].lower() and body['dishes'] == []
 
 
 def test_ai_is_not_told_masala_dosa_is_plain_dosa(api, gemini):
-    fake = gemini(text=json.dumps({'reply': 'Masala dosa.', 'recipe': {**BIRYANI, 'name': 'Masala Dosa', 'diet': 'veg'}}))
-    body = api.post_json('ai/chat', {'text': 'how do i make masala dosa', **NONVEG})[1]
+    fake = gemini(text=json.dumps({'reply': 'Onion dosa.', 'recipe': {**BIRYANI, 'name': 'Onion Dosa', 'diet': 'veg'}}))
+    body = api.post_json('ai/chat', {'text': 'how do i make onion dosa', **NONVEG})[1]
     system = fake.calls[0]['config'].system_instruction
-    assert 'answer about exactly this dish' not in system and 'NOT IN THE RECIPE BOOK: "masala dosa"' in system
-    assert body['recipe']['name'] == 'Masala Dosa'
+    assert 'answer about exactly this dish' not in system and 'NOT IN THE RECIPE BOOK: "onion dosa"' in system
+    assert body['recipe']['name'] == 'Onion Dosa'
 
 
 def test_recipe_studio_gives_exactly_the_named_dish(api, gemini):
     fake = gemini(text=[json.dumps({**BIRYANI, 'name': 'Chicken Curry', 'requested': False}), json.dumps(BIRYANI)])
-    status, body = api.post_json('ai/invent', {'pantry': ['Chicken'], 'wish': 'chicken biryani'})
-    assert status == 200 and body['recipe']['name'] == 'Chicken Biryani' and len(fake.calls) == 2
-    assert 'they asked for exactly "chicken biryani"' in fake.calls[1]['contents'][0]
-    fake = gemini(text=json.dumps({**BIRYANI, 'name': 'Masala Dosa', 'diet': 'veg'}))
-    status, body = api.post_json('ai/invent', {'pantry': ['Rice'], 'wish': 'masala dosa'})
-    assert status == 200 and not body.get('fromBook') and body['recipe']['name'] == 'Masala Dosa', 'not the plain Dosa from the book'
+    status, body = api.post_json('ai/invent', {'pantry': ['Chicken'], 'wish': 'mutton biryani'})
+    assert status == 200 and body['recipe']['name'] == 'Mutton Biryani' and len(fake.calls) == 2
+    assert 'they asked for exactly "mutton biryani"' in fake.calls[1]['contents'][0]
+    fake = gemini(text=json.dumps({**BIRYANI, 'name': 'Onion Dosa', 'diet': 'veg'}))
+    status, body = api.post_json('ai/invent', {'pantry': ['Rice'], 'wish': 'onion dosa'})
+    assert status == 200 and not body.get('fromBook') and body['recipe']['name'] == 'Onion Dosa', 'not the plain Dosa from the book'
 
 
 @pytest.mark.parametrize('typed, items, own', [
@@ -185,3 +187,12 @@ def test_recipe_studio_gives_exactly_the_named_dish(api, gemini):
 def test_products_named_after_something_are_not_that_thing(typed, items, own):
     found, extra, _ = engine.kitchen_items(engine.split_items(typed), leftovers=True)
     assert found == items and [x['id'] for x in extra] == own
+
+
+@pytest.mark.parametrize('question, dish', [
+    ('give recipe of chicken biryani', 'chicken_biryani'), ('veg biryani kaise banaye', 'veg_biryani'), ('masala dosa recipe', 'masala_dosa'),
+    ('how do i make paneer butter masala?', 'paneer_butter_masala'), ('poori bhaji', 'puri_bhaji'),
+])
+def test_without_ai_biryani_and_the_other_special_dishes_come_from_the_recipe_book(api, question, dish):
+    body = api.post_json('ai/chat', {'text': question, **NONVEG})[1]
+    assert body['dishes'][:1] == [dish] and "isn't in the recipe book" not in body['reply'], body

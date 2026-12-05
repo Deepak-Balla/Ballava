@@ -361,6 +361,11 @@ button.plan-dish { display: flex; align-items: center; gap: 10px; }
 .pill.own { background: var(--blue-soft); color: var(--blue); margin: 0 0 0 6px; vertical-align: 1px; font-size: .7rem; }
 .prep-card { background: linear-gradient(135deg, var(--blue-soft), color-mix(in srgb, var(--blue-soft) 45%, var(--card))); }
 .prep-card p { margin: 4px 0; font-size: .92rem; }
+.birthday-card { background: linear-gradient(135deg, var(--amber-soft), color-mix(in srgb, var(--amber-soft) 40%, var(--card))); }
+.birthday-row + .birthday-row { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+.birthday-row h3 { margin: 0 0 2px; }
+.birthday-row p { margin: 4px 0 8px; }
+.pill.birthday { background: var(--amber-soft); color: var(--warn-ink); }
 .link-card { display: block; width: 100%; border: 0; text-align: left; cursor: pointer; }
 .vote-box { background: var(--bg); border-radius: 10px; padding: 10px; margin-top: 8px; display: grid; gap: 6px; }
 .small-btn { font-size: .88rem; margin-top: 6px; }

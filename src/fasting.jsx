@@ -8,7 +8,7 @@ import { brain, go } from './lib.js';
 import { t, dayName, monthName } from './i18n.js';
 
 export const festivalsOn = (catalog, date) => catalog.festivals.filter(f => f.date === date);
-const listNames = names => (names.length < 2 ? names.join('') : t("{items} and {value}", { items: names.slice(0, -1).join(', '), value: names[names.length - 1] }));
+export const listNames = names => (names.length < 2 ? names.join('') : t("{items} and {value}", { items: names.slice(0, -1).join(', '), value: names[names.length - 1] }));
 export const whoFasts = fast => (fast.all ? t("Everyone") : listNames(fast.who));
 const one = fast => fast.all || fast.who.length === 1; // "Dad fasts", "Dad and Amma fast"
 export const fastsText = fast => (one(fast) ? t('{who} fasts', { who: whoFasts(fast) }) : t('{who} fast', { who: whoFasts(fast) }));
@@ -24,7 +24,7 @@ export function dayLabel(date, today = dayKey()) {
   return `${dayName(d.getDay())} ${d.getDate()} ${monthName(d.getMonth(), 'short')}`;
 }
 
-function whenLabel(date, today) {
+export function whenLabel(date, today) {
   const days = Math.round((new Date(date + 'T12:00:00') - new Date(today + 'T12:00:00')) / 86400000);
   const d = new Date(date + 'T12:00:00');
   const name = `${dayName(d.getDay())} ${d.getDate()} ${monthName(d.getMonth(), 'short')}`;
@@ -65,6 +65,8 @@ function withFast(old, fresh) {
     if (fresh.vrat) out.vrat = fresh.vrat;
     if (fresh.festival) out.festival = fresh.festival;
   }
+  // A birthday sweet (a fasting one when everyone fasts) and the Sunday special follow who fasts too.
+  for (const k of ['birthday', 'sweet', 'special']) { if (fresh[k]) out[k] = fresh[k]; else delete out[k]; }
   return out;
 }
 

@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { SLOTS, SLOT_LABEL, WEEKDAYS, addDays, dayKey, getCatalog } from '../catalog.js';
 import { Header, DietDot, DishPhoto, Empty, ingName } from '../ui.jsx';
 import { brain, go, useBrain, whatsappLink } from '../lib.js';
-import { FastToggle, FestivalCard, fastingActions, fastsText, festivalsOn, planNeedsFast } from '../fasting.jsx';
+import { FastToggle, FestivalCard, fastingActions, fastsText, festivalsOn, listNames, planNeedsFast } from '../fasting.jsx';
+import { BirthdayCard } from '../birthdays.jsx';
 import { ShareSheet, VoteResults, ballotOf, useBallots } from '../votes.jsx';
 import { t, LANGS, dayName, monthName, dishName } from '../i18n.js';
 
@@ -15,7 +16,7 @@ const dateLabel = (key, today) => {
   return `${dayName(d.getDay())} ${d.getDate()} ${monthName(d.getMonth(), 'short')}`;
 };
 
-const dayIds = day => (day ? [...SLOTS.map(s => day[s]), ...Object.values(day.tiffins || {}), ...Object.values(day.fast || {})].filter(Boolean) : []);
+const dayIds = day => (day ? [...SLOTS.map(s => day[s]), day.sweet, ...Object.values(day.tiffins || {}), ...Object.values(day.fast || {})].filter(Boolean) : []);
 
 // Changing one planned meal: a page of ideas from Python (kitchen/api.py -> alternatives), each new page skipping
 // everything already shown, plus a search through the whole recipe book.
@@ -154,6 +155,8 @@ export default function Plan(ctx) {
         </div>
       )}
 
+      <BirthdayCard ctx={ctx} here />
+
       {!planned && <Empty title={t("No plan yet")}>{t("Tap the button above. Ballava plans 7 days of meals around your kitchen, your family's diets and what you ate recently.")}</Empty>}
 
       <div className="plan-grid">
@@ -169,12 +172,18 @@ export default function Plan(ctx) {
               <div className="note info fast-note">{fasts[date] ? t(fasts[date].festival ? '{fasting} this day for {festival}.' : '{fasting} this day.', { fasting: fastsText(fasts[date]), festival: t(fasts[date].festival || '') }) : t("Nobody fasts this day now.")}{' '}
                 <button className="btn sm primary" onClick={() => fastingActions(ctx).replan(date)}>{fasts[date] ? t("Plan fasting meals") : t("Plan usual meals")}</button></div>
             )}
-            <div className="day-pills"><span>{festivalsOn(catalog, date).map(f => <span key={f.id} className="pill warn">🪔 {t(f.name)}</span>)}</span></div>
+            <div className="day-pills"><span>
+              {festivalsOn(catalog, date).map(f => <span key={f.id} className="pill warn">🪔 {t(f.name)}</span>)}
+              {day.birthday?.length > 0 && <span className="pill birthday">🎂 {t("{who}'s birthday", { who: listNames(day.birthday) })}</span>}
+              {day.special === 'sunday' && <span className="pill good">✨ {t("Sunday special")}</span>}
+            </span></div>
             {SLOTS.map(slot => (
               <Row key={slot} label={t(SLOT_LABEL[slot])} recipe={day[slot] && findRecipe(day[slot])} locked={lock.includes(slot)}
                 onLock={() => toggleLock(date, slot)} onSwap={() => swap(date, slot)} cooked={cookedToday(day[slot], slot)}
                 onCooked={canLog ? () => { const r = findRecipe(day[slot]); logMeal({ recipeId: r.id, name: r.name, date, slot }); notify(t("Logged {name}", { name: r.name })); } : undefined} />
             ))}
+            {day.sweet && findRecipe(day.sweet) && <Row label={t("🎂 Sweet")} recipe={findRecipe(day.sweet)} cooked={cookedToday(day.sweet, 'snack')}
+              onCooked={canLog ? () => { const r = findRecipe(day.sweet); logMeal({ recipeId: r.id, name: r.name, date, slot: 'snack' }); notify(t("Logged {name}", { name: r.name })); } : undefined} />}
             {Object.entries(day.tiffins || {}).map(([who, id]) => <Row key={'t' + who} label={t("Tiffin · {who}", { who })} recipe={findRecipe(id)} />)}
             {day.vrat && <p className="muted small vrat-head">{t('🪔 Fasting dishes for {who}', { who: day.fastFor })}</p>}
             {SLOTS.filter(slot => day.vrat?.[slot]).map(slot => (

@@ -19,7 +19,7 @@ TAGS = [
     ('high-protein', 'High protein', '12 g or more a serving'), ('diabetic-friendly', 'Diabetic-friendly', ''), ('gluten-free', 'Gluten-free', ''),
     ('jain', 'Jain', 'No onion, garlic, ginger or root vegetables'), ('vrat', 'Fasting (vrat)', 'Suggested on fasting days'),
     ('one-pot', 'One pot', ''), ('no-cook', 'No cooking', ''), ('leftover', 'Uses leftovers', ''), ('sweet', 'Sweet', 'Hidden from diabetic family members'),
-    ('comfort', 'Comfort food', ''),
+    ('comfort', 'Comfort food', ''), ('special', 'Special', 'Suggested for Sunday breakfast and lunch, and on birthdays'),
 ]
 AMOUNTS = ['1 cup', '1/2 cup', '1/4 cup', '2 cups', '1 tbsp', '2 tbsp', '1 tsp', '1/2 tsp', '1/4 tsp', '1', '2', '1 medium, chopped', '2 cloves',
            '1 inch', '100 g', '200 g', '250 g', '500 g', 'a pinch', 'a handful', 'to taste', 'a few']

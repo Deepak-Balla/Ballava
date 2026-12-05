@@ -489,8 +489,10 @@ def clean_message(m):
     plan = m.get('plan')
     if isinstance(plan, dict) and isinstance(plan.get('days'), dict):  # a plan Chef made: dates and dish ids only
         out['plan'] = {'kind': 'week' if plan.get('kind') == 'week' else 'day',
-                       'days': {str(d)[:10]: {**{s: str(v)[:60] for s, v in day.items() if s in (*planner.SLOTS, 'fastFor', 'festival') and isinstance(v, str)},
-                                              **({'vrat': {s: str(v)[:60] for s, v in day['vrat'].items() if s in planner.SLOTS}} if isinstance(day.get('vrat'), dict) else {})}
+                       'days': {str(d)[:10]: {**{s: str(v)[:60] for s, v in day.items()
+                                                 if s in (*planner.SLOTS, 'fastFor', 'festival', 'sweet', 'special') and isinstance(v, str)},
+                                              **({'vrat': {s: str(v)[:60] for s, v in day['vrat'].items() if s in planner.SLOTS}} if isinstance(day.get('vrat'), dict) else {}),
+                                              **({'birthday': [str(x)[:40] for x in day['birthday'][:10]]} if isinstance(day.get('birthday'), list) else {})}
                                 for d, day in list(plan['days'].items())[:7] if isinstance(day, dict)}}
     if isinstance(m.get('at'), (int, float)):
         out['at'] = int(m['at'])
@@ -830,7 +832,12 @@ def plan_week(request, body):
     if not valid_date(start):
         raise ApiError(400, 'Unknown day.')
     fasts = fasting(body, ctx['members'], start, planner.day_key(None, ctx['tz']), days)
-    return {'plan': planner.plan_week(start=start, days=days, existing=_dict(body.get('existing')), fasts=fasts, **ctx)}
+    return {'plan': planner.plan_week(start=start, days=days, existing=_dict(body.get('existing')), fasts=fasts, sundays=sundays(body), **ctx)}
+
+
+def sundays(body):
+    """The family's "Sunday specials" setting (on unless they switched it off)."""
+    return body.get('sundaySpecial') is not False
 
 
 @endpoint(limit=STATE)
@@ -868,7 +875,8 @@ def slot_options(ctx, body, date, slot, exclude=(), vrat=False):
         # There are fewer fasting dishes, so one from another day may come back, but never from the same day.
         same_day = set(planner.day_recipe_ids(plan.get(date)))
         return new or [r for r in rows if r['recipe']['id'] not in same_day and r['recipe']['id'] not in tried]
-    rows = planner.recommend(**{**ctx, 'members': usual}, slot=slot, date=date, fasting_applies=False)
+    rows = planner.recommend(**{**ctx, 'members': usual}, slot=slot, date=date, fasting_applies=False,
+                             occasion=planner.occasion_on(date, slot, ctx['members'], sundays(body)))
     return [r for r in rows if r['recipe']['id'] not in week and r['recipe']['id'] not in tried]
 
 
@@ -1068,7 +1076,7 @@ def ai_chat(request, body):
     # "Plan my day" / "plan my week": make a real plan (the Plan tab's rules), which the phone can add with one tap.
     today = planner.day_key(None, ctx['tz'])
     fasts = fasting(body, ctx['members'], today, today, 8)
-    made = planner.chat_plan(question, plan=_dict(body.get('plan')), fasts=fasts, **ctx)
+    made = planner.chat_plan(question, plan=_dict(body.get('plan')), fasts=fasts, sundays=sundays(body), **ctx)
     if made:
         named = new_dish = None
 
