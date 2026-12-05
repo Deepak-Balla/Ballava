@@ -189,7 +189,14 @@ def test_rain_in_your_city_brings_pakodas_and_the_week_gets_a_report(page, site,
     page.goto(site + '#/settings')
     page.reload()  # the city list comes with the recipe book
     page.get_by_role('heading', name='🌦️ Season and weather').wait_for()
-    page.get_by_role('combobox', name=re.compile('Your city')).select_option('chennai')
+    # 📍 Use my location: the phone says where it is, and picks the nearest city itself; only the city is saved.
+    city = page.get_by_role('combobox', name=re.compile('Your city'))
+    page.context.grant_permissions(['geolocation'])
+    page.context.set_geolocation({'latitude': 13.01, 'longitude': 80.21})  # a Chennai suburb
+    page.get_by_role('button', name='📍 Use my location').click()
+    page.get_by_role('status').get_by_text('📍 Found you near Chennai.').wait_for()
+    expect(city).to_have_value('chennai')
+    snap(page, '52-use-my-location')
     tab(page, 'Plan')
     page.locator('.plan-day .pill.weather', has_text='Rain likely').first.wait_for()
     page.locator('.weather-idea', has_text='with chai').first.wait_for()
@@ -203,7 +210,11 @@ def test_rain_in_your_city_brings_pakodas_and_the_week_gets_a_report(page, site,
     snap(page, '50-rainy-dashboard')
     page.locator('.report-card').get_by_role('heading', name="🥗 Your family's week").wait_for()
     page.goto(site + '#/settings')
-    page.get_by_role('combobox', name=re.compile('Your city')).select_option('')
+    # Location not allowed: it says so, and the list still works.
+    page.context.clear_permissions()
+    page.get_by_role('button', name='📍 Use my location').click()
+    page.get_by_role('status').get_by_text(re.compile("Location is turned off|Couldn't find where you are")).wait_for()
+    city.select_option('')
 
 
 def test_a_week_of_meals_makes_a_report_to_share(device, site):

@@ -21,4 +21,5 @@ def test_privacy_policy_page(client, settings, monkeypatch):
     assert 'Open-Meteo' not in html  # weather is off on this server
     assert "the menu travels inside the link itself" in html
     settings.WEATHER_URL = 'https://api.open-meteo.com/v1/forecast'
-    assert "Open-Meteo: the weather for the city you pick" in client.get('/privacy').content.decode()
+    html = client.get('/privacy').content.decode()
+    assert "Open-Meteo: the weather for the city you pick" in html and 'Your exact location is never sent' in html

@@ -47,8 +47,9 @@ _lock = threading.Lock()
 
 
 def city_list():
-    """[[id, name], ...] for the Settings picker, A to Z."""
-    return sorted(([k, v[0]] for k, v in CITIES.items()), key=lambda c: c[1])
+    """[[id, name, latitude, longitude], ...] for the Settings picker, A to Z. With the map positions, "Use my location"
+    finds the nearest city on the phone itself, so the family's own position never reaches the server."""
+    return sorted(([k, *v] for k, v in CITIES.items()), key=lambda c: c[1])
 
 
 def _get(url):

@@ -37,7 +37,10 @@ def site(django_db_setup, django_db_blocker):
     from django.core.wsgi import get_wsgi_application
 
     class Server(ThreadingMixIn, WSGIServer):
-        daemon_threads = True
+        # server_close() waits for requests still running (the browser keeps asking until it's closed), so none of them
+        # opens the test database while it's being deleted (on Windows that fails: "the file is being used").
+        daemon_threads = False
+        block_on_close = True
 
     class Quiet(WSGIRequestHandler):
         def log_message(self, *args):

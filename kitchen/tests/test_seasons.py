@@ -172,7 +172,7 @@ def test_the_city_list_comes_with_the_catalog_only_when_weather_is_on(api, setti
     assert api.get_json('catalog')[1]['cities'] == []
     settings.WEATHER_URL = 'https://api.open-meteo.com/v1/forecast'
     from kitchen import catalog
-    assert ['hyderabad', 'Hyderabad'] in catalog.public_catalog()['cities']
+    assert ['hyderabad', 'Hyderabad', 17.39, 78.49] in catalog.public_catalog()['cities'], 'with the map position, for Use my location'
 
 
 # ------------------------------------------------------------------ the weekly report

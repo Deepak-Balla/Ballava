@@ -85,11 +85,13 @@ a { color: var(--accent); text-underline-offset: 3px; }
   </section>
 
   <section aria-labelledby="photos">
-    <h2 id="photos">Photos, camera and microphone</h2>
+    <h2 id="photos">Photos, camera, microphone{% if weather %} and location{% endif %}</h2>
     <ul>
       <li><b>Fridge photos</b> and <b>"Is it done?" pan photos</b> are sent to the AI to read, then thrown away. Ballava doesn't keep them.</li>
       <li><b>Counting cooker whistles</b> listens on your device only. The sound never leaves it.</li>
-      <li><b>Speaking to Ballava</b> (the 🎤 button and hands-free cooking) uses your browser's own speech recognition. Some browsers, like
+      {% if weather %}<li><b>Your location</b>, only if you tap <b>📍 Use my location</b> in Settings: your phone works out the nearest city on
+        its own, and only the city is saved. Your exact location is never sent to us or anyone else.</li>
+      {% endif %}<li><b>Speaking to Ballava</b> (the 🎤 button and hands-free cooking) uses your browser's own speech recognition. Some browsers, like
         Chrome, send the sound to their maker (Google) to turn it into text.</li>
     </ul>
   </section>
