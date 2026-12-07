@@ -4,7 +4,9 @@ Two groups:
   * accounts and family data: sign-in, sync, family code, voting, download/delete my data
   * the "brain": the screens send what they know (kitchen, family, diary) and Python does the thinking
 """
+import contextlib
 import functools
+import hashlib
 import json
 import logging
 import re
@@ -16,6 +18,7 @@ from django.conf import settings
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import F, Q
@@ -1347,38 +1350,81 @@ def _exact_recipe(request, dish, ctx):
 
 
 # ---------------------------------------------------------------- Cook mode: hands-free questions and the camera check
+@contextlib.contextmanager
+def _read_aloud_in(body):
+    """Cook mode reads its answers aloud in the cook's voice language (`voiceLang`), which can differ from the screen's.
+    For English, Hindi, Telugu or Tamil, the app's own words switch to it for this answer. For a language the app has no
+    words for (Kannada, Malayalam...), gives its name: only the AI can answer in it. Otherwise gives None."""
+    voice = str(body.get('voiceLang') or '')
+    if voice == 'en' or voice in i18n.LANGS:
+        token = i18n.use(voice)
+        try:
+            yield None
+        finally:
+            i18n.done(token)
+    else:
+        yield i18n.VOICE_LANGS.get(voice)
+
+
 @endpoint(limit=STATE)
 def cook_voice(request, body):
     """Hands-free mode, for what the phone didn't understand by itself. Body: {text, recipeId (or recipe, for an AI recipe),
-    step, elapsed, timers, whistles}. Returns {say, action, source}, or {ignore: true} when the words weren't meant for us.
-    Built-in answers come first; the AI when it's on; otherwise a friendly "didn't get that"."""
+    step, elapsed, timers, whistles, voiceLang}. Returns {say, action, source}, or {ignore: true} when the words weren't meant
+    for us. Built-in answers come first; the AI when it's on; otherwise a friendly "didn't get that"."""
     text = str(body.get('text') or '').strip()[:300]
     if not text:
         raise ApiError(400, 'Nothing was heard.')
     recipe = cooking.recipe_for(body, catalog.live()['extra'])
     i = cooking.step_index(body, recipe)
-    reply = cooking.builtin_reply(text, recipe, i)
-    if reply:
-        return {**reply, 'source': 'builtin'}
-    if not ai.ai_key():
-        return {'say': i18n.t(cooking.NOT_UNDERSTOOD), 'action': None, 'source': 'none'}
-    try:
-        _ai_allowed(request)
-        return cooking.clean_voice_reply(ai.cook_voice(text, cooking.voice_context(recipe, i, body)), recipe)
-    except ApiError as err:
-        log.warning('Hands-free fell back to the simple commands: %s', err.message)
-        return {'say': i18n.t('I can only do the simple commands right now.') + ' ' + i18n.t(err.message), 'action': None, 'source': 'none'}
+    with _read_aloud_in(body) as other_language:
+        # The built-in answers speak the app's languages only: in another one, the AI answers when it's on.
+        reply = None if other_language and ai.ai_key() else cooking.builtin_reply(text, recipe, i)
+        if reply:
+            return {**reply, 'source': 'builtin'}
+        if not ai.ai_key():
+            return {'say': i18n.t(cooking.NOT_UNDERSTOOD), 'action': None, 'source': 'none'}
+        try:
+            _ai_allowed(request)
+            return cooking.clean_voice_reply(ai.cook_voice(text, cooking.voice_context(recipe, i, body), language=other_language), recipe)
+        except ApiError as err:
+            log.warning('Hands-free fell back to the simple commands: %s', err.message)
+            return {'say': i18n.t('I can only do the simple commands right now.') + ' ' + i18n.t(err.message), 'action': None, 'source': 'none'}
 
 
 @endpoint(limit=PHOTO)
 def cook_check(request, body):
     """The camera check in Cook mode: a photo of the pan, and is this step done yet? Body: {image, mediaType, recipeId (or recipe),
-    step, elapsed}. Returns {verdict, label, say, minutes, heat}. Needs the AI. The photo is not kept."""
+    step, elapsed, voiceLang}. Returns {verdict, label, say, minutes, heat}. Needs the AI. The photo is not kept."""
     recipe = cooking.recipe_for(body, catalog.live()['extra'])
     i = cooking.step_index(body, recipe)
     _ai_allowed(request)
-    data = ai.check_doneness(body.get('image'), body.get('mediaType') or 'image/jpeg', cooking.check_context(recipe, i, body))
-    return cooking.clean_check(data, recipe)
+    with _read_aloud_in(body) as other_language:
+        data = ai.check_doneness(body.get('image'), body.get('mediaType') or 'image/jpeg', cooking.check_context(recipe, i, body),
+                                 language=other_language)
+        return cooking.clean_check(data, recipe)
+
+
+STEPS_KEPT = 30 * 24 * 3600  # a translation of the same steps is the same: keep it a month
+
+
+@endpoint(limit=STATE)
+def cook_steps(request, body):
+    """The recipe's steps in the cook's voice language, to read aloud in Cook mode. The phone asks only for steps the app has
+    no words for: an AI recipe, a dish an admin just added, or a language like Kannada or Malayalam. Body: {recipeId (or
+    recipe), lang}. Returns {lang, step, steps}: the word for 'Step', and the steps in order. Needs the AI."""
+    lang = str(body.get('lang') or '')
+    if lang not in i18n.VOICE_LANGS or lang == 'en':
+        raise ApiError(400, 'Which language should the steps be read in?')
+    recipe = cooking.recipe_for(body, catalog.live()['extra'])
+    texts = [s['text'] for s in recipe['steps']]
+    key = 'cook-steps:' + hashlib.sha256(json.dumps([lang, texts], ensure_ascii=False).encode()).hexdigest()
+    kept = cache.get(key)
+    if kept:
+        return kept
+    _ai_allowed(request)
+    out = {'lang': lang, **ai.translate_steps(texts, i18n.VOICE_LANGS[lang])}
+    cache.set(key, out, STEPS_KEPT)
+    return out
 
 
 @endpoint(limit=PHOTO)

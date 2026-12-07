@@ -7,6 +7,12 @@
 import { createElement } from 'react';
 
 export const LANGS = [['en', 'English'], ['hi', 'हिन्दी'], ['te', 'తెలుగు'], ['ta', 'தமிழ்']];
+// Cook mode can read a recipe aloud in more languages than the app is written in. In these, the steps come from the AI
+// (kitchen/api.py cook_steps), and the phone's own voice for the language speaks them. Keep in step with kitchen/i18n.py VOICE_LANGS.
+export const VOICE_LANGS = [...LANGS, ['kn', 'ಕನ್ನಡ'], ['ml', 'മലയാളം'], ['mr', 'मराठी'], ['bn', 'বাংলা'], ['gu', 'ગુજરાતી'],
+  ['pa', 'ਪੰਜਾਬੀ'], ['or', 'ଓଡ଼ିଆ'], ['ur', 'اردو']];
+/** Does the app have its own words for this language (English, Hindi, Telugu, Tamil)? */
+export const hasWords = code => known(code);
 const BUILD = typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev'; // set by build.mjs: new words with every new version
 const known = code => LANGS.some(([id]) => id === code);
 const saveKey = code => `ballava.words.${code}`;

@@ -109,6 +109,48 @@ def test_when_the_ai_is_busy_simple_commands_still_work(api, gemini, settings):
     assert data['source'] == 'none' and data['say'].startswith('I can only do the simple commands right now.')
 
 
+# ---------------------------------------------------------------- reading aloud in the cook's voice language
+def test_hands_free_answers_in_the_voice_language_even_when_the_screen_is_in_english(api):
+    said = voice(api, 'how much dal', voiceLang='te')['say']
+    assert any('ఀ' <= c <= '౿' for c in said) and '3/4' in said, said
+    assert voice(api, 'how much dal', voiceLang='en')['say'] == 'Use 3/4 cup toor dal or moong dal or masoor dal.'
+    assert voice(api, 'how much dal', voiceLang='kn')['say'].startswith('Use 3/4 cup'), 'no AI: the built-in answer, in English'
+
+
+def test_in_a_language_the_app_has_no_words_for_the_ai_answers_in_it(api, gemini):
+    fake = gemini(text=json.dumps({'say': 'ಮುಕ್ಕಾಲು ಕಪ್ ತೊಗರಿ ಬೇಳೆ.', 'action': None}))
+    data = voice(api, 'how much dal', voiceLang='kn')
+    assert data == {'say': 'ಮುಕ್ಕಾಲು ಕಪ್ ತೊಗರಿ ಬೇಳೆ.', 'action': None, 'source': 'ai'}
+    assert 'read aloud in Kannada' in fake.calls[0]['config'].system_instruction
+
+
+def test_the_steps_are_translated_once_for_reading_aloud(api, gemini):
+    from django.core.cache import cache
+    cache.clear()
+    steps = [f'ಹಂತದ ಪಠ್ಯ {k}' for k in range(1, 7)]  # dal tadka has 6 steps
+    fake = gemini(text=json.dumps({'step': 'ಹಂತ', 'steps': ['1. ' + steps[0], *steps[1:]]}))
+    status, data = api.post_json('cook/steps', {**DAL, 'lang': 'kn'})
+    assert status == 200 and data == {'lang': 'kn', 'step': 'ಹಂತ', 'steps': steps}, 'the numbering it added is taken off'
+    told = fake.calls[0]
+    assert 'into Kannada' in told['config'].system_instruction and '3. Heat ghee or oil.' in told['contents'][0]
+    assert api.post_json('cook/steps', {**DAL, 'lang': 'kn'}) == (200, data) and len(fake.calls) == 1, 'the same steps are kept, not asked again'
+    assert api.post_json('cook/steps', {**DAL, 'lang': 'en'})[0] == 400
+    assert api.post_json('cook/steps', {**DAL, 'lang': 'xx'})[0] == 400
+
+
+def test_a_translation_that_lost_a_step_is_not_used(api, gemini):
+    from django.core.cache import cache
+    cache.clear()
+    gemini(text=json.dumps({'step': 'ಹಂತ', 'steps': ['only one']}))
+    assert api.post_json('cook/steps', {**DAL, 'lang': 'kn'})[0] == 502
+
+
+def test_translating_steps_needs_the_ai(api):
+    from django.core.cache import cache
+    cache.clear()
+    assert api.post_json('cook/steps', {**DAL, 'lang': 'ml'})[0] == 503
+
+
 # ---------------------------------------------------------------- the camera check
 def test_camera_check_needs_the_ai(api):
     status, data = api.post_json('cook/check', {**DAL, **PHOTO, 'step': 3})

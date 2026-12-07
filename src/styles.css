@@ -276,6 +276,8 @@ h3 { font-size: 1.05rem; font-weight: 700; letter-spacing: -.005em; }
 .timer.done { background: linear-gradient(135deg, color-mix(in srgb, var(--green) 80%, #8fd19e), var(--green)); animation: pulse 1s infinite; }
 .cook-tools { display: grid; gap: 8px; margin: 18px 0; }
 .switch { display: flex; align-items: center; gap: 8px; font-size: .92rem; cursor: pointer; }
+.voice-lang { display: flex; align-items: center; gap: 8px; font-size: .92rem; flex-wrap: wrap; }
+.voice-lang select { min-height: 40px; border: 1.5px solid var(--line); border-radius: 12px; padding: 6px 10px; background: var(--card); color: inherit; font: inherit; }
 .switch input, .check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .cook-nav { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; position: sticky; bottom: 12px; }
 .sheet { position: fixed; inset: 0; background: rgba(30, 15, 5, .42); display: flex; align-items: flex-end; z-index: 20; animation: fade .2s ease-out; }

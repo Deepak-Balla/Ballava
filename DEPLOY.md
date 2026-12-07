@@ -30,7 +30,7 @@ Never put the secret key or the database password in GitHub, in a message, or an
 
 1. Push this project to GitHub (`main`). Nothing secret is in it: `.env`, `data/` and backups are left out.
 2. Make an account at [render.com](https://render.com) with your GitHub, then **New > Blueprint** and choose the repository. It reads [render.yaml](render.yaml).
-3. It asks for the values from step 1, plus `GEMINI_API_KEY`. Leave `SITE_DOMAIN` empty for now. **Apply**.
+3. It asks for the values from step 1, plus `ANTHROPIC_API_KEY` (Claude, for AI Chef: [platform.claude.com](https://platform.claude.com) > API Keys). Leave `SITE_DOMAIN` empty for now. **Apply**. (Using Gemini instead? In Render's **Environment** tab set `AI_PROVIDER` to `gemini` and add `GEMINI_API_KEY`.)
 4. After some minutes your site is at `https://<name>.onrender.com`. Open it.
 5. Back in Supabase, **Authentication > URL Configuration:** Site URL `https://<name>.onrender.com`, and add the redirect URL `https://<name>.onrender.com/**`.
 

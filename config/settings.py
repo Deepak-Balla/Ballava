@@ -172,7 +172,7 @@ LOGGING = {
 # ---- Ballava options -------------------------------------------------------
 # Which AI runs AI Chef: "gemini" (Google, has a free tier) or "claude" (Anthropic). See kitchen/ai.py.
 AI_PROVIDER = os.environ.get('AI_PROVIDER', 'claude').strip().lower()
-ANTHROPIC_MODEL = os.environ.get('ANTHROPIC_MODEL', 'claude-sonnet-5-5')
+ANTHROPIC_MODEL = os.environ.get('ANTHROPIC_MODEL', 'claude-opus-5-5')
 GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-3.5-flash-lite')
 AI_RATE_LIMIT = int(os.environ.get('AI_RATE_LIMIT', '10'))
 # Dishes that aren't in the recipe book (from Chef's AI, Recipe Studio, a family's own) get a real, freely licensed photo found

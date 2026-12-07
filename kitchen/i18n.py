@@ -56,6 +56,11 @@ def text(english):
 
 NAMES = {'hi': 'Hindi', 'te': 'Telugu', 'ta': 'Tamil'}
 
+# The languages Cook mode can read a recipe aloud in (the phone's own voice speaks them). The app's words exist only for LANGS;
+# in the others, the steps and spoken answers come from the AI (kitchen/ai.py translate_steps). Keep in step with src/i18n.js.
+VOICE_LANGS = {'en': 'English', **NAMES, 'kn': 'Kannada', 'ml': 'Malayalam', 'mr': 'Marathi', 'bn': 'Bengali', 'gu': 'Gujarati',
+               'pa': 'Punjabi', 'or': 'Odia', 'ur': 'Urdu'}
+
 
 def spoken_language():
     """For the AI: which language to answer in when the answer is read aloud. '' in English."""

@@ -222,6 +222,24 @@ def test_ai_errors_are_reported_politely(api, claude, error, status, message):
     assert code == status and message in body['error']
 
 
+def test_claude_thinks_less_for_quick_jobs_and_gets_the_fallback_only_where_it_exists(api, claude, settings):
+    fake = claude()
+    api.post_json('ai/invent', {'pantry': ['Paneer']})
+    api.post_json('ai/scan', {'image': 'aGVsbG8=', 'mediaType': 'image/jpeg'})
+    assert [c['output_config'] for c in fake.calls] == [{'effort': 'medium'}, {'effort': 'low'}]
+    settings.ANTHROPIC_MODEL = 'claude-haiku-5-5'  # no server-side fallback: sending it would fail
+    api.post_json('ai/invent', {'pantry': ['Paneer']})
+    assert 'fallbacks' not in fake.calls[-1] and 'betas' not in fake.calls[-1] and fake.calls[-1]['output_config'] == {'effort': 'medium'}
+    settings.ANTHROPIC_MODEL = 'claude-sonnet-4-5'  # too old for the effort setting
+    api.post_json('ai/invent', {'pantry': ['Paneer']})
+    assert 'output_config' not in fake.calls[-1]
+
+
+def test_a_claude_answer_cut_short_says_so(api, claude):
+    claude(stop_reason='max_tokens', text=' ')
+    assert api.post_json('ai/invent', {'pantry': ['egg']}) == (502, {'error': 'The AI answer was cut short. Please try again.'})
+
+
 def test_ai_refusal_and_bad_answers(api, claude):
     claude(stop_reason='refusal', text='')
     assert "couldn't help" in api.post_json('ai/invent', {'pantry': ['egg']})[1]['error']
