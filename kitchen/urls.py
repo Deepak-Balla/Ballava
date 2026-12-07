@@ -66,5 +66,6 @@ urlpatterns = [
     # Cook mode
     path('cook/voice', api.cook_voice),
     path('cook/check', api.cook_check),
+    path('cook/steps', api.cook_steps),
     re_path(r'^.*$', lambda request: JsonResponse({'error': 'Unknown API route'}, status=404)),
 ]

@@ -8,7 +8,7 @@ pytestmark = pytest.mark.django_db
 PATHS = ('auth/signup auth/login auth/otp/request auth/otp/verify state household/join household/rename chats chats/delete support polls ballots '
          'polls/abc/vote parse suggest chat rescue brain/home brain/plan brain/fasts brain/swap brain/vote-options brain/alternatives '
          'brain/recommend brain/plan-info brain/shopping brain/stock brain/season brain/report brain/recipe brain/dashboard brain/calories brain/ask ai/invent ai/scan ai/chat ai/estimate '
-         'cook/voice cook/check').split()
+         'cook/voice cook/check cook/steps').split()
 ODD = [
     {}, [], 'text', 5, None,
     {'pantry': 'x', 'members': 'y', 'plan': [], 'history': 'z', 'filters': 3, 'text': 7, 'days': 'a', 'tz': 'x'},

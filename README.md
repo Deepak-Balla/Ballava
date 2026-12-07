@@ -199,14 +199,14 @@ AI can use either of two providers. You choose with one line in `.env`, and can 
 
 | `AI_PROVIDER=` | AI | Cost | Key setting | Get a key |
 |---|---|---|---|---|
+| `claude` (default) | Anthropic Claude | Paid (a few rupees per recipe) | `ANTHROPIC_API_KEY` | https://platform.claude.com (add billing, then **API Keys**) |
 | `gemini` | Google Gemini | **Free tier** (daily limits) | `GEMINI_API_KEY` | https://aistudio.google.com/apikey (sign in with a Google account, click **Create API key**) |
-| `claude` | Anthropic Claude | Paid (about a rupee or two per recipe) | `ANTHROPIC_API_KEY` | https://platform.claude.com (add billing, then **API Keys**) |
 
 1. If you don't have a `.env` file yet, copy `.env.example` to a new file named `.env` in the Ballava folder.
-2. In `.env`, set `AI_PROVIDER=gemini` (or `claude`) and paste the key after the matching `..._API_KEY=`. Save.
+2. In `.env`, set `AI_PROVIDER=claude` (or `gemini`) and paste the key after the matching `..._API_KEY=`. Save.
 3. Restart the server (Docker: `docker compose up -d --force-recreate`). In the app, tap **🧑‍🍳 Chef** and ask for any recipe, or open **More → Recipe Studio**.
 
-To switch later, change `AI_PROVIDER` and restart. You can keep both keys in `.env`; only the chosen one is used. To pick a different model, set `GEMINI_MODEL` or `ANTHROPIC_MODEL`.
+To switch later, change `AI_PROVIDER` and restart. You can keep both keys in `.env`; only the chosen one is used. To pick a different model, set `ANTHROPIC_MODEL` or `GEMINI_MODEL`. With Claude, the default `claude-opus-5-5` gives the best answers; `claude-sonnet-5-5` costs about half, and `claude-haiku-5-5` is the cheapest. Quick jobs (hands-free answers, the camera check, fridge photos) ask Claude to think less, so they come back fast.
 
 Good to know:
 - **Free tier and privacy:** on Gemini's free tier, Google may use what Ballava sends (kitchen items, and family diet needs like allergies or diabetes) to improve its products. Before real families use your online app, switch to `claude`, or to Gemini's paid tier.
@@ -245,6 +245,8 @@ Pick a language in **More** (or Settings). The whole app changes:
 - **hands-free cooking listens in that language**: say "अगला", "5 मिनट का टाइमर", "దశ 3", "టైమర్ ఆపు", "அடுத்து", "ஐந்து நிமிட டைமர்", or ask "दाल कितनी डालूं?", "తరువాత ఏమిటి?", "உப்பு எவ்வளவு போடணும்?". English words still work too ("next", "timer"), however the phone writes them. Say "help" in your language (मदद, సహాయం, உதவி) to hear the list. The words live in `src/handsfree.js` (instant commands) and `kitchen/cooking.py` (questions answered from the recipe).
 
 Chef already answers in the language you choose under Settings → Chef, and understands a dish asked for in Hindi, Telugu or Tamil ("भेल पूरी कैसे बनाएं", "పెసరట్టు ఎలా చేయాలి", "பொங்கல் எப்படி செய்வது").
+
+**Reading aloud in more languages.** Cook mode can read the steps aloud in English, Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi, Odia or Urdu, whatever language the app is in: pick it under **Read aloud in**, in cook mode or Settings → Cooking. Recipe-book dishes in Hindi, Telugu and Tamil use the app's own words (no AI needed). Anything else (an AI recipe, or the other languages) is translated once by the AI when you start cooking, and kept on the phone (`/api/cook/steps`). Hands-free answers and the camera check speak that language too. The phone needs a voice for the language: if it has none, Cook mode says so (add one in the phone's settings under Text-to-speech). Hands-free still listens in English, Hindi, Telugu or Tamil.
 
 Two things stay in English for now:
 - **Dishes the AI writes** in Recipe Studio stay in English.

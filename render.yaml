@@ -14,7 +14,7 @@ services:
       - key: WEB_CONCURRENCY   # one process fits the free plan's 512 MB
         value: "1"
       - key: AI_PROVIDER
-        value: gemini
+        value: claude
       # Render asks for these when it sets up. They are never in this file.
       - key: DATABASE_URL              # Supabase > Connect > Session pooler
         sync: false
@@ -24,7 +24,7 @@ services:
         sync: false
       - key: SUPABASE_SECRET_KEY       # so deleting an account deletes its sign-in too
         sync: false
-      - key: GEMINI_API_KEY
+      - key: ANTHROPIC_API_KEY         # platform.claude.com > API Keys (AI Chef). For Gemini instead: AI_PROVIDER gemini + GEMINI_API_KEY
         sync: false
       - key: SITE_DOMAIN               # your domain, e.g. ballava.com. Leave it empty until you have one.
         sync: false

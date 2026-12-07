@@ -151,9 +151,10 @@ def ai_key():
     return os.environ.get(key_name(), '') if key_name() else ''
 
 
-def call_ai(system, text, image=None, media_type=None, max_tokens=8000, history=()):
+def call_ai(system, text, image=None, media_type=None, max_tokens=8000, history=(), effort=None):
     """Ask the chosen AI. `image` is optional base64 photo data. `history` is the conversation so far,
-    oldest first, as ('user' or 'assistant', text) pairs. Returns the AI's text reply."""
+    oldest first, as ('user' or 'assistant', text) pairs. `effort` ('low' or 'medium') is how hard Claude thinks
+    first: 'low' for quick jobs and anything read aloud, where a fast answer matters. Returns the AI's text reply."""
     if provider() not in PROVIDERS:
         log.warning('Unknown AI_PROVIDER %r. Use one of: %s', provider(), ', '.join(PROVIDERS))
         raise ApiError(503, f'AI is not set up on this server (AI_PROVIDER must be {" or ".join(PROVIDERS)}).')
@@ -162,17 +163,27 @@ def call_ai(system, text, image=None, media_type=None, max_tokens=8000, history=
     history = [(('assistant' if role == 'assistant' else 'user'), str(t)) for role, t in history if str(t or '').strip()]
     if provider() == 'gemini':
         return _call_gemini(system, text, image, media_type, max_tokens, history)
-    return _call_claude(system, text, image, media_type, max_tokens, history)
+    return _call_claude(system, text, image, media_type, max_tokens, history, effort)
 
 
 # ---- Claude (Anthropic) ---------------------------------------------------
+
+# Models where Anthropic can re-run a request it declined for safety reasons on a suitable fallback model, inside the same call.
+# Others (Claude Haiku 5.5, older models) don't take that setting at all.
+FALLBACK_MODELS = ('claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5', 'claude-fable-5-2', 'claude-fable-5-1')
+
+
+def _takes_effort(model):
+    """Older models (Claude 3, and Claude 4 up to 4.5) don't take the effort setting."""
+    return not (model.startswith('claude-3') or re.fullmatch(r'claude-(?:opus|sonnet|haiku)-4(?:-[0-5])?(?:-\d{8})?', model))
+
 
 def _client():
     # One retry for short network blips.
     return anthropic.Anthropic(api_key=ai_key(), timeout=float(TIMEOUT_SECONDS), max_retries=1)
 
 
-def _call_claude(system, text, image, media_type, max_tokens, history=()):
+def _call_claude(system, text, image, media_type, max_tokens, history=(), effort=None):
     content = text
     if image:
         content = [{'type': 'image', 'source': {'type': 'base64', 'media_type': media_type, 'data': image}},
@@ -182,15 +193,22 @@ def _call_claude(system, text, image, media_type, max_tokens, history=()):
         if messages or role == 'user':  # a conversation must start with the user
             messages.append({'role': role, 'content': past})
     messages.append({'role': 'user', 'content': content})
+    model = settings.ANTHROPIC_MODEL
+    extra = {}
+    if model in FALLBACK_MODELS:
+        # If the model declines for safety reasons, Anthropic retries on a suitable fallback model.
+        extra.update(betas=['server-side-fallback-2026-07-01'], fallbacks='default')
+    if effort and _takes_effort(model):
+        # Current Claude models always think a little before answering, and that thinking counts towards max_tokens.
+        # 'low' keeps spoken answers fast and leaves room for the answer itself.
+        extra['output_config'] = {'effort': effort}
     try:
         response = _client().beta.messages.create(
-            model=settings.ANTHROPIC_MODEL,
+            model=model,
             max_tokens=max_tokens,
             system=system,
             messages=messages,
-            # If the model declines for safety reasons, Anthropic retries on a suitable fallback model.
-            betas=['server-side-fallback-2026-07-01'],
-            fallbacks='default',
+            **extra,
         )
     except anthropic.AuthenticationError as err:
         raise ApiError(500, 'The AI key on the server is not valid.') from err
@@ -208,7 +226,10 @@ def _call_claude(system, text, image, media_type, max_tokens, history=()):
         raise ApiError(502, f'AI service error ({err.status_code}). Please try again.') from err
     if response.stop_reason == 'refusal':
         raise ApiError(502, REFUSED)
-    return '\n'.join(block.text for block in response.content if block.type == 'text')
+    reply = '\n'.join(block.text for block in response.content if block.type == 'text')
+    if not reply.strip() and response.stop_reason == 'max_tokens':
+        raise ApiError(502, 'The AI answer was cut short. Please try again.')
+    return reply
 
 
 # ---- Gemini (Google) --------------------------------------------------------
@@ -338,7 +359,7 @@ def invent_recipe(pantry=(), household=(), wish='', meal=None, avoid=None, fasti
         content += f"\nEveryone is fasting (vrat) today, so use only fasting foods: {VRAT_FOODS}. (A dish they name is still given exactly.)"
     if avoid:
         content += f'\nYour last idea was rejected because: {avoid}. Give a recipe that fixes this, and follow every family rule.'
-    return extract_json(call_ai(invent_system(), content, max_tokens=6000))
+    return extract_json(call_ai(invent_system(), content, max_tokens=6000, effort='medium'))
 
 
 def read_system():
@@ -353,7 +374,7 @@ Reply with ONLY a JSON object, no other text, in exactly this shape:
 
 def read_recipe(text):
     """A pasted recipe, for the admin's recipe editor."""
-    return extract_json(call_ai(read_system(), 'The recipe:\n' + str(text)[:8000], max_tokens=6000))
+    return extract_json(call_ai(read_system(), 'The recipe:\n' + str(text)[:8000], max_tokens=6000, effort='medium'))
 
 
 INGREDIENT_SYSTEM = """You fill in the details of ONE cooking ingredient for an Indian home-cooking app. Values are per 100 g, as it goes into the pot
@@ -367,7 +388,7 @@ If it is not something people cook with, reply {"name": null}."""
 def describe_ingredient(name):
     """Category, other names and nutrition of a new ingredient, for the admin to check and save."""
     from .data.ingredients import CATEGORIES
-    data = extract_json(call_ai(INGREDIENT_SYSTEM.replace('CATEGORIES', json.dumps(CATEGORIES)), f'Ingredient: {str(name)[:60]}', max_tokens=1500))
+    data = extract_json(call_ai(INGREDIENT_SYSTEM.replace('CATEGORIES', json.dumps(CATEGORIES)), f'Ingredient: {str(name)[:60]}', max_tokens=2000, effort='low'))
     if not data.get('name'):
         raise ApiError(422, "That doesn't look like a cooking ingredient.")
     return data
@@ -380,7 +401,7 @@ If it isn't a food, reply {"kcal": null}."""
 
 def estimate_meal(name):
     """Calories for a meal that isn't in the recipe book ('pizza from outside', 'masala dosa at a hotel')."""
-    data = extract_json(call_ai(ESTIMATE_SYSTEM, f'Food: {str(name)[:120]}', max_tokens=1500))
+    data = extract_json(call_ai(ESTIMATE_SYSTEM, f'Food: {str(name)[:120]}', max_tokens=2000, effort='low'))
     try:
         kcal = float(data.get('kcal'))
     except (TypeError, ValueError):
@@ -405,7 +426,7 @@ def _check_photo(image, media_type):
 
 def scan_photo(image, media_type='image/jpeg'):
     _check_photo(image, media_type)
-    text = call_ai(scan_system(), 'What ingredients can you see?', image=image, media_type=media_type, max_tokens=4000)
+    text = call_ai(scan_system(), 'What ingredients can you see?', image=image, media_type=media_type, max_tokens=4000, effort='low')
     found = extract_json(text).get('ingredients')
     return [str(x) for x in found][:60] if isinstance(found, list) else []
 
@@ -441,32 +462,54 @@ Reply with ONLY JSON:
 Use "unclear" when the photo is dark, blurry, full of steam, or doesn't show the food in the pan."""
 
 
-def _spoken_in():
-    """The app is in Hindi, Telugu or Tamil: the answer is read aloud in that language's voice, so ask for it in that language."""
+def _spoken_in(language=None):
+    """The answer is read aloud in the cook's voice language (by default the app's: Hindi, Telugu or Tamil), so ask for it
+    in that language. `language` is a language the app itself has no words for, like 'Kannada'."""
     from . import i18n
-    lang = i18n.spoken_language()
-    return f'\nThe app is set to {lang}: write "say" in {lang}, in its own script.' if lang else ''
+    lang = language or i18n.spoken_language()
+    return f'\nThe answer is read aloud in {lang}: write "say" in {lang}, in its own script.' if lang else ''
 
 
-def cook_voice(said, context):
+def cook_voice(said, context, language=None):
     """What the cook said, for this recipe and step. Returns the AI's dict: {say, action} or {ignore: true}."""
-    raw = call_ai(COOK_VOICE_SYSTEM + _spoken_in() + '\n\n' + context, f'The cook said: "{str(said)[:300]}"', max_tokens=800)
+    raw = call_ai(COOK_VOICE_SYSTEM + _spoken_in(language) + '\n\n' + context, f'The cook said: "{str(said)[:300]}"', max_tokens=1500, effort='low')
     try:
         return extract_json(raw)
     except ApiError:
         return {'say': raw.strip()[:300]} if raw.strip() and not raw.lstrip().startswith('{') else {'ignore': True}
 
 
-def check_doneness(image, media_type, context):
+def check_doneness(image, media_type, context, language=None):
     """A photo of the pan: is this step done? Returns the AI's dict (see DONENESS_SYSTEM)."""
     _check_photo(image, media_type)
-    return extract_json(call_ai(DONENESS_SYSTEM + _spoken_in() + '\n\n' + context, 'Is it done? Look at the photo.', image=image, media_type=media_type, max_tokens=1000))
+    return extract_json(call_ai(DONENESS_SYSTEM + _spoken_in(language) + '\n\n' + context, 'Is it done? Look at the photo.', image=image,
+                                media_type=media_type, max_tokens=1500, effort='low'))
+
+
+TRANSLATE_SYSTEM = """You translate the steps of a home-cooking recipe into {language}. The cook's phone reads them aloud while they cook.
+Write natural, everyday spoken {language} in its own script, the way a home cook in India talks. Keep every amount, number, time,
+temperature and whistle count exactly. Kitchen words people usually say in English (cooker, mixie, tadka) can stay as they are said.
+Translate each step on its own: the same number of steps, in the same order. Don't add, drop, merge or number the steps.
+Reply with ONLY JSON: {{"step": "the word for 'Step' in {language}", "steps": ["the first step in {language}", ...]}}"""
+
+
+def translate_steps(steps, language):
+    """A recipe's steps in another language (like 'Kannada'), to read aloud in Cook mode. Returns {step, steps}:
+    the word for 'Step', and one translated text per step, in order."""
+    texts = [str(s)[:500] for s in steps][:40]
+    numbered = '\n'.join(f'{k + 1}. {t}' for k, t in enumerate(texts))
+    data = extract_json(call_ai(TRANSLATE_SYSTEM.format(language=language), f'The steps:\n{numbered}', max_tokens=8000, effort='low'))
+    out = data.get('steps') if isinstance(data, dict) else None
+    if not isinstance(out, list) or len(out) != len(texts) or not all(isinstance(x, str) and x.strip() for x in out):
+        raise ApiError(502, 'AI gave an unexpected answer. Please try again.')
+    tidy = [re.sub(r'^\s*\d+\s*[.)]\s*', '', x).strip()[:800] for x in out]  # "1. ..." even though it was asked not to number them
+    return {'step': str(data.get('step') or '').strip()[:20], 'steps': tidy}
 
 
 def chat(question, context, history=()):
     """The kitchen assistant. Returns the AI's answer as a dict: reply, dishes, recipe, shopping."""
     history = [(role, str(t)[:1500]) for role, t in list(history)[-8:]]
-    raw = call_ai(CHAT_SYSTEM + '\n\n' + context, str(question)[:1000], history=history, max_tokens=6000)
+    raw = call_ai(CHAT_SYSTEM + '\n\n' + context, str(question)[:1000], history=history, max_tokens=6000, effort='medium')
     try:
         data = extract_json(raw)
     except ApiError:

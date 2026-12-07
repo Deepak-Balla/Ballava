@@ -156,10 +156,10 @@ export function stepIn(said) {
   return null;
 }
 
-// 150 -> "2 minutes 30 seconds" (to say) and "2 min 30 s" (on the timer).
-export function spokenTime(sec) {
+// 150 -> "2 minutes 30 seconds" (to say, in the language `tr` gives) and "2 min 30 s" (on the timer).
+export function spokenTime(sec, tr = t) {
   const m = Math.floor(sec / 60), s = sec % 60;
-  return [m && (m > 1 ? t('{n} minutes', { n: m }) : t('1 minute')), s && (s > 1 ? t('{n} seconds', { n: s }) : t('1 second'))].filter(Boolean).join(' ');
+  return [m && (m > 1 ? tr('{n} minutes', { n: m }) : tr('1 minute')), s && (s > 1 ? tr('{n} seconds', { n: s }) : tr('1 second'))].filter(Boolean).join(' ');
 }
 export const shortTime = sec => [Math.floor(sec / 60) && t('{n} min', { n: Math.floor(sec / 60) }), sec % 60 && t('{n} s', { n: sec % 60 })].filter(Boolean).join(' ');
 
@@ -168,6 +168,31 @@ export function withoutWakeWord(heard) {
   const said = tidy(heard);
   const rest = said.replace(WAKE, '');
   return { wake: rest !== said, said: rest.trim() };
+}
+
+const wordsOf = text => tidy(text).replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').split(' ').filter(Boolean);
+// The same word, or nearly ('minute' and 'minutes', 'onion' and 'onions'): speech recognition doesn't always write a word
+// exactly the way the app said it.
+const sameWord = (a, b) => {
+  if (a === b) return true;
+  const shorter = Math.min(a.length, b.length);
+  if (shorter < 5) return false;
+  let k = 0;
+  while (k < shorter && a[k] === b[k]) k++;
+  return k >= Math.ceil(shorter * 0.8);
+};
+
+/**
+ * While the app reads aloud, the microphone hears its voice as well as the cook's, often in one go ("...fry until golden next").
+ * `ours` is what the app is saying. Returns { mine, share, count }: the words that weren't ours, what part of all the words
+ * they are (1: all the cook's, 0: all our own voice), and how many words were heard.
+ */
+export function withoutOurVoice(heard, ours) {
+  const all = wordsOf(heard);
+  if (!ours || !all.length) return { mine: all.join(' '), share: 1, count: all.length };
+  const said = wordsOf(ours);
+  const mine = all.filter(w => !said.some(s => sameWord(w, s)));
+  return { mine: mine.join(' '), share: mine.length / all.length, count: all.length };
 }
 
 const isQuestion = said => QUESTION.test(said) || QUESTION_ANYWHERE.test(said) || YES_NO.test(said);

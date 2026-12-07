@@ -4,7 +4,7 @@ import { Header } from '../ui.jsx';
 import { api, go, speak } from '../lib.js';
 import { alertsState, turnOn, turnOff } from '../alerts.js';
 import { storeKey } from '../account.js';
-import { LANGS, t } from '../i18n.js';
+import { LANGS, VOICE_LANGS, currentLang, loadLanguage, t, translatorFor } from '../i18n.js';
 import { getCatalog } from '../catalog.js';
 import { ACCENTS, CHEF_LANGUAGES, CHEF_LENGTHS, START_PAGES, TEXT_SIZES, THEMES, VOICE_SPEEDS } from '../look.js';
 
@@ -71,7 +71,16 @@ function PhoneAlerts({ auth, lang, notify }) {
 }
 
 const DEFAULTS = { theme: 'system', accent: 'saffron', textSize: 1, reduceMotion: false, showCalories: true, startPage: 'dashboard',
-  readAloud: false, handsFree: false, voiceRate: 0.95, chefLength: 'normal', chefLanguage: 'auto', kcalGoal: 1800 };
+  readAloud: false, handsFree: false, voiceRate: 0.95, voiceLang: '', chefLength: 'normal', chefLanguage: 'auto', kcalGoal: 1800 };
+// Cook mode reads aloud in the app's language, or in one picked here (more languages than the app is written in).
+const READ_ALOUD_IN = [['', 'Same as the app'], ...VOICE_LANGS];
+
+/** "Hear it": a sample step in the language Cook mode will read aloud in. */
+function hearSample(voiceLang) {
+  const lang = voiceLang || currentLang();
+  const line = 'Step 1. Heat oil in a pan and add the mustard seeds.';
+  loadLanguage(lang).finally(() => speak(translatorFor(lang)(line), { lang }));
+}
 
 // 🌦️ Seasonal and weather picks (kitchen/seasons.py). The city list comes with the catalog, and only when this server
 // looks up the weather (kitchen/weather.py).
@@ -201,7 +210,9 @@ export default function Settings({ prefs, setPrefs, filters, setFilters, notify,
         <Toggle label={t("Read steps aloud")} checked={p.readAloud} onChange={v => set('readAloud', v)} hint="Switched on whenever you start cooking." />
         <Toggle label={t("Hands-free voice commands")} checked={p.handsFree} onChange={v => set('handsFree', v)} hint={t("Switched on whenever you start cooking: say \"next\", \"back\", \"timer 5 minutes\".")} />
         <Choice label={t("Voice speed")} options={VOICE_SPEEDS} value={p.voiceRate} onChange={v => { set('voiceRate', v); }} />
-        <button className="btn sm" type="button" onClick={() => speak(t("Step 1. Heat oil in a pan and add the mustard seeds."))}>{t("🔊 Hear it")}</button>
+        <Choice label={t("Read aloud in")} options={READ_ALOUD_IN} value={p.voiceLang || ''} onChange={v => set('voiceLang', v)}
+          hint={t("Recipes the app has no words for in this language are translated by the AI, once, when you start cooking.")} />
+        <button className="btn sm" type="button" onClick={() => hearSample(p.voiceLang)}>{t("🔊 Hear it")}</button>
       </section>
 
       <section className="card">

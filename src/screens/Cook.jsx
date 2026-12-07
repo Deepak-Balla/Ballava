@@ -1,15 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ingredient, useSoon } from '../catalog.js';
 import { Empty, Stars, ingName } from '../ui.jsx';
-import { speak, stopSpeaking, isSpeaking, beep, keepAwake, fmtTime, go, SpeechRec, speechLang, useBrain, api, askToNotify, notifyOutside } from '../lib.js';
+import { speak, stopSpeaking, ourVoice, beep, keepAwake, fmtTime, go, SpeechRec, speechLang, useBrain, api, askToNotify, notifyOutside } from '../lib.js';
 import { listenForWhistles } from '../whistle.js';
-import { understand, withoutWakeWord, soundsDirected, spokenTime, shortTime, HELP } from '../handsfree.js';
+import { understand, withoutWakeWord, withoutOurVoice, soundsDirected, spokenTime, shortTime, HELP } from '../handsfree.js';
 import CookCamera from '../CookCamera.jsx';
 import { BachaoList } from './Bachao.jsx';
-import { t, tb, tText } from '../i18n.js';
+import { useVoice } from './Listen.jsx';
+import { t, tb, tText, currentLang, hasWords, loadLanguage, translatorFor, VOICE_LANGS } from '../i18n.js';
 
 // What the server needs to know about an AI recipe (one that isn't in the recipe book).
 const slim = r => ({ name: r.name, diet: r.diet, ingredients: r.ingredients, steps: r.steps });
+// A short fingerprint of a recipe's steps, so a translation is kept for exactly these steps.
+const fingerprint = text => { let h = 0; for (const c of text) h = (h * 31 + c.codePointAt(0)) | 0; return (h >>> 0).toString(36); };
+// Chrome on Android doesn't really listen non-stop: it can hand over the same words twice, or again with the next words added
+// on. There, each sentence gets a listener of its own, started again straight after (which it handles well).
+const ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '');
 // A step that uses the pressure cooker, and how many whistles its text asks for ('4 whistles', '2-3 seeti').
 // ("Let the pressure drop", "heat oil in a pressure cooker" and "steam without the whistle" don't count whistles.)
 const mentionsCooker = s => (/\b(whistles?|seeti|siti)\b/i.test(s.text) || /\bpressure[- ]?cook(?!er)/i.test(s.text))
@@ -43,6 +49,20 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
   const stepAt = useRef(Date.now()); // when this step started: a hint for "is it done yet?"
   useEffect(() => { stepAt.current = Date.now(); }, [i]);
 
+  // 🔊 The language the steps are read aloud in (here or in Settings → Cooking): the app's own, unless the cook picks another.
+  const [voiceLang, pickVoiceLang] = useState(() => (VOICE_LANGS.some(([id]) => id === prefs.voiceLang) ? prefs.voiceLang : currentLang()));
+  const setVoiceLang = code => { pickVoiceLang(code); if (setPrefs) setPrefs(p => ({ ...p, voiceLang: code })); };
+  const [wordsFor, setWordsFor] = useState(null); // the language whose app words are on this phone now
+  useEffect(() => {
+    let gone = false;
+    loadLanguage(voiceLang).finally(() => { if (!gone) setWordsFor(voiceLang); });
+    return () => { gone = true; };
+  }, [voiceLang]);
+  const tv = translatorFor(voiceLang); // the words to say, in the voice language (English where the app has none for it)
+  const say = text => speak(text, { lang: voiceLang });
+  const voiceOnPhone = useVoice(voiceLang);
+  const voiceName = VOICE_LANGS.find(([id]) => id === voiceLang)?.[1] || 'English';
+
   // Keep the screen on and tick the timers.
   useEffect(() => {
     let lock; keepAwake().then(l => { lock = l; });
@@ -61,9 +81,46 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
   const step = steps[i];
   const last = i === steps.length - 1;
 
+  // The steps in the voice language. Recipe-book dishes have the app's own words in Hindi, Telugu and Tamil. Anything else
+  // (an AI recipe, or Kannada, Malayalam...) is translated once by the AI and kept on this phone; until then, or without
+  // the AI, the steps are read in English.
+  const reading = readAloud || handsFree;
+  const [aiSteps, setAiSteps] = useState(null); // {lang, step, steps} | {lang, loading} | {lang, failed} | {lang, off}
+  const wordsReady = wordsFor === voiceLang;
+  const needsAi = voiceLang !== 'en' && steps.some(s => tv(s.text) === s.text);
+  const haveAi = aiSteps?.lang === voiceLang && aiSteps.steps?.length === steps.length;
+  useEffect(() => {
+    if (!reading || !wordsReady || !needsAi) return undefined;
+    const key = `ballava.steps.${voiceLang}.${fingerprint(steps.map(s => s.text).join('\n'))}`;
+    let kept = null;
+    try { kept = JSON.parse(localStorage.getItem(key) || 'null'); } catch { /* not saved */ }
+    if (kept?.steps?.length === steps.length) { setAiSteps(kept); return undefined; }
+    if (!aiStatus.ai) { setAiSteps({ lang: voiceLang, off: true }); return undefined; }
+    let gone = false;
+    setAiSteps({ lang: voiceLang, loading: true });
+    api('cook/steps', { recipeId: recipe.id, recipe: recipe.ai ? slim(recipe) : undefined, lang: voiceLang })
+      .then(r => {
+        if (gone) return;
+        if (r?.steps?.length !== steps.length) throw new Error('Not every step came back');
+        setAiSteps(r);
+        try { localStorage.setItem(key, JSON.stringify(r)); } catch { /* storage full: it's still used now */ }
+      })
+      .catch(() => { if (!gone) setAiSteps({ lang: voiceLang, failed: true }); });
+    return () => { gone = true; };
+  }, [voiceLang, reading, wordsReady, needsAi, aiStatus.ai]);
+  // Still waiting for the steps' words in the voice language (reading them now would read English).
+  const translating = reading && (!wordsReady || (needsAi && !(aiSteps?.lang === voiceLang && !aiSteps.loading)));
+  const stepSaid = k => {
+    const english = steps[k].text, own = tv(english);
+    return own !== english || voiceLang === 'en' ? own : (haveAi && aiSteps.steps[k]) || english;
+  };
+  // "Step 3. ..." in the voice language: the app's words, or the AI's word for "step" ('ಹಂತ') in the other languages.
+  const stepLine = k => (haveAi && !hasWords(voiceLang) && aiSteps.step ? `${aiSteps.step} ${k + 1}. ${stepSaid(k)}`
+    : tv("Step {value}. {text}", { value: k + 1, text: stepSaid(k) }));
+
   const startTimer = (minutes, label) => setTimers(ts => [...ts, { id: Date.now(), label, endsAt: Date.now() + minutes * 60000, done: false }]);
   // Hands-free means eyes-free too: moving to a step always reads it out.
-  const goTo = n => { const k = Math.max(0, Math.min(steps.length - 1, n)); setI(k); if (readAloud || handsFree) speak(t("Step {value}. {text}", { value: k + 1, text: tText(steps[k].text) })); };
+  const goTo = n => { const k = Math.max(0, Math.min(steps.length - 1, n)); setI(k); if (reading) say(stepLine(k)); };
   const running = timers.filter(tm => !tm.done);
   // 🔔 Whistles: every step can count them; a cooker step (or one where the cook asked) shows the counter.
   const targetOf = k => targets[k] ?? steps[k].whistles ?? whistlesInText(steps[k]) ?? 3;
@@ -76,56 +133,57 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
     if (n < of) {
       beep(1);
       notify(t("🔔 Whistle {n} of {of}", { n, of }));
-      if (readAloud || handsFree) speak(t("Whistle {n} of {of}.", { n, of }));
+      if (reading) say(tv("Whistle {n} of {of}.", { n, of }));
     }
   };
-  // What the server needs to know about the cooking, for hands-free questions and the camera check.
+  // What the server needs to know about the cooking, for hands-free questions and the camera check (and which language
+  // its answers are read aloud in).
   const cooking = () => ({ recipeId: recipe.id, recipe: recipe.ai ? slim(recipe) : undefined, step: stateRef.current.i,
-    elapsed: Math.round((Date.now() - stepAt.current) / 1000) });
+    elapsed: Math.round((Date.now() - stepAt.current) / 1000), voiceLang });
 
-  // Does what hands-free asked for: understood on the phone, or sent back by the server (which may add what to `say`).
+  // Does what hands-free asked for: understood on the phone, or sent back by the server (which may add what to `said`).
   // Returns true when it said something itself.
-  const run = (action, say) => {
-    const talk = text => { speak(text); return true; };
+  const run = (action, said) => {
+    const talk = text => { say(text); return true; };
     switch (action.type) {
-      case 'next': if (last) return talk(t("That was the last step. Say done to finish.")); goTo(i + 1); return true;
+      case 'next': if (last) return talk(tv("That was the last step. Say done to finish.")); goTo(i + 1); return true;
       case 'back': goTo(i - 1); return true;
       case 'goto': goTo(action.step - 1); return true;
-      case 'repeat': return talk(t("Step {value}. {text}", { value: i + 1, text: tText(step.text) }));
+      case 'repeat': return talk(stepLine(i));
       case 'timer': {
         if (!(action.seconds > 0)) return false;
         startTimer(action.seconds / 60, action.label || shortTime(action.seconds));
-        return talk(say || t("Timer started for {spokenTime}.", { spokenTime: spokenTime(action.seconds) }));
+        return talk(said || tv("Timer started for {spokenTime}.", { spokenTime: spokenTime(action.seconds, tv) }));
       }
-      case 'stop_timers': setTimers(ts => ts.filter(tm => tm.done)); return talk(say || (running.length ? t("Timer stopped.") : t("No timer is running.")));
+      case 'stop_timers': setTimers(ts => ts.filter(tm => tm.done)); return talk(said || (running.length ? tv("Timer stopped.") : tv("No timer is running.")));
       case 'time_left': {
-        const left = running.map(tm => `${tm.label}, ${spokenTime(Math.max(1, Math.round((tm.endsAt - Date.now()) / 1000)))}`);
-        return talk(left.length ? t("{items} left.", { items: left.join('. ') }) : t("No timer is running."));
+        const left = running.map(tm => `${tm.label}, ${spokenTime(Math.max(1, Math.round((tm.endsAt - Date.now()) / 1000)), tv)}`);
+        return talk(left.length ? tv("{items} left.", { items: left.join('. ') }) : tv("No timer is running."));
       }
       case 'whistle': {
         const n = (whistles[cookerStep] || 0) + 1;
         setCounters(c => new Set(c).add(cookerStep));
         addWhistle(cookerStep);
-        return n >= targetOf(cookerStep) ? true : talk(say || t("Whistle {n} of {targetOf}.", { n, targetOf: targetOf(cookerStep) }));
+        return n >= targetOf(cookerStep) ? true : talk(said || tv("Whistle {n} of {targetOf}.", { n, targetOf: targetOf(cookerStep) }));
       }
-      case 'whistle_count': return talk(t('{n} of {of} whistles.', { n: whistles[cookerStep] || 0, of: targetOf(cookerStep) }));
+      case 'whistle_count': return talk(tv('{n} of {of} whistles.', { n: whistles[cookerStep] || 0, of: targetOf(cookerStep) }));
       case 'listen_whistles':
         setCounters(c => new Set(c).add(i)); setWatch(i);
-        return talk(t("Listening for whistles. I will tell you after {targetOf}.", { targetOf: targetOf(i) }));
+        return talk(tv("Listening for whistles. I will tell you after {targetOf}.", { targetOf: targetOf(i) }));
       case 'finish':
-        if (!last) return talk(t("There are {value} more steps. Say next.", { value: steps.length - i - 1 }));
+        if (!last) return talk(tv("There are {value} more steps. Say next.", { value: steps.length - i - 1 }));
         stopSpeaking(); setFinishing(true); return true;
       case 'check':
-        if (!aiStatus.ai) return talk(t("The camera check needs the AI, and it is switched off."));
+        if (!aiStatus.ai) return talk(tv("The camera check needs the AI, and it is switched off."));
         setCamOpen(true); setCheckRequest(n => n + 1);
-        return talk(say || t("Let me look."));
+        return talk(said || tv("Let me look."));
       case 'quiet': setAlarm(null); stopSpeaking(); return true;
       case 'slower': case 'faster': {
         const rate = Math.max(0.6, Math.min(1.4, (Number(prefs.voiceRate) || 0.95) + (action.type === 'slower' ? -0.15 : 0.15)));
         if (setPrefs) setPrefs(p => ({ ...p, voiceRate: Math.round(rate * 100) / 100 }));
-        return talk(action.type === 'slower' ? t("Okay, I will speak slower.") : t("Okay, I will speak faster."));
+        return talk(action.type === 'slower' ? tv("Okay, I will speak slower.") : tv("Okay, I will speak faster."));
       }
-      case 'help': return talk(t(HELP));
+      case 'help': return talk(tv(HELP));
       default: return false;
     }
   };
@@ -134,7 +192,7 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
   // or asks the AI (kitchen/cooking.py). One question at a time.
   const asking = useRef(false);
   const ask = async (said, heard) => {
-    if (asking.current) return;
+    if (asking.current) { setVoice(v => ({ ...v, heard: `${heard} → ${t("Thinking…")}` })); return; } // heard, but busy with the last one
     asking.current = true;
     setVoice(v => ({ ...v, heard: `${heard} → …`, answer: '', thinking: true }));
     try {
@@ -143,15 +201,22 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
       if (r.ignore) { setVoice(v => ({ ...v, heard: t("{heard} → (not for me)", { heard }), thinking: false })); return; }
       setVoice(v => ({ ...v, heard: `${heard} → ${r.action ? r.action.type.replace('_', ' ') : 'answer'}`, answer: r.say, thinking: false }));
       const spoke = r.action ? stateRef.current.run(r.action, r.say) : false;
-      if (!spoke && r.say) speak(r.say);
+      if (!spoke && r.say) stateRef.current.say(r.say);
     } catch (err) {
       setVoice(v => ({ ...v, heard: `${heard} → ?`, thinking: false }));
-      speak(err.status ? err.message : t("I couldn't reach Ballava. Check the internet and try again."));
+      stateRef.current.say(err.status ? err.message : tv("I couldn't reach Ballava. Check the internet and try again."));
     } finally { asking.current = false; }
   };
-  stateRef.current = { i, run, ask, heardWhistle, watch, info: { i, n: steps.length, step, last, timersRunning: running.length > 0 } };
+  stateRef.current = { i, run, ask, say, tv, voiceLang, heardWhistle, watch, info: { i, n: steps.length, step, last, timersRunning: running.length > 0 } };
 
-  useEffect(() => { if (readAloud) speak(t("Step {value}. {text}", { value: i + 1, text: tText(step.text) })); else stopSpeaking(); }, [readAloud]);
+  // Read aloud: the step, once its words in the voice language are here (straight away for the app's own words), and again
+  // in a newly picked language. Switching it off stops the voice.
+  const wasReading = useRef(readAloud);
+  useEffect(() => {
+    if (readAloud && !translating) say(stepLine(i));
+    else if (!readAloud && wasReading.current) stopSpeaking();
+    wasReading.current = readAloud;
+  }, [readAloud, translating, voiceLang]);
 
   // Hands-free: talk to Ballava while your hands are busy, in the app's language (English, Hindi, Telugu or Tamil). The everyday
   // commands work instantly on the phone (src/handsfree.js); questions and requests in your own words go to the server.
@@ -159,14 +224,14 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
   const [voice, setVoice] = useState({ state: 'off', heard: '' }); // off | starting | listening | error
   useEffect(() => {
     if (!handsFree || !SpeechRec) { setVoice({ state: 'off', heard: '' }); return undefined; }
-    let stopped = false, rec = null, retry = null, failures = 0;
+    let stopped = false, rec = null, retry = null, failures = 0, last = { said: '', at: 0 };
     // `heard`: what speech recognition is surest of; `others`: its other guesses, for a command it wasn't sure of.
     const act = (heard, others = []) => {
       const s = stateRef.current;
       const { wake, said } = withoutWakeWord(heard); // "Chef, ..." is always for us
       const directed = soundsDirected(said, wake);
       const show = label => setVoice(v => ({ ...v, heard: `${heard} → ${label}`, answer: '' }));
-      if (wake && !said) { show('listening'); speak(t("Yes?")); return; }
+      if (wake && !said) { show('listening'); s.say(s.tv("Yes?")); return; }
       // A long sentence that isn't a question or a request is people talking (or the TV), not a command.
       if (said.split(/\s+/).length > 6 && !directed) { show('?'); return; }
       const local = understand(said, s.info)
@@ -174,30 +239,59 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
       if (local) {
         show(local.label);
         const spoke = local.action ? s.run(local.action) : false;
-        if (!spoke && local.say) speak(local.say);
+        if (!spoke && local.say) s.say(local.say);
       } else if (directed) s.ask(said, heard);
       else show('?');
     };
+    // The microphone hears the app's own voice too. While we're reading aloud, what was heard is often our voice, the
+    // cook's, or both run together ("...cook until soft next"). Returns what to act on, or null for our own voice.
+    const fromTheCook = heard => {
+      const ours = ourVoice();
+      if (!ours || withoutWakeWord(heard).wake) return heard; // "Chef, ..." is always the cook
+      const { mine, share, count } = withoutOurVoice(heard, ours);
+      if (!mine) return null; // all our own words
+      if (count <= 3) return heard; // short, and not all ours: "next", "stop", "how much dal"
+      const info = stateRef.current.info;
+      // Mostly the cook's words: a command said over our voice ("go to step 4", "timer one and a half minutes").
+      if (share >= 0.5 && count <= 6 && understand(heard, info)?.action) return heard;
+      // Mostly our voice, with a short command added on: just the command.
+      if (mine.split(' ').length <= 3 && understand(mine, info)?.action) return mine;
+      return null; // a question over our voice needs "Chef, ..." so we never answer ourselves
+    };
     const begin = () => {
       if (stopped) return;
+      const seen = new Map(); // result number -> {text, at}, for this listener
+      let started = false;
       rec = new SpeechRec(); // a fresh recogniser each time is more reliable, especially on Android
-      rec.lang = speechLang(); rec.continuous = true; rec.interimResults = false; rec.maxAlternatives = 3; // hi-IN, te-IN, ta-IN or en-IN
-      rec.onstart = () => { failures = 0; setVoice(v => ({ ...v, state: 'listening' })); };
+      // In the voice language when the phone understands commands in it (English, Hindi, Telugu, Tamil), else the app's.
+      const { voiceLang: vl } = stateRef.current;
+      rec.lang = speechLang(hasWords(vl) ? vl : currentLang()); // hi-IN, te-IN, ta-IN or en-IN
+      rec.continuous = !ANDROID; rec.interimResults = false; rec.maxAlternatives = 3;
+      rec.onstart = () => { started = true; setVoice(v => ({ ...v, state: 'listening' })); };
       rec.onresult = e => {
+        failures = 0;
         for (let k = e.resultIndex ?? 0; k < e.results.length; k++) {
           const result = e.results[k];
           if (result.isFinal === false) continue;
-          const said = String(result[0]?.transcript || '').trim().toLowerCase();
-          const others = Array.from({ length: Math.min(3, result.length || 0) }, (_, a) => String(result[a]?.transcript || '').trim()).slice(1).filter(Boolean);
-          const words = said.split(/\s+/).length;
-          // While we're reading aloud, only a short, clear command ("next", "stop") counts (so our own voice is never
-          // taken as a question), and it interrupts the reading. Very long speech is never a question for us.
-          if (!said || words > 25 || (isSpeaking() && words > 2)) continue;
-          if (isSpeaking()) stopSpeaking();
+          const heard = String(result[0]?.transcript || '').trim().toLowerCase();
+          // Some browsers hand over a result again, or again with more words added on: only what's new counts.
+          const before = seen.get(k), now = Date.now();
+          seen.set(k, { text: heard, at: now });
+          const again = before && now - before.at < 3000 && (heard === before.text || heard.startsWith(before.text + ' '));
+          const fresh = again ? heard.slice(before.text.length).trim() : heard;
+          // ...and Chrome on Android can hand over the same words twice, as a new result.
+          if (!fresh || fresh.split(/\s+/).length > 25 || (fresh === last.said && now - last.at < 1500)) continue;
+          last = { said: fresh, at: now };
+          const said = fromTheCook(fresh);
+          if (!said) continue;
+          if (ourVoice()) stopSpeaking(); // the cook is talking: stop and listen
+          const others = again ? [] : Array.from({ length: Math.min(3, result.length || 0) }, (_, a) => String(result[a]?.transcript || '').trim()).slice(1).filter(Boolean);
           act(said, others);
         }
       };
       rec.onerror = ev => {
+        // Silence and being stopped are normal. Anything else (the network, say) waits a little longer each time.
+        if (!['no-speech', 'aborted'].includes(ev.error)) failures += 1;
         if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(ev.error)) {
           stopped = true;
           setVoice({ state: 'error', heard: '' });
@@ -208,12 +302,17 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
           setHandsFree(false);
         }
       };
-      // Browsers stop listening after a pause or a network hiccup: start again, gently.
-      rec.onend = () => { if (!stopped) { failures += 1; retry = setTimeout(begin, Math.min(5000, 300 * failures)); } };
-      try { setVoice(v => ({ ...v, state: 'starting' })); rec.start(); } catch { retry = setTimeout(begin, 1000); }
+      // Browsers stop listening after a pause (and on Android, after every sentence): start again straight away, so
+      // nothing the cook says is missed. After a failure (no network, a listener that never started), wait a little longer each time.
+      rec.onend = () => {
+        if (stopped) return;
+        if (!started) failures += 1;
+        retry = setTimeout(begin, failures ? Math.min(5000, 500 * failures) : 250);
+      };
+      try { setVoice(v => ({ ...v, state: 'starting' })); rec.start(); } catch { failures += 1; retry = setTimeout(begin, 1000); }
     };
     begin();
-    speak(t("Hands-free is on. Say next, back, or timer 5 minutes, or just ask me, like how much dal."));
+    stateRef.current.say(stateRef.current.tv("Hands-free is on. Say next, back, or timer 5 minutes, or just ask me, like how much dal."));
     return () => { stopped = true; clearTimeout(retry); try { rec && rec.abort(); } catch { /* */ } };
   }, [handsFree]);
 
@@ -251,7 +350,7 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
     let rings = 0;
     const ring = () => {
       beep(3);
-      if (rings % 3 === 0) speak(t("That's {n} whistles. Turn off the stove now, and let the pressure drop on its own.", { n }));
+      if (rings % 3 === 0) say(tv("That's {n} whistles. Turn off the stove now, and let the pressure drop on its own.", { n }));
       rings += 1;
       if (rings >= 30) clearInterval(again); // about 3 minutes; the card stays until it's dismissed
     };
@@ -346,7 +445,7 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
         <CookCamera context={cooking} stepIndex={i} checkRequest={checkRequest} startTimer={startTimer} notify={notify}
           onResult={(r, auto) => {
             if (r.verdict === 'ready') beep(2);
-            if (r.say && (readAloud || handsFree || auto || !r.verdict)) speak(r.label ? `${r.label}. ${r.say}` : r.say);
+            if (r.say && (reading || auto || !r.verdict)) say(r.label ? `${r.label}. ${r.say}` : r.say);
           }}
           onClose={() => { setCamOpen(false); setCheckRequest(0); }} />
       ) : aiStatus.ai && (
@@ -356,6 +455,19 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
       <div className="cook-tools">
         {!hasCounter(i) && <button className="btn link small-btn" onClick={() => setCounters(c => new Set(c).add(i))}>{t("🔔 Count cooker whistles on this step")}</button>}
         <label className="switch"><input type="checkbox" checked={readAloud} onChange={e => setReadAloud(e.target.checked)} /> {t("🔊 Read steps aloud")}</label>
+        <label className="voice-lang">{t("Read aloud in")}{' '}
+          <select value={voiceLang} onChange={e => setVoiceLang(e.target.value)}>
+            {VOICE_LANGS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+        {reading && voiceLang !== 'en' && voiceOnPhone === 'no' && (
+          <p className="note info small">{t("This phone has no {language} voice yet. Add one in the phone's settings, under Text-to-speech, or pick another language.", { language: voiceName })}</p>
+        )}
+        {reading && aiSteps?.lang === voiceLang && aiSteps.loading && <p className="muted small" role="status">{t("Getting the steps in {language}…", { language: voiceName })}</p>}
+        {reading && aiSteps?.lang === voiceLang && (aiSteps.off || aiSteps.failed) && (
+          <p className="muted small">{aiSteps.off ? t("Reading the steps in {language} needs the AI, so they are read in English.", { language: voiceName })
+            : t("Couldn't get the steps in {language}, so they are read in English.", { language: voiceName })}</p>
+        )}
         {SpeechRec
           ? <label className="switch"><input type="checkbox" checked={handsFree} onChange={e => setHandsFree(e.target.checked)} /> {t("🎤 Hands-free: talk while you cook, like \"next\", \"timer 5 minutes\", \"how much dal?\" or \"is it done?\"")}</label>
           : <p className="muted small">{t("Hands-free needs Chrome or Edge (voice commands aren't available in this browser).")}</p>}

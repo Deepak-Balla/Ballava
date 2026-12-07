@@ -3,8 +3,10 @@ import { useEffect, useState } from 'react';
 import { tabAccount, pinAccount, storeKey } from './account.js';
 import { currentLang, t } from './i18n.js';
 
-// Voices and speech recognition in the app's language (or another one: the cook's menu is read in the cook's).
-export const speechLang = (code = currentLang()) => ({ hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN' })[code] || 'en-IN';
+// Voices and speech recognition in the app's language (or another one: the cook's menu is read in the cook's, and Cook mode
+// can read the steps in any of i18n.js VOICE_LANGS).
+const LOCALES = { hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN', kn: 'kn-IN', ml: 'ml-IN', mr: 'mr-IN', bn: 'bn-IN', gu: 'gu-IN', pa: 'pa-IN', or: 'or-IN', ur: 'ur-IN' };
+export const speechLang = (code = currentLang()) => LOCALES[code] || 'en-IN';
 
 // The phone's voice for a language ('hi-IN'), or null if it has none. Phones load their voices a moment after the page.
 export function voiceFor(locale) {
@@ -58,36 +60,60 @@ export function listenOnce(onText, onEnd) {
 }
 
 // ---- Read aloud (text to speech).
-// Hands-free mode must not hear the app's own voice as a command, so we remember when we last spoke.
-let speakingUntil = 0;
+// Hands-free mode must not hear the app's own voice as a command, so we remember what we are saying and until when.
+let speakingUntil = 0; // until about when we're speaking (and the tail of our voice can still reach the microphone)
+let giveUpAt = 0; // after this, a browser that still says it is speaking is wrong (some phones never say they've finished)
+let speech = 0; // which speech is the latest: one that was cut off must not end the one that replaced it
+let saying = ''; // what we're saying (or just said)
 let voiceRate = 0.95; // Settings → Cooking → Voice speed
 export const setVoiceRate = rate => { voiceRate = Number(rate) || 0.95; };
 export function speak(text, options) { speakLines([text], options); }
 
-/** Read lines one after another (one long text gets cut off on some phones). `lang`: 'hi', 'te'... (default: the app's);
+// How long a line takes to say: about 13 letters a second at normal speed (Indian scripts have more letters per sound,
+// which makes this generous for them), and a moment for the voice to start.
+const takes = (text, rate) => 1500 + (String(text).length * 75) / (rate || 1);
+
+/** Read lines one after another (one long text gets cut off on some phones). `lang`: 'hi', 'te', 'kn'... (default: the app's);
  * `rate`: the speed (default: Settings -> Voice speed); `onEnd` after the last line (or when stopped). */
 export function speakLines(lines, { lang, rate, onEnd } = {}) {
   try {
     if (!('speechSynthesis' in window)) { onEnd?.(); return; }
     speechSynthesis.cancel();
+    const id = ++speech;
     const locale = speechLang(lang);
-    const voice = lang ? voiceFor(locale) : null; // another language than the app's: pick its voice, or the phone may use the app's
+    // The language's own voice, always: left to choose, some phones read Telugu or Kannada with the English voice (or not at all).
+    const voice = voiceFor(locale);
     const parts = lines.map(l => String(l || '').trim()).filter(Boolean);
-    speakingUntil = Date.now() + 60000 * Math.max(1, parts.length); // until it finishes (or a while, if the browser never says)
+    const speed = rate || voiceRate;
+    const ms = parts.reduce((sum, line) => sum + takes(line, speed), 0);
+    saying = parts.join(' ');
+    speakingUntil = Date.now() + ms * 1.5; // until it finishes (or about then, if the browser never says)
+    giveUpAt = Date.now() + ms * 3 + 5000;
+    const ended = () => { if (id === speech) speakingUntil = Date.now() + 1200; }; // the tail of our voice can still arrive
     parts.forEach((line, i) => {
       const u = new SpeechSynthesisUtterance(line);
       u.lang = locale;
       if (voice) u.voice = voice;
-      u.rate = rate || voiceRate;
-      if (i === parts.length - 1) u.onend = () => { speakingUntil = Date.now() + 1200; onEnd?.(); }; // the tail of our voice can still arrive
-      u.onerror = () => { speakingUntil = Date.now() + 1200; if (i === parts.length - 1) onEnd?.(); };
+      u.rate = speed;
+      if (i === parts.length - 1) u.onend = () => { ended(); onEnd?.(); };
+      u.onerror = () => { ended(); if (i === parts.length - 1) onEnd?.(); };
       speechSynthesis.speak(u);
     });
     if (!parts.length) onEnd?.();
   } catch { onEnd?.(); }
 }
-export function stopSpeaking() { try { speechSynthesis.cancel(); speakingUntil = Math.min(speakingUntil, Date.now() + 600); } catch { /* ignore */ } }
-export const isSpeaking = () => Date.now() < speakingUntil || (typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking);
+export function stopSpeaking() {
+  try {
+    speech += 1; // what was cut off can't end anything now
+    speechSynthesis.cancel();
+    speakingUntil = Math.min(speakingUntil, Date.now() + 600);
+    giveUpAt = Math.min(giveUpAt, speakingUntil);
+  } catch { /* ignore */ }
+}
+export const isSpeaking = () => Date.now() < speakingUntil
+  || (typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking && Date.now() < giveUpAt);
+/** What the app is saying aloud, or said a moment ago ('' otherwise): the microphone hears it too. */
+export const ourVoice = () => (isSpeaking() ? saying : '');
 
 // ---- Alarm beep + vibration for timers.
 let audioCtx;

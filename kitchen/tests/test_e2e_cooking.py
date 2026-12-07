@@ -32,11 +32,11 @@ def ai_on(monkeypatch):
     answers = {'check': NOT_YET, 'voice': None}
     monkeypatch.setattr(ai, 'ai_key', lambda: 'test-key')
 
-    def check(image, media_type, context):
+    def check(image, media_type, context, language=None):
         asked['checks'].append(context)
         return answers['check']
 
-    def voice(said, context):
+    def voice(said, context, language=None):
         asked['voice'].append(said)
         return answers['voice']
     monkeypatch.setattr(ai, 'check_doneness', check)
