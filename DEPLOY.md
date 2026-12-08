@@ -22,7 +22,7 @@ You can stop after step 3 with a working website, and do the rest any day.
    - **Connect** also shows the project URL, like `https://abcd.supabase.co` (`SUPABASE_URL`).
    - **Settings > API Keys:** the **publishable** key (`SUPABASE_PUBLISHABLE_KEY`) and a **secret** key (`SUPABASE_SECRET_KEY`). Create them there if there are none yet.
 4. **Authentication > Sign In / Providers > Email:** *Confirm email* **on** (important: it's what stops anyone claiming someone else's address), minimum password length **8**.
-5. **Authentication > Emails > Templates:** replace *Confirm sign up* with [deploy/emails/confirm-signup.html](deploy/emails/confirm-signup.html) and *Reset password* with [deploy/emails/reset-password.html](deploy/emails/reset-password.html). They send a 6-digit code. They only take effect once you use your own email sender (step 4): [since June 2026](https://supabase.com/changelog/46599-changes-to-email-template-customisation-on-free-tier), new free projects on Supabase's own sender send its standard email, with a link instead of a code. Ballava works with both.
+5. **Authentication > Emails > Templates:** replace *Confirm sign up* with [deploy/emails/confirm-signup.html](deploy/emails/confirm-signup.html) and *Reset password* with [deploy/emails/reset-password.html](deploy/emails/reset-password.html). Each email has a button link and a 6-digit code: people tap the link, or type the code in Ballava (handy when the email is on another device). They only take effect once you use your own email sender (step 4): [since June 2026](https://supabase.com/changelog/46599-changes-to-email-template-customisation-on-free-tier), new free projects on Supabase's own sender send its standard email, with a link instead of a code. Ballava works with both.
 
 Never put the secret key or the database password in GitHub, in a message, or anywhere but Render's settings.
 
@@ -106,6 +106,10 @@ Families who pick their city in **Settings → 🌦️ Season and weather** get 
 | `Set DJANGO_SECRET_KEY` | Render > Environment: add `DJANGO_SECRET_KEY`, any 50+ random characters |
 | `SUPABASE_PUBLISHABLE_KEY holds a SECRET key` | The two keys are swapped. Make a new secret key in Supabase, since that one was in the wrong place |
 | "Emails can't be sent to this address yet" | Step 4, *Emails from "Ballava"* |
+| "We couldn't send the email just now" when creating an account | Supabase couldn't hand the email to your sender. Supabase > **Logs > Auth** says why: usually a wrong Gmail app password (16 letters, no spaces), a sender email that isn't the Gmail address itself, or with Resend a domain it hasn't verified yet. Fix it in step 4's SMTP settings and try again: nothing was saved |
+| The email has a link but no code | Supabase is using its own sender, which sends its standard email. Set up your own sender (step 4), then paste the two templates (step 1.5) again. The link works meanwhile |
+| The link in the email opens `localhost` or "page not found" | Supabase > Authentication > URL Configuration: Site URL and redirect URL as in step 2.5 (or 4.6 with your domain) |
+| No weather in the app | Render > your service > **Logs**: search "Weather for", which says why |
 | Google says `redirect_uri_mismatch` | The redirect URI in step 5 must match Supabase's exactly |
 | After Google you land on the wrong address | Supabase > URL Configuration: add your address with `/**` at the end |
 | "An account with this email already exists" | Supabase > Email provider: switch *Confirm email* on |

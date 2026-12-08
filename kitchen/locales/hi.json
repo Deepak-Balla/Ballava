@@ -1815,6 +1815,7 @@
 "Wash the okra and dry it completely with a towel before cutting. Wet okra turns slimy.": "भिंडी धोकर काटने से पहले तौलिये से पूरी तरह सुखा लें। गीली भिंडी लसलसी हो जाती है।",
 "Wash the spinach well in plenty of water (grit hides in the stems).": "पालक को खूब पानी में अच्छी तरह धोएँ (डंठलों में मिट्टी छिपी होती है)।",
 "We could not send the code. Please try again.": "हम कोड नहीं भेज पाए। कृपया फिर से कोशिश करें।",
+"We couldn't send the email just now. Please try again in a few minutes. (For the owner: check the email sender (SMTP) settings and the Auth logs in Supabase.)": "हम अभी ईमेल नहीं भेज पाए। कृपया कुछ मिनट बाद फिर कोशिश करें। (मालिक के लिए: Supabase में ईमेल भेजने वाले (SMTP) की सेटिंग और Auth logs देखें।)",
 "We keep this fast": "हम यह व्रत रखते हैं",
 "We sent an email to {email}. Tap the link in it, or type its code here. Check spam too.": "हमने {email} पर ईमेल भेजा है। उसमें दिए लिंक पर टैप करें, या उसका कोड यहाँ लिखें। स्पैम में भी देखें।",
 "We'll ask the Ballava team to add it": "हम Ballava टीम से इसे जोड़ने को कहेंगे",

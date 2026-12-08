@@ -1815,6 +1815,7 @@
 "Wash the okra and dry it completely with a towel before cutting. Wet okra turns slimy.": "బెండకాయలు కడిగి, కోసే ముందు టవల్‌తో పూర్తిగా తుడవండి. తడి బెండకాయలు జిగురుగా అవుతాయి.",
 "Wash the spinach well in plenty of water (grit hides in the stems).": "పాలకూరను ఎక్కువ నీళ్ళలో బాగా కడగండి (కాడల్లో మట్టి దాగి ఉంటుంది).",
 "We could not send the code. Please try again.": "కోడ్ పంపలేకపోయాం. దయచేసి మళ్లీ ప్రయత్నించండి.",
+"We couldn't send the email just now. Please try again in a few minutes. (For the owner: check the email sender (SMTP) settings and the Auth logs in Supabase.)": "ఇప్పుడు ఈమెయిల్ పంపలేకపోయాం. దయచేసి కొన్ని నిమిషాల తర్వాత మళ్లీ ప్రయత్నించండి. (యజమాని కోసం: Supabase లో ఈమెయిల్ పంపే (SMTP) సెట్టింగ్‌లు, Auth logs చూడండి.)",
 "We keep this fast": "మేము ఈ ఉపవాసం ఉంటాం",
 "We sent an email to {email}. Tap the link in it, or type its code here. Check spam too.": "{email}కి ఇమెయిల్ పంపాం. అందులోని లింక్ నొక్కండి, లేదా దాని కోడ్ ఇక్కడ టైప్ చేయండి. స్పామ్‌లో కూడా చూడండి.",
 "We'll ask the Ballava team to add it": "దీన్ని చేర్చమని Ballava బృందాన్ని అడుగుతాం",

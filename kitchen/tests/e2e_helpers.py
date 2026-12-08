@@ -90,7 +90,9 @@ def device(browser, errors):
     def open_device(options=PHONE):
         page = browser.new_context(**options).new_page()
         page.on('pageerror', lambda e: errors.append(str(e)))
-        page.on('console', lambda m: m.type == 'error' and not EXPECTED_NOISE.search(m.text) and errors.append(m.text))
+        # With the address it came from, so "Failed to load resource" says which one.
+        page.on('console', lambda m: m.type == 'error' and not EXPECTED_NOISE.search(m.text)
+                and errors.append(f"{m.text} [{(m.location or {}).get('url', '')}]"))
         return page
     return open_device
 

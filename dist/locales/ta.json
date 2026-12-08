@@ -1815,6 +1815,7 @@
 "Wash the okra and dry it completely with a towel before cutting. Wet okra turns slimy.": "வெண்டைக்காயைக் கழுவி, நறுக்கும் முன் துணியால் முழுமையாகத் துடையுங்கள். ஈர வெண்டைக்காய் வழவழப்பாகும்.",
 "Wash the spinach well in plenty of water (grit hides in the stems).": "பசலைக்கீரையை நிறைய நீரில் நன்றாகக் கழுவுங்கள் (தண்டுகளில் மண் ஒளிந்திருக்கும்).",
 "We could not send the code. Please try again.": "குறியீட்டை அனுப்ப முடியவில்லை. மீண்டும் முயலுங்கள்.",
+"We couldn't send the email just now. Please try again in a few minutes. (For the owner: check the email sender (SMTP) settings and the Auth logs in Supabase.)": "இப்போது மின்னஞ்சலை அனுப்ப முடியவில்லை. சில நிமிடங்கள் கழித்து மீண்டும் முயலுங்கள். (உரிமையாளருக்கு: Supabase-இல் மின்னஞ்சல் அனுப்பும் (SMTP) அமைப்புகளையும் Auth logs-ஐயும் பாருங்கள்.)",
 "We keep this fast": "நாங்கள் இந்த விரதம் இருப்போம்",
 "We sent an email to {email}. Tap the link in it, or type its code here. Check spam too.": "{email} க்கு மின்னஞ்சல் அனுப்பியுள்ளோம். அதிலுள்ள இணைப்பைத் தட்டுங்கள், அல்லது அதன் குறியீட்டை இங்கே தட்டச்சு செய்யுங்கள். ஸ்பேமிலும் பாருங்கள்.",
 "We'll ask the Ballava team to add it": "இதைச் சேர்க்கும்படி Ballava குழுவிடம் கேட்போம்",

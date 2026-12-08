@@ -17,6 +17,9 @@ const MESSAGES = {
   email_address_not_authorized: "Emails can't be sent to this address yet. (For the owner: set up custom SMTP in Supabase.)",
   user_banned: 'This account cannot sign in.',
 };
+// Supabase couldn't hand the email to its sender (a wrong SMTP password, a sender address the mail service doesn't allow...).
+// It answers 500 "Error sending confirmation email" (or "...recovery email"); its Auth logs say exactly why.
+const EMAIL_NOT_SENT = "We couldn't send the email just now. Please try again in a few minutes. (For the owner: check the email sender (SMTP) settings and the Auth logs in Supabase.)";
 
 async function call(config, path, body, { method = 'POST', token } = {}) {
   let res;
@@ -30,7 +33,9 @@ async function call(config, path, body, { method = 'POST', token } = {}) {
   try { data = await res.json(); } catch { /* an empty answer */ }
   if (!res.ok) {
     const code = data.error_code || data.error || '';
-    throw Object.assign(new Error(MESSAGES[code] || (res.status === 429 ? MESSAGES.over_request_rate_limit : data.msg || data.error_description || 'Signing in did not work. Please try again.')), { code });
+    const notSent = res.status >= 500 && /error sending/i.test(String(data.msg || data.message || ''));
+    throw Object.assign(new Error(MESSAGES[code] || (notSent ? EMAIL_NOT_SENT : res.status === 429 ? MESSAGES.over_request_rate_limit
+      : data.msg || data.error_description || 'Signing in did not work. Please try again.')), { code: notSent ? 'email_not_sent' : code });
   }
   return data;
 }
