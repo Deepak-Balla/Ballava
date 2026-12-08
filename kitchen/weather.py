@@ -1,9 +1,17 @@
 """The week's weather for a family's city, for weather picks (kitchen/seasons.py): pakodas when it rains, coolers when it's hot.
 
 A family picks its city in Settings (only these cities, so the server never looks up an address someone typed). The server
-asks Open-Meteo (https://open-meteo.com, no key needed) for that city's 7-day forecast, sending only the city's map
-position, and keeps the answer for a few hours, so every family in a city shares one lookup. If the weather service is
-slow or down, there's simply no weather: the month's season still counts. WEATHER_URL='' turns this off.
+asks a weather service for that city's forecast, sending only the city's map position, and keeps the answer for a few
+hours, so every family in a city shares one lookup. If the weather service is slow or down, there's simply no weather:
+the month's season still counts. WEATHER_URL='' turns this off.
+
+Two services, chosen by WEATHER_URL:
+- MET Norway (https://api.met.no, the default): free, also for businesses, and it limits each app rather than each server
+  address (cloud hosts share addresses, and Open-Meteo's free service refuses them once others used up its daily limit).
+  Its terms: name the app and a contact in every request (USER_AGENT, from WEATHER_CONTACT or the site's own address),
+  credit "MET Norway", and don't ask more often than needed (we ask once per city every few hours).
+- Open-Meteo (https://open-meteo.com): when WEATHER_URL is one of its addresses (a paid plan's carries its key).
+Both end up as the same daily summary: {'YYYY-MM-DD': {'max', 'min', 'rain' (mm), 'chance' (%), 'code' (WMO weather code)}}.
 """
 import json
 import logging
@@ -13,6 +21,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timedelta, timezone
 
 from django.conf import settings
 
@@ -39,11 +48,40 @@ CITIES = {
 }
 FRESH_FOR = 3 * 3600   # a forecast is kept this long
 RETRY_AFTER = 30 * 60  # after the weather service failed, try again after this
-TIMEOUT = 4
-USER_AGENT = 'Mozilla/5.0 (compatible; weather-lookup/1.0)'  # a plain name, nothing about the site or the family
+TIMEOUT = 6
+PLAIN_AGENT = 'Mozilla/5.0 (compatible; weather-lookup/1.0)'  # Open-Meteo: a plain name, nothing about the site or the family
+INDIA_TIME = timezone(timedelta(hours=5, minutes=30))  # every city on the list keeps India's time
+# MET Norway's weather symbols (rain_day, lightrainshowersandthunder_night...) as the WMO weather codes the rest of the app
+# knows (seasons.ICONS and RAIN_CODES). Checked in this order, so "heavyrainshowers" isn't taken for "rain".
+SYMBOLS = (('thunder', 95), ('heavysleet', 67), ('sleet', 66), ('heavysnow', 75), ('snow', 73), ('heavyrainshowers', 82),
+           ('lightrainshowers', 80), ('rainshowers', 81), ('heavyrain', 65), ('lightrain', 61), ('rain', 63), ('fog', 45),
+           ('partlycloudy', 2), ('cloudy', 3), ('fair', 1), ('clearsky', 0))
+CREDITS = {'met': {'name': 'MET Norway', 'text': 'Weather data from MET Norway', 'url': 'https://www.met.no/en'},
+           'open-meteo': {'name': 'Open-Meteo', 'text': 'Weather data by Open-Meteo.com', 'url': 'https://open-meteo.com/'}}
 
 _kept = {}  # city -> (until, forecast)
 _lock = threading.Lock()
+_told = set()  # warnings already logged once
+
+
+def service():
+    """'met', 'open-meteo', or None when the weather is off."""
+    if not settings.WEATHER_URL:
+        return None
+    return 'open-meteo' if 'open-meteo' in urllib.parse.urlsplit(settings.WEATHER_URL).netloc else 'met'
+
+
+def credit():
+    """Who to thank on the screens and the privacy page ({'name', 'text', 'url'}), or None when the weather is off."""
+    return CREDITS.get(service())
+
+
+def user_agent():
+    """MET Norway wants each request to say which app it is and how to reach whoever runs it; None if there's no contact."""
+    if service() != 'met':
+        return PLAIN_AGENT
+    contact = settings.WEATHER_CONTACT or settings.PUBLIC_URL
+    return f'Ballava/1.0 {contact}' if contact else None
 
 
 def city_list():
@@ -54,9 +92,9 @@ def city_list():
 
 def _get(url):
     """GET and parse JSON. Raises on any problem. (Tests replace this.)"""
-    request = urllib.request.Request(url, headers={'User-Agent': USER_AGENT, 'Accept': 'application/json'})
+    request = urllib.request.Request(url, headers={'User-Agent': user_agent(), 'Accept': 'application/json'})
     with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310  fixed https address, fixed cities
-        return json.loads(response.read(200_000))
+        return json.loads(response.read(1_000_000))
 
 
 def _number(x):
@@ -80,9 +118,64 @@ def _parse(data):
     return out
 
 
+def _symbol_code(symbol):
+    symbol = symbol if isinstance(symbol, str) else ''
+    return next((code for word, code in SYMBOLS if word in symbol), None)
+
+
+def _parse_met(data):
+    """MET Norway's forecast (hourly for the first days, then every 6 hours, times in UTC) -> the same daily summary, by
+    India's calendar days. Highs and lows come from the temperatures at each time step, rain is added up (hourly amounts
+    while there are any, then the 6-hour ones, so nothing counts twice), and the day's weather is its most notable symbol
+    (rain over clouds), as Open-Meteo's daily code is. MET gives no chance of rain, so 'chance' is 0: the symbols say it."""
+    steps = (((data or {}).get('properties') or {}).get('timeseries')) or []
+    days, counted_until = {}, None
+    for step in steps if isinstance(steps, list) else []:
+        try:
+            when = datetime.fromisoformat(str(step['time']).replace('Z', '+00:00')).astimezone(INDIA_TIME)
+            values = step['data']
+            if not isinstance(values, dict):
+                continue
+        except (KeyError, TypeError, ValueError):
+            continue
+        day = days.setdefault(when.date().isoformat(), {'temps': [], 'rain': 0.0, 'codes': []})
+        temp = _number(((values.get('instant') or {}).get('details') or {}).get('air_temperature'))
+        if temp is not None:
+            day['temps'].append(temp)
+        hours = 1 if isinstance(values.get('next_1_hours'), dict) else 6
+        period = values.get('next_1_hours') or values.get('next_6_hours') or {}
+        if not isinstance(period, dict):
+            continue
+        if counted_until is None or when >= counted_until:  # rain already counted in an earlier 6-hour amount isn't added again
+            day['rain'] += _number((period.get('details') or {}).get('precipitation_amount')) or 0
+            counted_until = when + timedelta(hours=hours)
+        code = _symbol_code((period.get('summary') or {}).get('symbol_code'))
+        if code is not None:
+            day['codes'].append(code)
+    return {d: {'max': round(max(v['temps'])), 'min': round(min(v['temps'])), 'rain': round(v['rain'], 1), 'chance': 0,
+                'code': max(v['codes'], default=0)}
+            for d, v in days.items() if len(v['temps']) >= 2}
+
+
+def _address(lat, lon):
+    if service() == 'met':
+        query = urllib.parse.urlencode({'lat': lat, 'lon': lon})  # at most 4 decimals, as MET asks (the list has 2)
+    else:
+        query = urllib.parse.urlencode({
+            'latitude': lat, 'longitude': lon, 'timezone': 'auto', 'forecast_days': 7,
+            'daily': 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max'})
+    joiner = '&' if '?' in settings.WEATHER_URL else '?'  # a paid plan's address carries its key: ...?apikey=...
+    return f'{settings.WEATHER_URL}{joiner}{query}'
+
+
 def forecast(city):
-    """The next 7 days' weather for one of CITIES ({} when there's no city, no weather service, or it didn't answer)."""
+    """The next week's weather for one of CITIES ({} when there's no city, no weather service, or it didn't answer)."""
     if not settings.WEATHER_URL or city not in CITIES:
+        return {}
+    if not user_agent():
+        if 'contact' not in _told:
+            _told.add('contact')
+            log.warning('Weather is off: MET Norway asks for a contact. Set WEATHER_CONTACT (an email or web address) or PUBLIC_URL.')
         return {}
     now = time.time()
     kept = _kept.get(city)
@@ -93,13 +186,12 @@ def forecast(city):
         if kept and kept[0] > time.time():
             return kept[1]
         _, lat, lon = CITIES[city]
-        query = urllib.parse.urlencode({
-            'latitude': lat, 'longitude': lon, 'timezone': 'auto', 'forecast_days': 7,
-            'daily': 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max'})
         try:
-            joiner = '&' if '?' in settings.WEATHER_URL else '?'  # a paid plan's address carries its key: ...?apikey=...
-            found = _parse(_get(f'{settings.WEATHER_URL}{joiner}{query}'))
-        except (OSError, ValueError, urllib.error.URLError) as err:
+            answer = _get(_address(lat, lon))
+            found = _parse_met(answer) if service() == 'met' else _parse(answer)
+            if not found:
+                log.warning('Weather for %s: the answer had no forecast days in it', city)
+        except (OSError, ValueError, TypeError, AttributeError, KeyError, urllib.error.URLError) as err:  # an odd answer: no weather, not an error page
             log.warning('Weather for %s: %s', city, err)
             found = None
         _kept[city] = (time.time() + (FRESH_FOR if found else RETRY_AFTER), found or {})

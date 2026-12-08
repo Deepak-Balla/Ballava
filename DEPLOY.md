@@ -22,7 +22,7 @@ You can stop after step 3 with a working website, and do the rest any day.
    - **Connect** also shows the project URL, like `https://abcd.supabase.co` (`SUPABASE_URL`).
    - **Settings > API Keys:** the **publishable** key (`SUPABASE_PUBLISHABLE_KEY`) and a **secret** key (`SUPABASE_SECRET_KEY`). Create them there if there are none yet.
 4. **Authentication > Sign In / Providers > Email:** *Confirm email* **on** (important: it's what stops anyone claiming someone else's address), minimum password length **8**.
-5. **Authentication > Emails > Templates:** replace *Confirm sign up* with [deploy/emails/confirm-signup.html](deploy/emails/confirm-signup.html) and *Reset password* with [deploy/emails/reset-password.html](deploy/emails/reset-password.html). They send a 6-digit code. They only take effect once you use your own email sender (step 4): [since June 2026](https://supabase.com/changelog/46599-changes-to-email-template-customisation-on-free-tier), new free projects on Supabase's own sender send its standard email, with a link instead of a code. Ballava works with both.
+5. **Authentication > Emails > Templates:** replace *Confirm sign up* with [deploy/emails/confirm-signup.html](deploy/emails/confirm-signup.html) and *Reset password* with [deploy/emails/reset-password.html](deploy/emails/reset-password.html). Each email has a button link and a 6-digit code: people tap the link, or type the code in Ballava (handy when the email is on another device). They only take effect once you use your own email sender (step 4): [since June 2026](https://supabase.com/changelog/46599-changes-to-email-template-customisation-on-free-tier), new free projects on Supabase's own sender send its standard email, with a link instead of a code. Ballava works with both.
 
 Never put the secret key or the database password in GitHub, in a message, or anywhere but Render's settings.
 
@@ -90,7 +90,7 @@ A short daily message on the family's phones: food about to go off, staples runn
 
 ## 8. Weather picks (nothing to do)
 
-Families who pick their city in **Settings → 🌦️ Season and weather** get pakodas on rainy days and coolers on hot ones. The weather comes from [Open-Meteo](https://open-meteo.com), with no key or account. Its free service is for non-commercial use: if you run Ballava as a business, take one of its paid plans and add `WEATHER_URL` in Render's **Environment** as `https://customer-api.open-meteo.com/v1/forecast?apikey=` followed by your key. To turn the weather off, add `WEATHER_URL` with the value `off`. More in the README, "Seasonal and weather picks".
+Families who pick their city in **Settings → 🌦️ Season and weather** get pakodas on rainy days and coolers on hot ones. The weather comes from [MET Norway](https://api.met.no), free (businesses included), with no key or account. Its terms ask each request to name the app and a contact, so Ballava sends your site's address, which Render fills in. To give an email instead, add `WEATHER_CONTACT` in Render's **Environment**. To turn the weather off, add `WEATHER_URL` with the value `off`. No weather showing? Render's **Logs** have a line starting "Weather for" with the reason. More in the README, "Seasonal and weather picks".
 
 ## What free doesn't include
 
@@ -106,6 +106,10 @@ Families who pick their city in **Settings → 🌦️ Season and weather** get 
 | `Set DJANGO_SECRET_KEY` | Render > Environment: add `DJANGO_SECRET_KEY`, any 50+ random characters |
 | `SUPABASE_PUBLISHABLE_KEY holds a SECRET key` | The two keys are swapped. Make a new secret key in Supabase, since that one was in the wrong place |
 | "Emails can't be sent to this address yet" | Step 4, *Emails from "Ballava"* |
+| "We couldn't send the email just now" when creating an account | Supabase couldn't hand the email to your sender. Supabase > **Logs > Auth** says why: usually a wrong Gmail app password (16 letters, no spaces), a sender email that isn't the Gmail address itself, or with Resend a domain it hasn't verified yet. Fix it in step 4's SMTP settings and try again: nothing was saved |
+| The email has a link but no code | Supabase is using its own sender, which sends its standard email. Set up your own sender (step 4), then paste the two templates (step 1.5) again. The link works meanwhile |
+| The link in the email opens `localhost` or "page not found" | Supabase > Authentication > URL Configuration: Site URL and redirect URL as in step 2.5 (or 4.6 with your domain) |
+| No weather in the app | Render > your service > **Logs**: search "Weather for", which says why |
 | Google says `redirect_uri_mismatch` | The redirect URI in step 5 must match Supabase's exactly |
 | After Google you land on the wrong address | Supabase > URL Configuration: add your address with `/**` at the end |
 | "An account with this email already exists" | Supabase > Email provider: switch *Confirm email* on |

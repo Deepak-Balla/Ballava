@@ -178,5 +178,28 @@ def test_the_link_in_a_standard_sign_up_email(device, site, auth):
     p.context.close()
 
 
+def test_an_email_that_cannot_be_sent_says_so(device, site, auth, errors):
+    """Supabase can't hand the email to its sender (a wrong SMTP password, say): a clear message, not "Error sending..."."""
+    auth.mail_down = True
+    try:
+        p = device()
+        p.goto(site)
+        p.get_by_role('button', name='Create one here').click()
+        p.get_by_label('Your name').fill('Ravi')
+        p.get_by_label('Email').fill('ravi@example.com')
+        p.get_by_label('Password', exact=True).fill(PASSWORD)
+        p.get_by_role('checkbox').check()
+        p.get_by_role('button', name='Create account').last.click()
+        p.get_by_role('alert').get_by_text(re.compile("We couldn't send the email just now")).wait_for()
+        assert 'ravi@example.com' not in auth.users, 'nothing saved, so trying again later works'
+        auth.mail_down = False
+        p.get_by_role('button', name='Create account').last.click()
+        p.get_by_text('We sent an email to ravi@example.com').wait_for()
+        p.context.close()
+    finally:
+        auth.mail_down = False
+        errors[:] = [e for e in errors if 'status of 500' not in e]  # the browser notes the failed answer; that's the point here
+
+
 def test_no_javascript_errors(errors):
     assert errors == []

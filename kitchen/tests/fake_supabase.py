@@ -13,6 +13,7 @@ class FakeSupabase:
     def __init__(self):
         self.users, self.tokens, self.pkce, self.emails, self.calls = {}, {}, {}, [], []
         self.autoconfirm, self.google, self.down = False, True, False
+        self.mail_down = False  # its email sender fails (a wrong SMTP password, say): 500 "Error sending ... email", nothing saved
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -79,6 +80,8 @@ class FakeSupabase:
             return error(401, 'no_api_key')
         if (method, path) == ('GET', '/settings'):
             return 200, {'external': {'google': self.google, 'email': True}, 'disable_signup': False, 'mailer_autoconfirm': self.autoconfirm}
+        if self.mail_down and path in ('/signup', '/resend', '/recover') and not self.autoconfirm:
+            return error(500, 'unexpected_failure', 'Error sending recovery email' if path == '/recover' else 'Error sending confirmation email')
         if path == '/signup':
             if len(body.get('password') or '') < 8:
                 return error(422, 'weak_password')

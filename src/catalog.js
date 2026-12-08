@@ -5,7 +5,7 @@ import { currentSpace } from './account.js';
 import { t, currentLang, tRecipeName, tIngredient } from './i18n.js';
 
 const EMPTY = { recipes: [], hidden: [], ingredients: [], categories: [], kits: [], assumed: ['salt', 'oil', 'water'], rescues: [],
-  announcements: [], festivals: [], goals: [], ageGroups: [], photos: {}, builtInPhotos: {}, cities: [] };
+  announcements: [], festivals: [], goals: [], ageGroups: [], photos: {}, builtInPhotos: {}, cities: [], weatherCredit: null };
 
 // `raw` is the catalog as the server sent it (in English, and what's kept on the device); `current` is what the screens
 // show, with the dishes' names in the app's language.

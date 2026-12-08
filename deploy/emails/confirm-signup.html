@@ -1,7 +1,11 @@
-<div style="font-family: system-ui, sans-serif; max-width: 440px; margin: 0 auto; color: #2b2420">
+<div style="font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; max-width: 440px; margin: 0 auto; color: #2b2420">
   <h2 style="color: #b4532a; font-family: Georgia, serif">Ballava</h2>
-  <p>Welcome! Type this code in Ballava to confirm your email:</p>
+  <p>Welcome! Confirm your email to start using Ballava:</p>
+  <p style="text-align: center; margin: 24px 0">
+    <a href="{{ .ConfirmationURL }}" style="display: inline-block; background: #b4532a; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 17px; padding: 14px 28px; border-radius: 12px">Confirm my email</a>
+  </p>
+  <p>Or type this code in Ballava:</p>
   <p style="font-size: 32px; font-weight: 700; letter-spacing: 6px; background: #fbf6f0; border-radius: 12px; padding: 16px; text-align: center">{{ .Token }}</p>
-  <p>It works for one hour.</p>
-  <p style="color: #7a6d64; font-size: 13px">If this wasn't you, you can ignore this email. Never share this code with anyone.</p>
+  <p>Use either one, once, within an hour.</p>
+  <p style="color: #7a6d64; font-size: 13px">If this wasn't you, you can ignore this email. Never share this code or link with anyone.</p>
 </div>
