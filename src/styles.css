@@ -74,7 +74,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 a { color: var(--accent); text-underline-offset: 3px; }
 .app { max-width: 560px; margin: 0 auto; min-height: 100vh; padding-bottom: 112px; }
 .app.no-nav { padding-bottom: 24px; }
-.screen { padding: 12px 16px 24px; }
+.screen { --pad: 16px; padding: 12px var(--pad) 24px; }
 h1, h2, h3 { line-height: 1.25; margin: 0; }
 h1, h2 { font-weight: 650; letter-spacing: -.015em; }
 h2 { font-family: var(--serif); font-size: 1.55rem; }
@@ -837,7 +837,7 @@ details summary { cursor: pointer; font-weight: 600; margin-top: 8px; }
   .app { max-width: none; padding: 0 0 0 236px; min-height: 100vh; }
   .app.no-nav { padding-left: 0; }
   main { max-width: 1240px; margin: 0 auto; }
-  .screen { padding: 28px 36px 56px; }
+  .screen { --pad: 36px; padding: 28px var(--pad) 56px; }
   .topbar .brand-mark { display: none; }
 
   /* Sidebar */
@@ -901,7 +901,7 @@ details summary { cursor: pointer; font-weight: 600; margin-top: 8px; }
 
   /* Recipe: details on the left, ingredients and steps on the right */
   .recipe-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 36px; align-items: start; }
-  .recipe-left { position: sticky; top: 20px; }
+  .recipe-left { position: sticky; top: 84px; } /* below the page's own top bar, which stays at the top too */
   .recipe-right .section-title:first-child { margin-top: 6px; }
   .recipe-title { font-size: 2.5rem; }
   .sticky-cta { bottom: 20px; max-width: 520px; margin-left: auto; }
@@ -975,3 +975,250 @@ details summary { cursor: pointer; font-weight: 600; margin-top: 8px; }
 .season-weather { font-size: 1.15rem; margin: 2px 0 6px; }
 .note.good { background: linear-gradient(135deg, var(--green-soft), color-mix(in srgb, var(--green-soft) 50%, var(--card))); color: var(--green); }
 .city-setting select { min-height: 44px; border: 1.5px solid var(--line); border-radius: 12px; padding: 8px 12px; background: var(--card); color: inherit; }
+
+/* =====================================================================
+   Motion and touch (src/motion.js): pages that slide, taps that ripple,
+   panels you pull down, lists that glide, a top bar that turns to glass.
+   "Less movement" (Settings → Look) turns all of it off.
+   ===================================================================== */
+
+/* ---- Pages slide: forward into a page, back out of it, sideways between the tabs. The navigation bar stays put. */
+.tabbar { view-transition-name: tabbar; }
+::view-transition-old(tabbar) { display: none; }
+::view-transition-new(tabbar) { animation: none; }
+::view-transition-old(root), ::view-transition-new(root) { mix-blend-mode: normal; animation-fill-mode: both; }
+::view-transition-old(root) { animation-duration: .2s; animation-timing-function: cubic-bezier(.4, 0, 1, 1); }
+::view-transition-new(root) { animation-duration: .34s; animation-delay: .05s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+:root[data-nav="forward"]::view-transition-old(root) { animation-name: page-out-left; }
+:root[data-nav="forward"]::view-transition-new(root) { animation-name: page-in-right; }
+:root[data-nav="back"]::view-transition-old(root) { animation-name: page-out-right; }
+:root[data-nav="back"]::view-transition-new(root) { animation-name: page-in-left; }
+@keyframes page-in-right { from { opacity: 0; transform: translateX(28px); } }
+@keyframes page-in-left { from { opacity: 0; transform: translateX(-28px); } }
+@keyframes page-out-left { to { opacity: 0; transform: translateX(-14px); } }
+@keyframes page-out-right { to { opacity: 0; transform: translateX(14px); } }
+/* Where pages slide, they don't also fade in piece by piece. (:where keeps this weak, like the fade-in itself.) */
+:where(:root.vt .screen > *) { animation: none; }
+
+/* ---- The highlight behind the open tab glides to the one you tap (App.jsx → TabGlider) */
+.tab-glider { --inset: 3px; position: absolute; left: 0; top: 0; z-index: 0; width: 0; height: 0; opacity: 0; pointer-events: none; border-radius: 16px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 17%, transparent), color-mix(in srgb, var(--accent) 6%, transparent)); box-shadow: inset 0 1px 0 var(--edge); }
+.tab-glider.ready { transition: transform .45s cubic-bezier(.3, 1.25, .45, 1), width .45s cubic-bezier(.3, 1.25, .45, 1), height .3s ease, opacity .25s ease; }
+.tabbar button:not(.ai-tab).active::before { display: none; }
+.tabbar button.active .tab-icon { animation: tab-pop .5s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes tab-pop { 35% { transform: translateY(-4px) scale(1.2); } }
+.nav-kbd { display: none; }
+@media (min-width: 960px) {
+  .tab-glider { --inset: 0px; border-radius: 12px; box-shadow: inset 3px 0 0 var(--accent);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 17%, transparent), color-mix(in srgb, var(--accent) 4%, transparent)); }
+  .tabbar button:not(.ai-tab).active { background: none; box-shadow: none; }
+  .nav-kbd { display: inline-block; margin-left: auto; padding: 4px 6px; border-radius: 6px; font: 650 .68rem/1 var(--sans); letter-spacing: .02em;
+    background: rgba(255, 255, 255, .2); color: #fff; box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .15); }
+}
+
+/* ---- A ripple where you tap. (Buttons already keep what's inside them. `clip`, unlike `hidden`, doesn't let a row of
+   chips squeeze them narrower than their words.) */
+:is(.chip, .seg, .menu-item, .dish-card, .quick-grid button, .saved-tile-btn, .swap-option, .icon-btn, .tabbar button:not(.ai-tab),
+  .chat-list-open, .swatch, .ask-bar, .soon-banner, .link-card) { position: relative; overflow: hidden; overflow: clip; }
+.recent-chat { position: relative; }
+.ripple { position: absolute; z-index: 0; border-radius: 50%; pointer-events: none; background: currentColor; opacity: .2; transform: scale(0);
+  animation: ripple .6s cubic-bezier(.2, .7, .3, 1) forwards; }
+@keyframes ripple { 60% { opacity: .14; } to { transform: scale(1); opacity: 0; } }
+
+/* ---- Touch: no grey flash or text selection on taps, no wait for a double tap, and a small press on everything tappable */
+button, a, label, summary, select, input { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+:is(.tabbar, .chip, .seg, .btn, .menu-item, .quick-grid button, .dish-card, .saved-tile-btn, .swatch) { -webkit-user-select: none; user-select: none; }
+:is(.menu-item, .saved-tile-btn, .swap-option, .season-pick, .plan-dish, .recent-chat, .soon-banner, .ask-bar, .link-card, .seg, .swatch) {
+  transition: transform .18s cubic-bezier(.2, .8, .2, 1), box-shadow .25s ease, border-color .25s ease, background-color .2s ease, color .2s ease; }
+:is(.menu-item, .quick-grid button, .saved-tile-btn, .swap-option, .season-pick, .plan-dish, .recent-chat, .soon-banner, .ask-bar, .link-card, .seg, .swatch):active { transform: scale(.975); }
+.dish-card { transition: transform .25s cubic-bezier(.2, .8, .2, 1), box-shadow .25s ease, border-color .25s ease; }
+.dish-card:active { transform: scale(.985); }
+input[type="checkbox"]:checked:focus { animation: tick .35s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes tick { 40% { transform: scale(1.25); } }
+
+/* ---- With a mouse: dishes lift, icons wiggle, and a soft light follows the pointer (src/motion.js sets --mx and --my) */
+@media (hover: hover) and (pointer: fine) {
+  .dish-card:hover { transform: translateY(-3px); }
+  .dish-card .dish-photo { transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
+  .dish-card:hover .dish-photo { transform: scale(1.04) rotate(-1.5deg); }
+  .menu-item > .muted:last-child { transition: transform .25s ease, color .25s ease; }
+  .menu-item:hover > .muted:last-child { transform: translateX(4px); color: var(--accent); }
+  .quick-grid button > span:first-child { display: inline-block; transition: transform .35s cubic-bezier(.3, 1.6, .5, 1); }
+  .quick-grid button:hover > span:first-child { transform: scale(1.2) rotate(-8deg); }
+  .tabbar button:not(.ai-tab) .tab-icon { transition: transform .25s cubic-bezier(.3, 1.6, .5, 1), filter .2s ease, opacity .2s ease; }
+  .tabbar button:not(.ai-tab):hover .tab-icon { transform: scale(1.14); }
+  .chip:hover { transform: translateY(-1px); }
+  :is(.saved-tile-btn, .swap-option, .recent-chat):hover { transform: translateY(-2px); }
+  .season-pick:hover b, .plan-dish:hover > span { color: var(--accent); }
+  :is(.dish-card, .menu-item, .quick-grid button, .saved-tile-btn, .swap-option)::after { content: ''; position: absolute; inset: 0; z-index: 0; border-radius: inherit;
+    pointer-events: none; opacity: 0; transition: opacity .3s ease;
+    background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--accent) 11%, transparent), transparent 70%); }
+  :is(.dish-card, .menu-item, .quick-grid button, .saved-tile-btn, .swap-option):hover::after { opacity: 1; }
+}
+
+/* ---- The Overview / Food diary switch: the light part slides across */
+@supports selector(:has(*)) {
+  .segments { --n: 2; --at: 0; position: relative; isolation: isolate; }
+  .segments:has(> .seg:nth-child(3)) { --n: 3; }
+  .segments:has(> .seg:nth-child(2).on) { --at: 1; }
+  .segments:has(> .seg:nth-child(3).on) { --at: 2; }
+  .segments::before { content: ''; position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px - (var(--n) - 1) * 4px) / var(--n));
+    border-radius: 10px; background: var(--surface-solid); box-shadow: inset 0 1px 0 var(--edge), 0 4px 12px -4px rgba(60, 30, 10, .25);
+    transform: translateX(calc(var(--at) * (100% + 4px))); transition: transform .4s cubic-bezier(.3, 1.2, .45, 1); }
+  .segments:not(:has(> .seg.on))::before { opacity: 0; }
+  .segments .seg.on { background: transparent; box-shadow: none; }
+}
+
+/* ---- Messages at the top drop in and slide away (tap one to send it off sooner) */
+.toast { animation: toast-in .36s cubic-bezier(.2, 1.3, .4, 1) both; cursor: pointer; view-transition-name: toast; }
+.toast.leaving { animation: toast-out .3s ease-in forwards; pointer-events: none; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, -16px) scale(.95); } }
+@keyframes toast-out { to { opacity: 0; transform: translate(-50%, -12px) scale(.96); } }
+
+/* ---- Panels slide up from the bottom and back down (src/ui.jsx → Sheet); on a phone, pull one down by its top to close it */
+.sheet { animation: backdrop-in .25s ease-out; }
+@keyframes backdrop-in { from { background-color: transparent; } }
+.sheet-inner { overscroll-behavior: contain; animation: sheet-in .38s cubic-bezier(.2, .9, .3, 1); transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
+@keyframes sheet-in { from { transform: translateY(100%); } }
+.sheet.closing { animation: backdrop-out .23s ease-in forwards; pointer-events: none; }
+.sheet.closing > .sheet-inner { animation: sheet-out .23s cubic-bezier(.4, 0, 1, 1) forwards; }
+@keyframes backdrop-out { to { background-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@keyframes sheet-out { from { transform: translateY(var(--from, 0px)); } to { transform: translateY(105%); } }
+.sheet-grip { display: none; }
+@media (pointer: coarse) {
+  .sheet-grip { display: block; position: relative; flex: none; height: 16px; margin: -10px 0 4px; }
+  .sheet-grip::before { content: ''; position: absolute; left: 50%; top: 3px; width: 40px; height: 5px; margin-left: -20px; border-radius: 99px;
+    background: color-mix(in srgb, var(--ink) 20%, transparent); }
+}
+@media (pointer: coarse) and (max-width: 719.98px) { html:has(.sheet) { overflow: hidden; } } /* the page behind stays still */
+@media (min-width: 720px) { .assistant .sheet-grip { display: none; } }
+@media (min-width: 1280px) {
+  .sheet-inner.assistant { animation-name: dock-in; }
+  .sheet.closing > .sheet-inner.assistant { animation-name: dock-out; }
+  .app { transition: padding-right .35s cubic-bezier(.2, .8, .2, 1); }
+}
+@keyframes dock-in { from { transform: translateX(100%); } }
+@keyframes dock-out { to { transform: translateX(100%); } }
+
+/* ---- Cook mode: the next step slides in from the right, the one before from the left (a swipe across the step moves too) */
+.step-swipe { touch-action: pan-y; }
+.step-in { display: block; animation: step-next .38s cubic-bezier(.2, .8, .2, 1); }
+.step-in.back { animation-name: step-back; }
+@keyframes step-next { from { opacity: 0; transform: translateX(28px); } }
+@keyframes step-back { from { opacity: 0; transform: translateX(-28px); } }
+
+/* ---- Lists glide when they change (src/motion.js → useFlip) */
+.pantry-list, .shop-list, .dish-list { position: relative; }
+.dish-list > .dish-wrap > .dish-card { height: 100%; } /* side by side, the dishes in a row are the same height */
+
+/* ---- Waiting: a spinner, shimmering cards where the answer will go, and a thin bar along the top */
+.thinking { display: flex; align-items: center; gap: 10px; }
+.thinking::before { content: ''; flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-top-color: var(--accent); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.skeletons { display: grid; gap: 10px; margin: 6px 0 16px; }
+.skeletons.cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px; }
+.skel { display: flex; gap: 14px; align-items: center; padding: 12px 14px; border-radius: var(--radius); border: 1px solid var(--hairline); background: var(--surface);
+  box-shadow: inset 0 1px 0 var(--edge), var(--shadow); }
+.skeletons.cards .skel { min-height: 150px; align-items: flex-start; padding: 18px; }
+:is(.skel i, .skel b, .dish-photo:has(> img:not(.loaded))) { background: linear-gradient(100deg, var(--line) 30%, color-mix(in srgb, var(--line) 30%, var(--card)) 50%, var(--line) 70%) 0 0 / 300% 100%;
+  animation: shimmer 1.4s ease-in-out infinite; animation-delay: calc(var(--i, 0) * .15s); }
+.skel i { display: block; flex: none; width: 104px; height: 104px; border-radius: 20px; }
+.skeletons.cards .skel i { display: none; }
+.skel > span { flex: 1; display: grid; gap: 10px; }
+.skel b { display: block; height: 12px; width: 85%; border-radius: 8px; }
+.skel b:first-child { height: 18px; width: 60%; }
+.skel b:nth-child(2) { width: 40%; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+html[data-busy] body::after { content: ''; position: fixed; z-index: 70; top: 0; left: 0; right: 0; height: 3px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--accent-2), var(--accent), transparent) no-repeat; background-size: 40% 100%; animation: busy-bar 1.2s ease-in-out infinite; }
+@keyframes busy-bar { from { background-position: -70% 0; } to { background-position: 170% 0; } }
+
+/* ---- Photos fade in as they arrive (a shimmer until then) */
+.dish-photo img { opacity: 0; transition: opacity .45s ease; }
+.dish-photo img.loaded { opacity: 1; }
+
+/* ---- Numbers that draw themselves: rings fill, bars grow, the donut turns into place */
+@property --p { syntax: '<number>'; inherits: false; initial-value: 0; }
+.goal-ring, .dish-ring { animation: ring-fill 1.1s cubic-bezier(.2, .8, .2, 1) .1s backwards; transition: --p .6s ease; }
+@keyframes ring-fill { from { --p: 0; } }
+.kcal-bar > span { transform-origin: bottom; animation: grow-up .8s cubic-bezier(.2, .8, .2, 1) backwards; transition: height .5s ease; }
+.kcal-col:nth-child(2) .kcal-bar > span { animation-delay: .04s; } .kcal-col:nth-child(3) .kcal-bar > span { animation-delay: .08s; }
+.kcal-col:nth-child(4) .kcal-bar > span { animation-delay: .12s; } .kcal-col:nth-child(5) .kcal-bar > span { animation-delay: .16s; }
+.kcal-col:nth-child(6) .kcal-bar > span { animation-delay: .2s; } .kcal-col:nth-child(n+7) .kcal-bar > span { animation-delay: .24s; }
+@keyframes grow-up { from { transform: scaleY(0); } }
+.bar > span { transform-origin: left; animation: grow-across .8s cubic-bezier(.2, .8, .2, 1) backwards; transition: width .5s ease; }
+@keyframes grow-across { from { transform: scaleX(0); } }
+.report-bar i.on { animation: pop-in .45s cubic-bezier(.3, 1.6, .5, 1) backwards; }
+.report-bar i:nth-child(2) { animation-delay: .05s; } .report-bar i:nth-child(3) { animation-delay: .1s; } .report-bar i:nth-child(4) { animation-delay: .15s; }
+.report-bar i:nth-child(5) { animation-delay: .2s; } .report-bar i:nth-child(6) { animation-delay: .25s; } .report-bar i:nth-child(7) { animation-delay: .3s; }
+@keyframes pop-in { from { transform: scale(0); } }
+.donut { animation: donut-in 1s cubic-bezier(.2, .8, .2, 1) backwards; }
+@keyframes donut-in { from { transform: rotate(-120deg) scale(.8); opacity: 0; } }
+
+/* ---- What arrives on a page (dishes, cards, chat answers, notes) rises softly into place */
+:is(.dish-list > *, .hub-grid > *, .ov > *, .bubble, .note, .scan-result, .chat-dish, .chat-plan, .chat-recipe, .cam-verdict, .vote-card) {
+  transition: opacity .4s ease, translate .45s cubic-bezier(.2, .7, .2, 1); }
+@starting-style {
+  :is(.dish-list > *, .hub-grid > *, .ov > *, .bubble, .note, .scan-result, .chat-dish, .chat-plan, .chat-recipe, .cam-verdict, .vote-card) { opacity: 0; translate: 0 10px; }
+}
+
+/* ---- Folding sections open and close smoothly */
+@supports (interpolate-size: allow-keywords) {
+  :root { interpolate-size: allow-keywords; }
+  details::details-content { block-size: 0; overflow: clip; transition: block-size .35s cubic-bezier(.2, .8, .2, 1), content-visibility .35s allow-discrete; }
+  details[open]::details-content { block-size: auto; }
+}
+
+/* ---- An inner page's top bar (with ‹ Back) stays at the top, and turns to glass once the page scrolls */
+.topbar:has(> button.icon-btn:first-child) { position: sticky; top: 0; z-index: 6; margin: 0 calc(-1 * var(--pad, 16px)); padding: 6px var(--pad, 16px) 12px;
+  border-bottom: 1px solid transparent; transition: background-color .25s ease, border-color .25s ease, box-shadow .25s ease; }
+:root[data-scrolled] .topbar:has(> button.icon-btn:first-child) { background-color: var(--tabbar-bg); -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%); border-bottom-color: var(--hairline); box-shadow: 0 10px 24px -20px rgba(60, 30, 10, .5); }
+html:has(.topbar > button.icon-btn:first-child) { scroll-padding-top: 76px; }
+
+/* ---- Rows that scroll sideways snap to each item, and fade at the edge to show there's more */
+.chips.scroll, .saved-row { scroll-snap-type: x proximity; overscroll-behavior-x: contain; scroll-padding-inline: 4px; padding-right: 26px;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
+.chips.scroll > *, .saved-row > * { scroll-snap-align: start; }
+@media (min-width: 960px) { .chips.scroll { padding-right: 0; -webkit-mask-image: none; mask-image: none; } }
+
+/* ---- Sizes that flow with the screen */
+.dash-hello h1 { font-size: clamp(1.95rem, 1.3rem + 2vw, 2.6rem); }
+.recipe-title { font-size: clamp(1.95rem, 1.3rem + 2vw, 2.5rem); }
+@supports (height: 100dvh) { /* the space a phone's browser really leaves, with its address bar showing */
+  .sheet-inner { max-height: 85dvh; }
+  .splash { min-height: 100dvh; }
+}
+@media (max-width: 719.98px) { @supports (height: 100dvh) { .sheet-inner.assistant { height: min(86dvh, 780px); } } }
+@media (min-width: 1280px) { @supports (height: 100dvh) { .sheet-inner.assistant, .app.no-nav .sheet-inner.assistant { height: 100dvh; } } }
+/* Phones zoom into a box to type in when its text is smaller than 16px: keep it at 16px or more */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: max(16px, 1em); }
+}
+
+/* ---- Tablets, and phones turned sideways: two columns instead of one narrow strip */
+@media (min-width: 700px) and (max-width: 959.98px) {
+  .app { max-width: 780px; }
+  .screen { --pad: 24px; }
+  .tabbar { max-width: 620px; }
+  .dish-list, .menu, .pantry-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dish-list { gap: 12px; }
+  .hub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 6px 0 16px; }
+  .hub-grid > .card { margin: 0; }
+  .ov { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; margin-top: 14px; }
+  .ov > .card, .ov > .dash-side { margin: 0; }
+  .ov .span-2, .ov > p { grid-column: 1 / -1; }
+  .plan-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 14px 0; }
+  .plan-grid .card { margin: 0; }
+  .saved-tile { width: 220px; }
+}
+
+/* ---- Less movement: also the parts drawn by the stylesheet itself (::before and ::after), and the page slides */
+:root[data-motion="reduce"] :is(*::before, *::after) { animation: none !important; transition: none !important; }
+:root[data-motion="reduce"] .dish-photo img { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  :is(*::before, *::after) { animation: none !important; transition: none !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  .dish-photo img { opacity: 1; }
+}

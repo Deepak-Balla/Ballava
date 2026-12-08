@@ -6,7 +6,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { SLOTS, SLOT_LABEL, addDays, dayKey, photoUrl, slotNow } from './catalog.js';
 import { api, brain, go, whatsappLink } from './lib.js';
 import { dayLabel } from './fasting.jsx';
-import { DietDot } from './ui.jsx';
+import { DietDot, Sheet } from './ui.jsx';
 import { t } from './i18n.js';
 
 export function voterId() {
@@ -200,9 +200,8 @@ export function ShareSheet({ date = null, ctx, onClose }) {
   const reach = ready && linkReach(ready.base);
   const chip = (key, on, onClick, label) => <button key={key} type="button" className={'chip' + (on ? " on" : '')} aria-pressed={on} onClick={onClick}>{label}</button>;
   return (
-    <div className="sheet" role="dialog" aria-label={t("Share the plan on WhatsApp")} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="sheet-inner swap-picker share-sheet">
-        <div className="row between"><h3>{t("Share on WhatsApp and vote")}</h3><button className="icon-btn" onClick={onClose} aria-label={t("Close")}>✕</button></div>
+    <Sheet label={t("Share the plan on WhatsApp")} onClose={onClose} innerClass="swap-picker share-sheet">{close => (<>
+        <div className="row between"><h3>{t("Share on WhatsApp and vote")}</h3><button className="icon-btn" onClick={close} aria-label={t("Close")}>✕</button></div>
         {!auth.user ? (
           <>
             <p>{t("Sign in to let your family vote: the votes come back to your account.")}</p>
@@ -235,7 +234,6 @@ export function ShareSheet({ date = null, ctx, onClose }) {
             <button className="btn link" onClick={() => { const link = ready.text.slice(ready.text.lastIndexOf('http')); navigator.clipboard?.writeText(link).then(() => notify(t("Link copied")), () => notify(link)); }}>{t("Copy just the link")}</button>
           </>
         )}
-      </div>
-    </div>
+    </>)}</Sheet>
   );
 }

@@ -41,6 +41,9 @@ def site(django_db_setup, django_db_blocker):
         # opens the test database while it's being deleted (on Windows that fails: "the file is being used").
         daemon_threads = False
         block_on_close = True
+        # Several phones loading dish photos at once can be more than 5 connections waiting, and on Windows the
+        # ones past the queue are refused ("ERR_CONNECTION_REFUSED" for a photo) rather than kept waiting.
+        request_queue_size = 64
 
     class Quiet(WSGIRequestHandler):
         def log_message(self, *args):

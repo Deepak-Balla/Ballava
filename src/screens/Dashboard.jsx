@@ -155,7 +155,7 @@ function Overview(ctx) {
   const brain = useBrain('calories', { history, aiRecipes, plan, members, savedDishes, days });
   const d = brain.data;
   const today = dayKey();
-  if (!d) return <Thinking state={brain}>{t("Adding up your calories…")}</Thinking>;
+  if (!d) return <Thinking state={brain} skeleton={4}>{t("Adding up your calories…")}</Thinking>;
 
   const top = Math.max(goal, ...d.days.map(x => x.kcal), 1);
   const s = d.macros.split;

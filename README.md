@@ -102,7 +102,9 @@ Then open **http://localhost:8000** (the app) or **http://localhost:8000/admin**
 
 **The navigation bar:** **Dashboard** (the first screen: greeting, today, calories, every meal with its calories, and the food diary) · **Cook** (what to cook now) · **Plan** (the week) · **🧑‍🍳 Chef** (in the middle: your AI chef, on any screen) · **Kitchen** (what you have) · **List** (shopping) · **More** (saved dishes, family, Bachao, Recipe Studio, account).
 
-**On a computer** the bar becomes a sidebar on the left, pages use the full width (dishes and plans in several columns, recipes with ingredients and steps beside the details), and on wide screens Chef opens as a panel docked on the right. Phones look the same as before.
+**On a computer** the bar becomes a sidebar on the left, pages use the full width (dishes and plans in several columns, recipes with ingredients and steps beside the details), and on wide screens Chef opens as a panel docked on the right. **Ctrl+K** (⌘K on a Mac) opens and closes Chef, and **/** jumps to the box to type in (Kitchen, Shopping list). Tablets, and phones turned sideways, show two columns.
+
+**Moving around** (`src/motion.js`): pages slide forward into a recipe and back out of it, and sideways between the tabs; going back returns you to the same place on the page, and a page you've already seen shows at once instead of "Thinking…". Taps ripple, the highlight glides to the tab you tap, panels slide up and can be pulled down to close (or closed with Esc), in cook mode you swipe across a step to go to the next one (or back), ticked items glide into place, photos fade in and charts draw themselves, and a thin bar along the top shows when Ballava is working something out. **Less movement** in Settings turns all of it off.
 
 ## 4. Admin logins and passwords
 
@@ -139,7 +141,7 @@ This runs **548 checks** in a few minutes: the recipe book has no typos, a veget
 .venv\Scripts\python -m playwright install chromium
 .venv\Scripts\python -m pytest -m e2e
 ```
-This opens a hidden Chrome on a phone-sized screen and uses the whole app like a family would: sign up, plan the week, cook with the whistle counter, log meals, join a family on a second phone, edit offline, share the plan and vote from the WhatsApp link, see a festival an admin just added, fast for a day, get a birthday reminder and plan the birthday menu, add exam days and plan lighter meals, see how much to buy, send the cook the menu in Hindi and open its tap-to-listen link on the cook's phone, find the nearest city from the phone's location, where it's raining, and get pakodas and the week's report, paste, check and publish a recipe as an admin, send a support request that an admin answers, add a kitchen item Ballava doesn't know that an admin then adds, check the pan with a pretend camera, and count cooker whistles from a sound file (and ignore a tap, talking and a mixer). It also tries hands-free cooking with a pretend microphone, a fridge photo with a pretend AI, a real photo for a dish Chef's AI writes, planning a day with Chef, changing a planned meal, the settings (dark theme, colour, text size) and the computer layout. Screenshots go to `test-screenshots/`. You should see `81 passed`.
+This opens a hidden Chrome on a phone-sized screen and uses the whole app like a family would: sign up, plan the week, cook with the whistle counter, log meals, join a family on a second phone, edit offline, share the plan and vote from the WhatsApp link, see a festival an admin just added, fast for a day, get a birthday reminder and plan the birthday menu, add exam days and plan lighter meals, see how much to buy, send the cook the menu in Hindi and open its tap-to-listen link on the cook's phone, find the nearest city from the phone's location, where it's raining, and get pakodas and the week's report, paste, check and publish a recipe as an admin, send a support request that an admin answers, add a kitchen item Ballava doesn't know that an admin then adds, check the pan with a pretend camera, and count cooker whistles from a sound file (and ignore a tap, talking and a mixer). It also tries hands-free cooking with a pretend microphone, a fridge photo with a pretend AI, a real photo for a dish Chef's AI writes, planning a day with Chef, changing a planned meal, the settings (dark theme, colour, text size) and the computer layout, and how it moves: going back to the same place on a page, the tab highlight, pulling Chef down to close it, swiping between cooking steps, Ctrl+K and `/` on a computer, and "Less movement" turning the slides off. Screenshots go to `test-screenshots/`. You should see `93 passed`.
 
 > The tests switch AI **off** on purpose (so they never use your key or your free limit). That's why the test screenshots say "AI is off"; your own app is not affected.
 
@@ -226,7 +228,7 @@ Good to know:
 ## Settings (More → ⚙️ Settings)
 
 Saved in your account, so they follow you to every device:
-- **Look:** theme (match my phone, light or dark), colour (saffron, curry leaf, peacock, brinjal, turmeric, chilli), text size (normal, large, extra large), less movement, and show or hide calories.
+- **Look:** theme (match my phone, light or dark), colour (saffron, curry leaf, peacock, brinjal, turmeric, chilli), text size (normal, large, extra large), less movement, a light buzz on taps (Android phones), and show or hide calories.
 - **Starting the app:** open on the Dashboard, Cook, Plan or Kitchen; menu language.
 - **Cooking:** read steps aloud and hands-free voice commands on by default, voice speed (with a "Hear it" button).
 - **Phone alerts:** turn on the daily alert for this phone (see **Phone alerts** below).
@@ -439,7 +441,7 @@ ballava/
 │   ├── ai.py              ← Ballava Chef and Recipe Studio (Gemini or Claude, chosen by AI_PROVIDER)
 │   ├── security.py        ← rate limits and phone codes
 │   └── tests/             ← pytest checks and real-browser tests
-├── src/                   ← the phone screens (React, JavaScript); screens/Listen.jsx is the cook's tap-to-listen page
+├── src/                   ← the phone screens (React, JavaScript); screens/Listen.jsx is the cook's tap-to-listen page; motion.js the slides, ripples and pull-down panels
 ├── public/                ← page skeleton, icons, offline support, and dishes/ (the built-in dish photos)
 ├── dist/                  ← the built screens Django serves (made by `npm run build`)
 ├── data/                  ← the database and secret key (created when you run it; back it up)

@@ -1,6 +1,6 @@
 // Ballava service worker: lets the app open even with no internet.
-const CACHE = 'ballava-mxek5n1a';
-const SHELL = ['./', 'index.html', 'app.js?v=mxek5n1a', 'app.css?v=mxek5n1a', 'manifest.webmanifest', 'icon.svg', 'icon-192.png'];
+const CACHE = 'ballava-mxemmfca';
+const SHELL = ['./', 'index.html', 'app.js?v=mxemmfca', 'app.css?v=mxemmfca', 'manifest.webmanifest', 'icon.svg', 'icon-192.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

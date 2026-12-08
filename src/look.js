@@ -17,6 +17,7 @@ export function applyLook(prefs = {}) {
   root.dataset.accent = prefs.accent || 'saffron';
   root.dataset.calories = prefs.showCalories === false ? 'off' : 'on';
   root.dataset.motion = prefs.reduceMotion ? 'reduce' : '';
+  root.dataset.haptics = prefs.haptics === false ? 'off' : 'on'; // a light buzz on taps (src/motion.js)
   root.style.setProperty('--text-scale', String(prefs.textSize || 1));
   setVoiceRate(prefs.voiceRate || 0.95);
   // The phone's status bar colour follows the theme too.

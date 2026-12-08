@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useHashRoute, go, api, useBrain } from './lib.js';
 import { useSynced, startSync, rejoin, wipeDevice, openStore } from './sync.js';
 import { pinAccount, NONE, storeKey } from './account.js';
@@ -27,6 +27,7 @@ import { applyLook } from './look.js';
 import { upcomingDays, remindText } from './specialdays.jsx';
 import { refreshAlerts } from './alerts.js';
 import { hasReturned } from './supabase.js';
+import { reduced } from './motion.js';
 
 // Pages anyone can open from a WhatsApp link, with no account: the family vote, and the cook's menu read aloud.
 const PUBLIC_PAGES = ['vote', 'listen'];
@@ -35,6 +36,34 @@ const isGuest = () => { try { return localStorage.getItem('ballava.guest') === '
 // when some are signed in on this browser: they're listed there, one tap away.
 const onSignInPage = () => /^#\/login\b/.test(location.hash);
 if (onSignInPage()) pinAccount(NONE);
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const typing = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
+
+// The soft highlight behind the open tab, gliding to whichever tab you tap (in the sidebar on a computer, it slides up
+// and down). Placed by measuring the tab, so it fits every language's labels.
+function TabGlider({ watch }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const glider = ref.current, nav = glider?.parentElement;
+    if (!nav) return undefined;
+    const place = () => {
+      const on = nav.querySelector('button.active:not(.ai-tab)');
+      glider.style.opacity = on ? '1' : '0';
+      if (!on) return;
+      const inset = parseFloat(getComputedStyle(glider).getPropertyValue('--inset')) || 0;
+      glider.style.transform = `translate(${on.offsetLeft + inset}px, ${on.offsetTop}px)`;
+      glider.style.width = `${on.offsetWidth - inset * 2}px`;
+      glider.style.height = `${on.offsetHeight}px`;
+    };
+    place();
+    const frame = requestAnimationFrame(() => glider.classList.add('ready')); // glide from now on, not into its first place
+    const watcher = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
+    watcher?.observe(nav);
+    document.fonts?.ready.then(place).catch(() => {});
+    return () => { cancelAnimationFrame(frame); watcher?.disconnect(); };
+  }, [watch]);
+  return <span ref={ref} className="tab-glider" aria-hidden="true" />;
+}
 
 export default function App() {
   const route = useHashRoute();
@@ -66,15 +95,23 @@ export default function App() {
     loadLanguage(prefs.lang).then(changed => { if (changed) { relabel(); setCatalog(getCatalog()); wordsArrived(n => n + 1); } });
   }, [prefs.lang]);
   // Settings → Look (theme, colour, text size...), applied to the whole page, even before signing in.
-  useEffect(() => { applyLook(prefs); }, [prefs.theme, prefs.accent, prefs.textSize, prefs.reduceMotion, prefs.showCalories, prefs.voiceRate]);
+  useEffect(() => { applyLook(prefs); }, [prefs.theme, prefs.accent, prefs.textSize, prefs.reduceMotion, prefs.showCalories, prefs.voiceRate, prefs.haptics]);
   // Settings → Open the app on: only when the app opens without a page in the address.
   useEffect(() => { if (!location.hash && prefs.startPage && prefs.startPage !== 'dashboard') go(prefs.startPage); }, []);
 
-  const notify = useCallback((msg) => {
-    setToast(msg);
-    clearTimeout(window.__toastT);
-    window.__toastT = setTimeout(() => setToast(null), 3500);
+  // A message at the top for a few seconds. It slides away at the end, or when tapped.
+  const toastTimers = useRef([]);
+  const dismissToast = useCallback((id, after = 0) => {
+    toastTimers.current.push(setTimeout(() => setToast(x => (x && x.id === id ? { ...x, leaving: true } : x)), after));
+    toastTimers.current.push(setTimeout(() => setToast(x => (x && x.id === id ? null : x)), after + 300));
   }, []);
+  const notify = useCallback((msg) => {
+    const id = Date.now() + Math.random();
+    toastTimers.current.forEach(clearTimeout);
+    toastTimers.current = [];
+    setToast({ text: msg, id });
+    dismissToast(id, 3200);
+  }, [dismissToast]);
 
   // Signed out (here, or in another tab): this account's data leaves the device, and the tab shows the sign-in page,
   // where other accounts signed in on this browser are one tap away.
@@ -282,6 +319,17 @@ export default function App() {
   const [screen, param, extraParam] = route;
   // Moving to another screen closes the AI window; the old #/ask address opens it.
   useEffect(() => { setChatOpen(screen === 'ask'); }, [screen, param]);
+  // On a computer: Ctrl+K (⌘K on a Mac) opens and closes Chef, and / jumps to the page's box to type in.
+  useEffect(() => {
+    const onKey = e => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setChatOpen(o => !o); return; }
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || typing(document.activeElement)) return;
+      const box = document.querySelector('main .add-bar input, main input[type="search"], main input.search');
+      if (box) { e.preventDefault(); box.focus(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   if (screen === 'vote') return <Vote group={param} choice={extraParam} />;
   if (screen === 'listen') return <Listen code={param} />;
 
@@ -348,18 +396,25 @@ export default function App() {
     <div className={'app' + (hideNav ? " no-nav" : '') + (chatOpen ? " chat-open" : '')}>
       <main>{body}</main>
       {chatOpen && <Assistant screen={screen} param={param} onClose={() => setChatOpen(false)} ctx={ctx} />}
-      {toast && <div className="toast" role="status">{toast}</div>}
+      {toast && <div key={toast.id} className={'toast' + (toast.leaving ? ' leaving' : '')} role="status" onClick={() => dismissToast(toast.id)}>{toast.text}</div>}
       {!hideNav && (
         <nav className="tabbar" aria-label={t("Main")}>
+          <TabGlider watch={`${screen}|${chatOpen}|${prefs.lang || ''}`} />
           <a className="nav-brand" href="#/dashboard" aria-label={t("Ballava, go to the dashboard")}><span className="brand-mark" aria-hidden="true">B</span><span>{t("Ballava")}</span></a>
           {tabs.map(([id, label, icon]) => (id === 'chef' ? (
             <button key={id} className={'ai-tab' + (chatOpen ? " active" : '')} onClick={() => setChatOpen(o => !o)}
               aria-label={t("Ballava Chef")} aria-expanded={chatOpen}>
               <span className="ai-orb" aria-hidden="true">{icon}</span>
               <span>{label}</span>
+              <kbd className="nav-kbd" aria-hidden="true">{MAC ? '⌘K' : 'Ctrl K'}</kbd>
             </button>
           ) : (
-            <button key={id} className={active(id) && !chatOpen ? 'active' : ''} onClick={() => { setChatOpen(false); go(id); }}
+            <button key={id} className={active(id) && !chatOpen ? 'active' : ''} onClick={() => {
+              setChatOpen(false);
+              // The page you're on: back to its top, as on a phone's own apps.
+              if (!chatOpen && location.hash.replace(/^#\/?/, '') === id) window.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' });
+              else go(id);
+            }}
               aria-label={t(label) + (id === 'more' && supportUnread > 0 ? ', ' + (supportUnread === 1 ? t('1 new reply from the Ballava team') : t('{count} new replies from the Ballava team', { count: supportUnread })) : '')}>
               <span className="tab-icon" aria-hidden="true">{icon}</span>
               <span>{t(label)}</span>

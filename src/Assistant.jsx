@@ -8,7 +8,7 @@ import { storeKey } from './account.js';
 import { api, go, listenOnce, SpeechRec, speak, stopSpeaking } from './lib.js';
 import { ingName, newToBallava, missingFor, lineName, slotFor, dayKey, addDays, SLOTS, SLOT_LABEL } from './catalog.js';
 import PhotoScan from './PhotoScan.jsx';
-import { DishPhoto } from './ui.jsx';
+import { DishPhoto, Sheet } from './ui.jsx';
 import { t, currentLang } from './i18n.js';
 import { listNames } from './fasting.jsx';
 import { KIND_ICON, occasionPill } from './specialdays.jsx';
@@ -281,11 +281,7 @@ export default function Assistant({ screen, param, onClose, ctx }) {
 
   useEffect(() => { end.current?.scrollIntoView?.({ block: 'end' }); }, [messages, busy, showChats]);
   useEffect(() => { ctx.refreshAi?.(); }, []); // the AI may have been switched on (or the server restarted) since the page opened
-  useEffect(() => {
-    const onKey = e => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => { window.removeEventListener('keydown', onKey); stopSpeaking(); };
-  }, [onClose]);
+  useEffect(() => () => stopSpeaking(), []); // closing the window stops reading aloud
 
   async function ask(question) {
     const q = question.trim();
@@ -327,8 +323,7 @@ export default function Assistant({ screen, param, onClose, ctx }) {
   const chips = last?.from === 'bot' && last.followups?.length && !busy ? last.followups : starters(screen, recipe, ai);
 
   return (
-    <div className="sheet assistant-sheet" role="dialog" aria-modal="true" aria-label={t("Ballava Chef")} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="sheet-inner assistant">
+    <Sheet label={t("Ballava Chef")} modal onClose={onClose} className="assistant-sheet" innerClass="assistant">{close => (<>
         <div className="assistant-head">
           <span className="assistant-mark" aria-hidden="true">🧑‍🍳</span>
           <div className="assistant-title">
@@ -337,7 +332,7 @@ export default function Assistant({ screen, param, onClose, ctx }) {
           </div>
           <button className={'icon-btn sm head-btn' + (showChats ? " on" : '')} onClick={() => setShowChats(v => !v)} aria-label={t("Your chats ({count})", { count: chats.list.length })} aria-pressed={showChats} title={t("Your chats")}>🕘</button>
           <button className="icon-btn sm head-btn" onClick={() => { chats.startNew(); setShowChats(false); stopSpeaking(); }} aria-label={t("New chat")} title={t("New chat")}>＋</button>
-          <button className="icon-btn sm head-btn" onClick={onClose} aria-label={t("Close Ballava Chef")}>✕</button>
+          <button className="icon-btn sm head-btn" onClick={close} aria-label={t("Close Ballava Chef")}>✕</button>
         </div>
 
         {showChats ? (
@@ -390,8 +385,7 @@ export default function Assistant({ screen, param, onClose, ctx }) {
             </form>
           </>
         )}
-      </div>
-    </div>
+    </>)}</Sheet>
   );
 }
 

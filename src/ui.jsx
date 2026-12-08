@@ -2,6 +2,7 @@ import React from 'react';
 import { photoUrl, hasCatalog } from './catalog.js';
 import { t } from './i18n.js';
 import { useWebPhoto } from './webphotos.js';
+import { reduced } from './motion.js';
 
 export { ingName } from './catalog.js';
 
@@ -13,11 +14,91 @@ export function DishPhoto({ recipe, size = 'small', className = '', children }) 
   const web = useWebPhoto(url || !hasCatalog() ? null : recipe);
   const wanted = url || web?.[size] || null;
   const [failed, setFailed] = React.useState(null);
+  const [loaded, setLoaded] = React.useState(null); // the photo fades in once it's here (a soft shimmer until then)
   const src = wanted && failed !== wanted ? wanted : null;
   return (
     <div className={`dish-photo ${className}${src ? '' : ' art'}`} aria-hidden="true">
-      {src ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(src)} /> : <BowlOutline />}
+      {src ? <img src={src} alt="" loading="lazy" decoding="async" className={loaded === src ? 'loaded' : ''}
+        onLoad={() => setLoaded(src)} onError={() => setFailed(src)}
+        ref={img => { if (img?.complete && img.naturalWidth && loaded !== src) setLoaded(src); }} /> : <BowlOutline />}
       {children}
+    </div>
+  );
+}
+
+// ---- A panel that slides up from the bottom (a floating window on a computer). It closes with a slide down: tap
+// outside it, press Esc, or pull it down from its top. `children` can be a function, given that `close`, for its own ✕.
+export function Sheet({ label, onClose, className = '', innerClass = '', modal, children }) {
+  const inner = React.useRef(null);
+  const [closing, setClosing] = React.useState(false);
+  const timer = React.useRef(0);
+  const done = React.useRef(false);
+  const close = React.useCallback(() => {
+    if (done.current) return;
+    const finish = () => { if (!done.current) { done.current = true; onClose(); } };
+    if (reduced()) { finish(); return; }
+    setClosing(true);
+    timer.current = setTimeout(finish, 230);
+  }, [onClose]);
+  // The listeners stay put while the page around them changes (a pull in progress isn't cut off), and close as it is now.
+  const latest = React.useRef(close);
+  latest.current = close;
+  React.useEffect(() => () => clearTimeout(timer.current), []);
+  React.useEffect(() => {
+    const onKey = e => { if (e.key === 'Escape') latest.current(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  // Pull down to close: from anywhere on the panel once it's scrolled to its top, like a phone's own sheets.
+  React.useEffect(() => {
+    const el = inner.current;
+    if (!el) return undefined;
+    let startY = null, dy = 0, t0 = 0, pulling = false;
+    const scrolled = target => { for (let n = target; n && n !== el.parentNode; n = n.parentNode) if (n.scrollTop > 0) return true; return false; };
+    const start = e => {
+      if (e.touches.length !== 1 || e.target.closest('input, textarea, select, video, .chips.scroll, .saved-row')) { startY = null; return; }
+      startY = e.touches[0].clientY; dy = 0; pulling = false; t0 = performance.now();
+    };
+    const move = e => {
+      if (startY == null) return;
+      const d = e.touches[0].clientY - startY;
+      if (!pulling) {
+        if (Math.abs(d) < 6) return;
+        if (d < 0 || !e.cancelable || scrolled(e.target)) { startY = null; return; } // scrolling the panel: leave it be
+        pulling = true;
+      }
+      e.preventDefault();
+      dy = Math.max(0, d);
+      el.style.transition = 'none';
+      el.style.transform = `translateY(${dy}px)`;
+    };
+    const end = () => {
+      if (startY == null) return;
+      startY = null;
+      if (!pulling) return;
+      const fast = dy / Math.max(1, performance.now() - t0) > 0.6;
+      el.style.transition = '';
+      // Far or fast enough: it slides on down from where it was let go. Otherwise it springs back up.
+      if (dy > 110 || (dy > 40 && fast)) { el.style.setProperty('--from', `${dy}px`); latest.current(); } else el.style.transform = '';
+    };
+    el.addEventListener('touchstart', start, { passive: true });
+    el.addEventListener('touchmove', move, { passive: false });
+    el.addEventListener('touchend', end);
+    el.addEventListener('touchcancel', end);
+    return () => {
+      el.removeEventListener('touchstart', start);
+      el.removeEventListener('touchmove', move);
+      el.removeEventListener('touchend', end);
+      el.removeEventListener('touchcancel', end);
+    };
+  }, []);
+  return (
+    <div className={'sheet ' + className + (closing ? ' closing' : '')} role="dialog" aria-label={label} aria-modal={modal || undefined}
+      onClick={e => { if (e.target === e.currentTarget) close(); }}>
+      <div ref={inner} className={'sheet-inner ' + innerClass}>
+        <div className="sheet-grip" aria-hidden="true" />
+        {typeof children === 'function' ? children(close) : children}
+      </div>
     </div>
   );
 }
@@ -64,10 +145,22 @@ export function Empty({ title, children }) {
   return <div className="empty"><h3>{title}</h3>{children}</div>;
 }
 
-// Shown while the Python brain is thinking, or when it couldn't be reached.
-export function Thinking({ state, children = t("Thinking…") }) {
+// Shown while the Python brain is thinking, or when it couldn't be reached. `skeleton`: how many shimmering
+// placeholders to show where the answer will go ('dish' cards with a photo, or plain 'cards').
+export function Thinking({ state, children = t("Thinking…"), skeleton = 0, kind = 'cards' }) {
   if (state.error && !state.data) return <div className="note warn">{state.error.message}</div>;
-  if (state.loading && !state.data) return <p className="muted thinking" role="status">{children}</p>;
+  if (state.loading && !state.data) {
+    return (
+      <>
+        <p className="muted thinking" role="status">{children}</p>
+        {skeleton > 0 && (
+          <div className={'skeletons ' + kind} aria-hidden="true">
+            {Array.from({ length: skeleton }, (_, i) => <div key={i} className="skel" style={{ '--i': i }}><i /><span><b /><b /><b /></span></div>)}
+          </div>
+        )}
+      </>
+    );
+  }
   if (state.data?.offline) return <p className="muted small">{t("You're offline, so this may be out of date.")}</p>;
   return null;
 }

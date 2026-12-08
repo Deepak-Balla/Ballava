@@ -70,7 +70,7 @@ function PhoneAlerts({ auth, lang, notify }) {
   );
 }
 
-const DEFAULTS = { theme: 'system', accent: 'saffron', textSize: 1, reduceMotion: false, showCalories: true, startPage: 'dashboard',
+const DEFAULTS = { theme: 'system', accent: 'saffron', textSize: 1, reduceMotion: false, haptics: true, showCalories: true, startPage: 'dashboard',
   readAloud: false, handsFree: false, voiceRate: 0.95, voiceLang: '', chefLength: 'normal', chefLanguage: 'auto', kcalGoal: 1800 };
 // Cook mode reads aloud in the app's language, or in one picked here (more languages than the app is written in).
 const READ_ALOUD_IN = [['', 'Same as the app'], ...VOICE_LANGS];
@@ -189,6 +189,7 @@ export default function Settings({ prefs, setPrefs, filters, setFilters, notify,
         </fieldset>
         <Choice label={t("Text size")} options={TEXT_SIZES} value={p.textSize} onChange={v => set('textSize', v)} hint="Larger text is easier to read from across the kitchen." />
         <Toggle label={t("Less movement")} checked={p.reduceMotion} onChange={v => set('reduceMotion', v)} hint="Turns off animations." />
+        <Toggle label={t("Buzz on taps")} checked={p.haptics} onChange={v => set('haptics', v)} hint={t("A light buzz when you tap a tab or a button, on Android phones.")} />
         <Toggle label={t("Show calories")} checked={p.showCalories} onChange={v => set('showCalories', v)} hint="On dishes, recipes and your kitchen. The Dashboard always shows them." />
       </section>
 

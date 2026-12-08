@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { englishName, shoppingText } from '../catalog.js';
 import { Header, Empty, ingName } from '../ui.jsx';
 import { whatsappLink, api, useBrain } from '../lib.js';
 import { t } from '../i18n.js';
 import { SHOPS, shopById } from '../shops.js';
 import { listNames } from '../fasting.jsx';
+import { useFlip } from '../motion.js';
 
 // "about 500 g · for Dal Tadka and Sambar": how much this week's plan needs (Python works it out for the family's size,
 // kitchen/groceries.py -> amounts), or what Ballava said to buy for a staple running low.
@@ -24,6 +25,8 @@ export default function Shopping({ shopping, setShopping, addToShopping, addToPa
   const shop = shopById(prefs.shopApp); // the grocery app the family orders from (Settings-like choice, kept in prefs)
   const [opened, setOpened] = useState([]); // items already opened in that app this visit, so you can see where you are
   const pickShop = id => { setPrefs(p => ({ ...p, shopApp: p.shopApp === id ? null : id })); setOpened([]); };
+  const list = useRef(null);
+  useFlip(list); // a ticked item glides down to the bought ones
   const open = shopping.filter(s => !s.done);
   const done = shopping.filter(s => s.done);
 
@@ -52,9 +55,9 @@ export default function Shopping({ shopping, setShopping, addToShopping, addToPa
         <button className="btn primary" type="submit">{t("Add")}</button>
       </form>
       {shopping.length === 0 && <Empty title={t("Your list is empty")}>{t("Open any recipe and tap \"Add missing to shopping list\".")}</Empty>}
-      <ul className="shop-list">
+      <ul className="shop-list" ref={list}>
         {[...open, ...done].map(s => (
-          <li key={s.id} className={s.done ? 'done' : ''}>
+          <li key={s.id} data-flip={s.id} className={s.done ? 'done' : ''}>
             <label className="check"><input type="checkbox" checked={s.done} onChange={() => toggle(s.id)} />
               <span className="shop-what">{ingName(s.id)}{amountLine(amountOf(s)) && <small className="shop-amount">{amountLine(amountOf(s))}</small>}</span>
             </label>

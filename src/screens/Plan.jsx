@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { SLOTS, SLOT_LABEL, WEEKDAYS, addDays, dayKey, getCatalog } from '../catalog.js';
-import { Header, DietDot, DishPhoto, Empty, ingName } from '../ui.jsx';
+import { Header, DietDot, DishPhoto, Empty, Sheet, ingName } from '../ui.jsx';
 import { brain, go, speakLines, stopSpeaking, useBrain, whatsappLink } from '../lib.js';
 import { FastToggle, FestivalCard, fastingActions, fastsText, festivalsOn, listNames, planNeedsFast } from '../fasting.jsx';
 import { SpecialDaysCard, KIND_ICON, occasionPill } from '../specialdays.jsx';
@@ -58,9 +58,8 @@ function SwapPicker({ date, slot, vrat = false, today, plan, setPlan, family, fi
   );
 
   return (
-    <div className="sheet" role="dialog" aria-label={t("Change {label}", { label })} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="sheet-inner swap-picker">
-        <div className="row between"><h3>{t('Change {label}', { label })}</h3><button className="icon-btn" onClick={onClose} aria-label={t("Close")}>✕</button></div>
+    <Sheet label={t("Change {label}", { label })} onClose={onClose} innerClass="swap-picker">{close => (<>
+        <div className="row between"><h3>{t('Change {label}', { label })}</h3><button className="icon-btn" onClick={close} aria-label={t("Close")}>✕</button></div>
         {current && findRecipe(current) && <p className="muted small">{t('Now: {name}', { name: findRecipe(current).name })}</p>}
         {page.loading ? <p className="muted thinking" role="status">{t("Finding ideas…")}</p> : page.options.length === 0
           ? <p className="muted">{t("No more ideas that suit everyone this week. Try searching below.")}</p>
@@ -73,8 +72,7 @@ function SwapPicker({ date, slot, vrat = false, today, plan, setPlan, family, fi
         </div>
         <input className="search" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={t("Or search any recipe: biryani, dosa, paneer…")} aria-label={t("Search all recipes")} />
         {found.length > 0 && <div className="swap-list">{found.map(r => <Option key={r.id} r={r} />)}</div>}
-      </div>
-    </div>
+    </>)}</Sheet>
   );
 }
 

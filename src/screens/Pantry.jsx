@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { getCatalog, daysLeft, useSoon, ingredient, isOwnItem, newToBallava } from '../catalog.js';
 import { Header, ingName, expiryLabel } from '../ui.jsx';
 import { SpeechRec, listenOnce, api } from '../lib.js';
 import PhotoScan, { scanLines } from '../PhotoScan.jsx';
 import { t } from '../i18n.js';
 import { useStock, refill } from '../stock.jsx';
+import { useFlip } from '../motion.js';
 
 const DAY = 86400000;
 
@@ -54,6 +55,8 @@ export default function Pantry(ctx) {
   }));
 
   const soonIds = new Set(useSoon(pantry).map(p => p.id));
+  const list = useRef(null);
+  useFlip(list); // items glide into their new places
   const sorted = [...pantry].sort((a, b) => {
     const da = daysLeft(a), db = daysLeft(b);
     return (da ?? 999) - (db ?? 999) || ingName(a.id).localeCompare(ingName(b.id));
@@ -98,13 +101,13 @@ export default function Pantry(ctx) {
 
       <h3 className="section-title">{t("In your kitchen")} <span className="count">{pantry.length}</span></h3>
       {pantry.length === 0 && <p className="muted">{t("Nothing yet. Type above, tap a kit, or pick from the list below.")}</p>}
-      <ul className="pantry-list">
+      <ul className="pantry-list" ref={list}>
         {sorted.map(p => {
           const d = daysLeft(p);
           const left = d === null && stock[p.id];
           const lab = left ? { text: left.leftText, cls: left.low ? 'warn' : 'ok' } : expiryLabel(d);
           return (
-            <li key={p.id} className={soonIds.has(p.id) ? 'soon' : ''}>
+            <li key={p.id} data-flip={p.id} className={soonIds.has(p.id) ? 'soon' : ''}>
               <span className="p-name">{ingName(p.id)}
                 {isOwnItem(p.id) && <span className="pill own" title={t("Not in Ballava's ingredient list yet, so recipes don't count it.")}>{t("your own")}</span>}
                 {ingredient(p.id)?.nutrition?.kcal != null && (

@@ -1,7 +1,9 @@
 // Small browser helpers: saved state, voice, sound, sharing.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { tabAccount, pinAccount, storeKey } from './account.js';
 import { currentLang, t } from './i18n.js';
+import { busy, pageChange, scrollToY, withTransition } from './motion.js';
 
 // Voices and speech recognition in the app's language (or another one: the cook's menu is read in the cook's, and Cook mode
 // can read the steps in any of i18n.js VOICE_LANGS).
@@ -32,11 +34,20 @@ export function useStored(key, initial) {
   return [value, setValue];
 }
 
+const address = () => location.hash.replace(/^#\/?/, '') || 'dashboard'; // the Dashboard is the first screen
 export function useHashRoute() {
-  const read = () => (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/'); // the Dashboard is the first screen
+  const read = () => address().split('/');
   const [route, setRoute] = useState(read);
   useEffect(() => {
-    const on = () => { setRoute(read()); window.scrollTo(0, 0); };
+    try { history.scrollRestoration = 'manual'; } catch { /* an old browser */ }
+    let at = address();
+    // The new page slides in (src/motion.js). A new page starts at the top; going back returns to where you were.
+    const on = () => {
+      if (address() === at) return; // the same page ('#/' and '#/dashboard')
+      const { way, y } = pageChange(at, address());
+      at = address();
+      withTransition(() => { flushSync(() => setRoute(read())); scrollToY(y); }, way);
+    };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
@@ -202,6 +213,7 @@ export async function api(path, body) {
 // so when there's no connection the screen can still show something useful.
 export async function brain(name, body) {
   const key = storeKey('brain.' + name); // this account's last answer
+  busy(1); // a thin bar along the top, if this takes a while (src/motion.js)
   try {
     const data = await api('brain/' + name, { ...body, tz: new Date().getTimezoneOffset() });
     try { localStorage.setItem(key, JSON.stringify(data)); } catch { /* storage full */ }
@@ -212,19 +224,42 @@ export async function brain(name, body) {
     try { cached = JSON.parse(localStorage.getItem(key) || 'null'); } catch { /* nothing saved */ }
     if (cached) return { ...cached, offline: true };
     throw Object.assign(new Error(t("You're offline. Connect to the internet and try again.")), { offline: true });
+  } finally { busy(-1); }
+}
+
+// The brain's answers this visit, by question: going back to a page shows its last answer at once (and asks again
+// behind it), instead of "Thinking…". Kept in memory only, for the last few questions.
+const answers = new Map();
+const KEEP = 40;
+function fingerprint(text) { // a short name for a long question (cyrb53)
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677);
   }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+function remember(id, data) {
+  answers.delete(id);
+  answers.set(id, data);
+  if (answers.size > KEEP) answers.delete(answers.keys().next().value);
 }
 
 // React hook: re-asks the brain whenever `body` changes. Returns { data, loading, error }.
 export function useBrain(name, body, enabled = true) {
   const key = JSON.stringify(body);
-  const [state, setState] = useState({ data: null, loading: enabled, error: null });
+  const lang = currentLang(); // the answers come in the app's language
+  const id = useMemo(() => `${storeKey('brain.' + name)}:${lang}:${fingerprint(key)}`, [name, key, lang]);
+  const [state, setState] = useState(() => ({ data: (enabled && answers.get(id)) || null, loading: enabled, error: null }));
   useEffect(() => {
     if (!enabled) return undefined;
     let live = true;
-    setState(s => ({ ...s, loading: true }));
+    const known = answers.get(id);
+    setState(s => ({ ...s, data: known || s.data, loading: true }));
     const timer = setTimeout(() => {
-      brain(name, body).then(data => live && setState({ data, loading: false, error: null }))
+      brain(name, body).then(data => { if (!data.offline) remember(id, data); if (live) setState({ data, loading: false, error: null }); })
         .catch(error => live && setState(s => ({ ...s, loading: false, error })));
     }, 150);
     return () => { live = false; clearTimeout(timer); };

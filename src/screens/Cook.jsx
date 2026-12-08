@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ingredient, useSoon } from '../catalog.js';
-import { Empty, Stars, ingName } from '../ui.jsx';
+import { Empty, Sheet, Stars, ingName } from '../ui.jsx';
 import { speak, stopSpeaking, ourVoice, beep, keepAwake, fmtTime, go, SpeechRec, speechLang, useBrain, api, askToNotify, notifyOutside } from '../lib.js';
 import { listenForWhistles } from '../whistle.js';
 import { understand, withoutWakeWord, withoutOurVoice, soundsDirected, spokenTime, shortTime, HELP } from '../handsfree.js';
@@ -121,6 +121,11 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
   const startTimer = (minutes, label) => setTimers(ts => [...ts, { id: Date.now(), label, endsAt: Date.now() + minutes * 60000, done: false }]);
   // Hands-free means eyes-free too: moving to a step always reads it out.
   const goTo = n => { const k = Math.max(0, Math.min(steps.length - 1, n)); setI(k); if (reading) say(stepLine(k)); };
+  // The new step slides in from the side it comes from; a swipe across the step moves to the next or the one before.
+  const shown = useRef(i);
+  const way = i < shown.current ? 'back' : 'next';
+  useEffect(() => { shown.current = i; }, [i]);
+  const swipe = useRef(null);
   const running = timers.filter(tm => !tm.done);
   // 🔔 Whistles: every step can count them; a cooker step (or one where the cook asked) shows the counter.
   const targetOf = k => targets[k] ?? steps[k].whistles ?? whistlesInText(steps[k]) ?? 3;
@@ -392,8 +397,17 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
         </button>
       )}
 
-      <div className="step-num">{t('Step {n} of {of}', { n: i + 1, of: steps.length })}</div>
-      <p className="step-text" aria-live="polite">{tText(step.text)}</p>
+      <div className="step-swipe" onTouchStart={e => { const p = e.touches[0]; swipe.current = e.touches.length === 1 ? [p.clientX, p.clientY] : null; }}
+        onTouchEnd={e => {
+          const from = swipe.current, p = e.changedTouches[0];
+          swipe.current = null;
+          if (!from) return;
+          const dx = p.clientX - from[0], dy = p.clientY - from[1];
+          if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && (dx < 0 ? !last : i > 0)) goTo(dx < 0 ? i + 1 : i - 1);
+        }}>
+        <div className="step-num">{t('Step {n} of {of}', { n: i + 1, of: steps.length })}</div>
+        <p className="step-text" aria-live="polite"><span key={i} className={'step-in ' + way}>{tText(step.text)}</span></p>
+      </div>
 
       {step.minutes && (
         <button className="btn timer-btn" onClick={() => startTimer(step.minutes, t('Step {n}', { n: i + 1 }))}>{t('⏱ Start {minutes}-minute timer', { minutes: step.minutes })}</button>
@@ -489,12 +503,10 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
       </div>
 
       {showBachao && (
-        <div className="sheet" role="dialog" aria-label={t("Bachao: kitchen rescue")}>
-          <div className="sheet-inner">
-            <div className="row between"><h3>{t("What went wrong?")}</h3><button className="icon-btn" onClick={() => setShowBachao(false)} aria-label={t("Close")}>✕</button></div>
-            <BachaoList />
-          </div>
-        </div>
+        <Sheet label={t("Bachao: kitchen rescue")} onClose={() => setShowBachao(false)}>{close => (<>
+          <div className="row between"><h3>{t("What went wrong?")}</h3><button className="icon-btn" onClick={close} aria-label={t("Close")}>✕</button></div>
+          <BachaoList />
+        </>)}</Sheet>
       )}
     </div>
   );

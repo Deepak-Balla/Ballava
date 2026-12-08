@@ -1,9 +1,10 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { useSoon, daysLeft, defaultExpiry, dayKey, addDays, SLOTS, SLOT_LABEL } from '../catalog.js';
 import { go, useBrain } from '../lib.js';
 import { t, tb } from '../i18n.js';
 import { FastPicker, FastToggle, fastingText, whoFasts } from '../fasting.jsx';
 import { DietDot, DishPhoto, ingName, expiryLabel, Thinking, SaveButton, kcalOf } from '../ui.jsx';
+import { useFlip } from '../motion.js';
 
 const FILTERS = [
   ['veg', 'Veg only'], ['quick', 'Under 20 min'], ['light', 'Light (≤400 kcal)'], ['protein', 'Protein-rich'], ['leftover', 'Leftover magic'],
@@ -28,7 +29,7 @@ export function DishCard({ r, isSaved, toggleSave }) {
     : t("Need {items}", { items: r.majorMissing.map(o => ingName(o[0])).join(', ') });
   const kcal = kcalOf(recipe);
   return (
-    <div className="dish-wrap">
+    <div className="dish-wrap" data-flip={recipe.id}>
       <button className="dish-card" onClick={() => go('recipe/' + recipe.id)}>
         <DishPhoto recipe={recipe}>
           <div className="dish-ring" style={{ '--p': Math.round(r.coverage * 100) }} aria-hidden="true">
@@ -129,6 +130,8 @@ export default function Home(ctx) {
   const eveningNudge = new Date().getHours() >= 18 && !log.some(e => e.date === today);
   const soon = useSoon(pantry);
   const saved = history.reduce((n, h) => n + (h.saved?.length || 0), 0);
+  const cookNow = useRef(null);
+  useFlip(cookNow); // a filter chip moves the dishes to their new places
 
   if (!pantry.length) {
     return (
@@ -199,7 +202,7 @@ export default function Home(ctx) {
       </div>
       {members.length > 0 && <p className="muted small">{t('Showing dishes that suit everyone in your family ({names}).', { names: members.map(m => m.name).join(', ') })}</p>}
 
-      <Thinking state={brain}>{t("Finding dishes for you…")}</Thinking>
+      <Thinking state={brain} skeleton={3} kind="dish">{t("Finding dishes for you…")}</Thinking>
       {fast && (
         <section className="fast-today">
           <h3 className="section-title">{fast.all ? t('🪔 Fasting dishes') : t('🪔 Fasting dishes for {who}', { who: whoFasts(fast) })} <span className="count">{vrat.length}</span></h3>
@@ -210,7 +213,7 @@ export default function Home(ctx) {
       )}
       {!fast?.all && <><h3 className="section-title">{t('Cook now')} <span className="count">{ready.length}</span></h3>
       {brain.data && ready.length === 0 && <p className="muted">{t("Nothing complete yet. Check \"Almost there\" below, or add more to your kitchen.")}</p>}
-      <div className="dish-list">{ready.slice(0, 12).map(r => <DishCard key={r.recipe.id} r={r} isSaved={isSaved} toggleSave={toggleSave} />)}</div></>}
+      <div className="dish-list" ref={cookNow}>{ready.slice(0, 12).map(r => <DishCard key={r.recipe.id} r={r} isSaved={isSaved} toggleSave={toggleSave} />)}</div></>}
 
       <SavedRow savedDishes={fast?.all ? savedDishes.filter(s => findRecipe(s.id)?.tags?.includes('vrat')) : savedDishes} findRecipe={findRecipe} log={log} isSaved={isSaved} toggleSave={toggleSave} />
 
