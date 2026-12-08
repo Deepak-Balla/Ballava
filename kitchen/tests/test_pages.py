@@ -21,5 +21,10 @@ def test_privacy_policy_page(client, settings, monkeypatch):
     assert 'Open-Meteo' not in html  # weather is off on this server
     assert "the menu travels inside the link itself" in html
     settings.WEATHER_URL = 'https://api.open-meteo.com/v1/forecast'
-    html = client.get('/privacy').content.decode()
-    assert "Open-Meteo: the weather for the city you pick" in html and 'Your exact location is never sent' in html
+    text = ' '.join(client.get('/privacy').content.decode().split())
+    assert "Open-Meteo: the weather for the city you pick" in text and 'Your exact location is never sent' in text
+    assert 'names this app' not in text
+    settings.WEATHER_URL = 'https://api.met.no/weatherapi/locationforecast/2.0/compact'  # the default
+    text = ' '.join(client.get('/privacy').content.decode().split())
+    assert 'MET Norway (the Norwegian Meteorological Institute): the weather for the city you pick' in text
+    assert 'each request also names this app and how to reach the people who run it' in text and 'Open-Meteo' not in text

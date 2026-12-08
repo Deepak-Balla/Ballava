@@ -201,10 +201,14 @@ VAPID_SUBJECT = os.environ.get('VAPID_SUBJECT', '').strip()
 REMINDER_HOUR = int(os.environ.get('REMINDER_HOUR', '9'))
 CRON_SECRET = '' if TESTING else os.environ.get('CRON_SECRET', '').strip()
 # Weather picks (kitchen/weather.py): a family that picks its city in Settings gets pakodas on a rainy day and coolers on
-# a hot one. The server asks Open-Meteo for that city's forecast (only the city's map position is sent) and keeps it for a
-# few hours. Open-Meteo's free service is for non-commercial use; WEATHER_URL can point at a paid plan. Empty or off = no weather.
-WEATHER_URL = '' if TESTING else os.environ.get('WEATHER_URL', 'https://api.open-meteo.com/v1/forecast').strip()
+# a hot one. The server asks a weather service for that city's forecast (only the city's map position is sent) and keeps
+# it for a few hours. By default MET Norway (api.met.no): free, businesses included, and it limits each app, not each
+# shared server address. Its terms ask every request to name the app and a contact: WEATHER_CONTACT (an email or web
+# address), or else this site's own address (PUBLIC_URL). WEATHER_URL can point at Open-Meteo instead
+# (https://api.open-meteo.com/v1/forecast, or a paid plan's address with its key). Empty or off = no weather.
+WEATHER_URL = '' if TESTING else os.environ.get('WEATHER_URL', 'https://api.met.no/weatherapi/locationforecast/2.0/compact').strip()
 if WEATHER_URL.lower() in ('0', 'off', 'no', 'false'):
     WEATHER_URL = ''
+WEATHER_CONTACT = os.environ.get('WEATHER_CONTACT', '').strip()
 # Phone sign-in: OTP_DEV_MODE=1 shows the code on screen (your own computer only), or set the TWILIO_* values.
 OTP_DEV_MODE = env_flag('OTP_DEV_MODE') and DEBUG

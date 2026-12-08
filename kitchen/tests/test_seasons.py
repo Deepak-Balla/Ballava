@@ -88,6 +88,67 @@ def test_odd_answers_from_the_weather_service_are_skipped():
     assert weather._parse(None) == {}
     assert weather._parse({'daily': {'time': ['2026-07-15', 'bad', '2026-07-17'], 'temperature_2m_max': [30, 31, None],
                                      'temperature_2m_min': [20, 21, 22]}}) == {'2026-07-15': {'max': 30, 'min': 20, 'rain': 0, 'chance': 0, 'code': 0}}
+    assert weather._parse_met(None) == {} and weather._parse_met({'properties': {'timeseries': 'odd'}}) == {}
+    assert weather._parse_met({'properties': {'timeseries': [{'time': 'bad'}, {'data': {}}, {'time': '2026-07-15T06:00:00Z', 'data': 'odd'}]}}) == {}
+
+
+# ------------------------------------------------------------------ MET Norway, the default weather service
+MET = 'https://api.met.no/weatherapi/locationforecast/2.0/compact'
+
+
+def met_norway(steps):
+    """MET Norway's compact answer, for steps of (UTC time, temperature, rain in mm over the period, symbol, period hours)."""
+    return {'type': 'Feature', 'properties': {'meta': {'units': {'air_temperature': 'celsius', 'precipitation_amount': 'mm'}},
+            'timeseries': [{'time': when, 'data': {'instant': {'details': {'air_temperature': temp}},
+                                                   f'next_{hours}_hours': {'summary': {'symbol_code': symbol}, 'details': {'precipitation_amount': rain}}}}
+                           for when, temp, rain, symbol, hours in steps]}}
+
+
+MET_STEPS = [  # India is 5:30 ahead of UTC: 18:30 UTC is midnight
+    ('2026-07-14T17:00:00Z', 27.0, 0.0, 'cloudy', 1),                 # 22:30 on the 14th
+    ('2026-07-14T18:00:00Z', 26.0, 0.5, 'lightrain', 1),              # 23:30 on the 14th
+    ('2026-07-14T19:00:00Z', 25.4, 2.0, 'rain', 1),                   # 00:30 on the 15th
+    ('2026-07-15T06:00:00Z', 29.2, 3.5, 'heavyrainandthunder', 1),
+    ('2026-07-15T07:00:00Z', 28.6, 0.0, 'partlycloudy_day', 1),
+    ('2026-07-15T08:00:00Z', 28.0, 6.0, 'rainshowers_day', 6),        # 6 hours of rain...
+    ('2026-07-15T09:00:00Z', 27.5, 1.0, 'lightrain', 1),              # ...that already include this hour's
+    ('2026-07-15T18:00:00Z', 26.0, 1.0, 'cloudy', 6),                 # every 6 hours from here
+    ('2026-07-16T00:00:00Z', 24.0, 0.0, 'fair_day', 6),
+    ('2026-07-16T06:00:00Z', 33.0, 0.0, 'clearsky_day', 6),
+]
+
+
+def test_met_norways_forecast_becomes_indian_days():
+    assert weather._parse_met(met_norway(MET_STEPS)) == {
+        '2026-07-14': {'max': 27, 'min': 26, 'rain': 0.5, 'chance': 0, 'code': 61},
+        '2026-07-15': {'max': 29, 'min': 25, 'rain': 12.5, 'chance': 0, 'code': 95},  # thunder is the day's weather
+        '2026-07-16': {'max': 33, 'min': 24, 'rain': 0.0, 'chance': 0, 'code': 1}}
+    day = seasons.mood('2026-07-15', {'months': True, 'forecast': weather._parse_met(met_norway(MET_STEPS)), 'city': 'pune'})
+    assert day['rainy'] and seasons.describe(day) == {'icon': '🌧️', 'text': 'Rain likely · 25–29°C', 'kind': 'rainy'}
+    codes = {s: weather._symbol_code(s) for s in ('heavyrainshowers_night', 'lightrainshowers_day', 'rainshowers_polartwilight', 'heavyrain',
+                                                  'lightsleet', 'lightssleetshowersandthunder_day', 'partlycloudy_day', 'cloudy', 'fog', 'odd')}
+    assert codes == {'heavyrainshowers_night': 82, 'lightrainshowers_day': 80, 'rainshowers_polartwilight': 81, 'heavyrain': 65,
+                     'lightsleet': 66, 'lightssleetshowersandthunder_day': 95, 'partlycloudy_day': 2, 'cloudy': 3, 'fog': 45, 'odd': None}
+
+
+def test_met_norway_is_asked_with_the_app_and_a_contact_as_its_terms_ask(settings, monkeypatch):
+    settings.WEATHER_URL, settings.PUBLIC_URL, settings.WEATHER_CONTACT = MET, 'https://family-kitchen.example', ''
+    monkeypatch.setattr(weather, '_kept', {})
+    asked = []
+    monkeypatch.setattr(weather, '_get', lambda url: asked.append(url) or met_norway(MET_STEPS))
+    assert weather.forecast('hyderabad')['2026-07-15']['rain'] == 12.5
+    assert asked == [MET + '?lat=17.39&lon=78.49'], 'only the city, as MET asks (no more than 4 decimals)'
+    assert weather.user_agent() == 'Ballava/1.0 https://family-kitchen.example', "the site's own address, by default"
+    settings.WEATHER_CONTACT = 'kitchen-team@family-kitchen.example'
+    assert weather.user_agent() == 'Ballava/1.0 kitchen-team@family-kitchen.example'
+    assert weather.credit()['name'] == 'MET Norway' and weather.service() == 'met'
+    monkeypatch.setattr(weather, '_get', lambda url: asked.append(url) or {'properties': {'timeseries': [{'time': '2026-07-15T06:00:00Z', 'data': {'instant': []}}]}})
+    assert weather.forecast('pune') == {}, 'an answer in a shape we do not know: no weather, and no error page'
+    settings.WEATHER_CONTACT = settings.PUBLIC_URL = ''
+    weather._kept.clear()
+    assert weather.user_agent() is None and weather.forecast('pune') == {} and len(asked) == 2, 'no contact: MET is not asked'
+    settings.WEATHER_URL = 'https://api.open-meteo.com/v1/forecast'
+    assert weather.service() == 'open-meteo' and weather.user_agent() == weather.PLAIN_AGENT, 'Open-Meteo needs nothing about the site'
 
 
 # ------------------------------------------------------------------ the season and the day
@@ -184,10 +245,13 @@ def test_seasonal_picks_and_the_weather_reach_the_screens(api, forecast):
 
 @pytest.mark.django_db
 def test_the_city_list_comes_with_the_catalog_only_when_weather_is_on(api, settings):
-    assert api.get_json('catalog')[1]['cities'] == []
-    settings.WEATHER_URL = 'https://api.open-meteo.com/v1/forecast'
+    assert api.get_json('catalog')[1]['cities'] == [] and api.get_json('catalog')[1]['weatherCredit'] is None
+    settings.WEATHER_URL = MET
     from kitchen import catalog
     assert ['hyderabad', 'Hyderabad', 17.39, 78.49] in catalog.public_catalog()['cities'], 'with the map position, for Use my location'
+    assert catalog.public_catalog()['weatherCredit'] == {'name': 'MET Norway', 'text': 'Weather data from MET Norway', 'url': 'https://www.met.no/en'}
+    settings.WEATHER_URL = 'https://api.open-meteo.com/v1/forecast'
+    assert catalog.public_catalog()['weatherCredit']['text'] == 'Weather data by Open-Meteo.com', 'the screens thank whoever gave the weather'
 
 
 # ------------------------------------------------------------------ the weekly report

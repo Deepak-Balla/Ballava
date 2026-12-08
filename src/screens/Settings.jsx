@@ -133,7 +133,7 @@ function LocateMe({ cities, onCity }) {
 }
 
 function SeasonSettings({ prefs, set }) {
-  const cities = getCatalog().cities || [];
+  const { cities = [], weatherCredit: credit } = getCatalog();
   const on = prefs.seasonal !== false;
   return (
     <section className="card">
@@ -150,9 +150,9 @@ function SeasonSettings({ prefs, set }) {
             </select>
             <LocateMe cities={cities} onCity={id => set('city', id)} />
           </div>
-          <span className="muted small">{t("Ballava's server asks Open-Meteo for this city's weather. It sends only the city, nothing about you.")}{' '}
+          <span className="muted small">{t("Ballava's server asks a weather service for this city's weather. It sends only the city, nothing about you.")}{' '}
             {t("If you use your location, it stays on your device: only the city is saved.")}{' '}
-            <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{t("Weather data by Open-Meteo.com")}</a></span>
+            {credit && <a href={credit.url} target="_blank" rel="noreferrer">{t(credit.text)}</a>}</span>
         </div>
       )}
     </section>

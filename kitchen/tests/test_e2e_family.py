@@ -183,7 +183,7 @@ def test_rain_in_your_city_brings_pakodas_and_the_week_gets_a_report(page, site,
     from kitchen import weather
     today = timezone.localdate()
     rainy_week = [f'{today + timedelta(days=d):%Y-%m-%d}' for d in range(-1, 8)]
-    monkeypatch.setattr(settings_module, 'WEATHER_URL', 'https://weather.test/v1/forecast')
+    monkeypatch.setattr(settings_module, 'WEATHER_URL', 'https://api.open-meteo.com/v1/forecast')  # answered by open_meteo() below
     monkeypatch.setattr(weather, '_kept', {})
     monkeypatch.setattr(weather, '_get', lambda url: open_meteo(rainy_week))
     page.goto(site + '#/settings')

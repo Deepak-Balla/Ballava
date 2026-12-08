@@ -127,8 +127,10 @@ a { color: var(--accent); text-underline-offset: 3px; }
           {% if phone %}<li>Twilio: sends sign-in codes by SMS</li>{% endif %}
           {% if photo_search %}<li>Wikimedia Commons and Openverse: to find a photo of a dish that isn't in the recipe book, our server
             sends them the dish's name (like "bhel puri"), and nothing about you</li>{% endif %}
-          {% if weather %}<li>Open-Meteo: the weather for the city you pick in Settings (for rainy-day and hot-day dishes). Our server sends
-            only that city's position on the map, and nothing about you</li>{% endif %}
+          {% if weather %}<li>{{ weather.name }}{% if weather_met %} (the Norwegian Meteorological Institute){% endif %}: the weather for
+            the city you pick in Settings (for rainy-day and hot-day dishes). Our server sends only that city's position on the map, and
+            nothing about you{% if weather_met %}. As its terms ask, each request also names this app and how to reach the people who run
+            it{% endif %}</li>{% endif %}
         </ul>
       </li>
       {% if push %}<li><b>Your browser's push service, if you turn on phone alerts.</b> Alerts reach your phone through the company that

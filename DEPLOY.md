@@ -90,7 +90,7 @@ A short daily message on the family's phones: food about to go off, staples runn
 
 ## 8. Weather picks (nothing to do)
 
-Families who pick their city in **Settings → 🌦️ Season and weather** get pakodas on rainy days and coolers on hot ones. The weather comes from [Open-Meteo](https://open-meteo.com), with no key or account. Its free service is for non-commercial use: if you run Ballava as a business, take one of its paid plans and add `WEATHER_URL` in Render's **Environment** as `https://customer-api.open-meteo.com/v1/forecast?apikey=` followed by your key. To turn the weather off, add `WEATHER_URL` with the value `off`. More in the README, "Seasonal and weather picks".
+Families who pick their city in **Settings → 🌦️ Season and weather** get pakodas on rainy days and coolers on hot ones. The weather comes from [MET Norway](https://api.met.no), free (businesses included), with no key or account. Its terms ask each request to name the app and a contact, so Ballava sends your site's address, which Render fills in. To give an email instead, add `WEATHER_CONTACT` in Render's **Environment**. To turn the weather off, add `WEATHER_URL` with the value `off`. No weather showing? Render's **Logs** have a line starting "Weather for" with the reason. More in the README, "Seasonal and weather picks".
 
 ## What free doesn't include
 

@@ -5,10 +5,10 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
-from . import ai, security, webphotos
+from . import ai, security, weather, webphotos
 from .models import RecipePhoto, WebPhoto
 
-PRIVACY_UPDATED = '5 December 2026'
+PRIVACY_UPDATED = '7 December 2026'
 
 
 def privacy(request):
@@ -17,7 +17,8 @@ def privacy(request):
         'updated': PRIVACY_UPDATED, 'retention': settings.DATA_RETENTION_DAYS,
         'owner': settings.SITE_OWNER, 'contact': settings.PRIVACY_CONTACT,
         'ai_name': ai.provider_label() if ai.ai_key() else '', 'supabase': bool(settings.SUPABASE_AUTH_URL), 'phone': security.twilio_ready(),
-        'photo_search': settings.DISH_PHOTO_SEARCH, 'push': bool(settings.VAPID_PRIVATE_KEY), 'weather': bool(settings.WEATHER_URL),
+        'photo_search': settings.DISH_PHOTO_SEARCH, 'push': bool(settings.VAPID_PRIVATE_KEY), 'weather': weather.credit(),
+        'weather_met': weather.service() == 'met',
     })
 
 

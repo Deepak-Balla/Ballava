@@ -48,6 +48,7 @@ def public_catalog():
         'photos': photos.versions(), 'builtInPhotos': photos.built_in_versions(),
         'goals': GOALS, 'ageGroups': AGE_GROUPS,
         'cities': weather.city_list() if settings.WEATHER_URL else [],  # Settings -> Season and weather
+        'weatherCredit': weather.credit(),  # who to thank for the weather: MET Norway or Open-Meteo
     }
 
 

@@ -29,7 +29,9 @@ export function SeasonCard({ ctx }) {
           ))}
         </div>
       )}
-      {data.weather && <p className="muted small"><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{t("Weather data by Open-Meteo.com")}</a></p>}
+      {data.weather && ctx.catalog.weatherCredit && (
+        <p className="muted small"><a href={ctx.catalog.weatherCredit.url} target="_blank" rel="noreferrer">{t(ctx.catalog.weatherCredit.text)}</a></p>
+      )}
     </section>
   );
 }
