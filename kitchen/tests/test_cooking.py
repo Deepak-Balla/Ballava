@@ -68,7 +68,7 @@ def test_hands_free_without_ai_says_it_did_not_understand(api):
 def test_hands_free_asks_the_ai_with_the_recipe_and_step(api, gemini):
     fake = gemini(text=json.dumps({'say': 'Yes, ghee works well here and adds flavour.', 'action': None}))
     data = voice(api, 'can I use ghee instead of oil', step=2, elapsed=130, timers=[{'label': 'Tadka', 'left': 45}])
-    assert data == {'say': 'Yes, ghee works well here and adds flavour.', 'action': None, 'source': 'ai'}
+    assert data == {'say': 'Yes, ghee works well here and adds flavour.', 'action': None, 'actions': [], 'offer': None, 'source': 'ai'}
     told = fake.calls[0]['config'].system_instruction
     assert '>> Step 3:' in told and 'Dal Tadka' in told and 'about 2 minutes' in told and 'Tadka: 0.8 min left' in told
     assert 'can I use ghee' in fake.calls[0]['contents'][0]
@@ -82,10 +82,46 @@ def test_hands_free_asks_the_ai_with_the_recipe_and_step(api, gemini):
     ({'type': 'delete_account'}, None),
     ('next', None),
     ({'type': 'next'}, {'type': 'next'}),
+    ({'type': 'whistle_target', 'count': 4}, {'type': 'whistle_target', 'count': 4}),
+    ({'type': 'whistle_target', 'count': 99}, None),
+    ({'type': 'listen_whistles'}, {'type': 'listen_whistles'}),
 ])
 def test_the_ai_can_only_ask_for_safe_actions(api, gemini, action, expected):
     gemini(text=json.dumps({'say': 'Done.', 'action': action}))
     assert voice(api, 'chef please do it')['action'] == expected
+
+
+def test_hands_free_follows_the_conversation(api, gemini):
+    """What was said just before goes to the AI, so "and how much of it?" makes sense."""
+    fake = gemini(text='{"say": "Half a teaspoon.", "actions": []}')
+    history = [{'who': 'you', 'text': 'when does the jeera go in'}, {'who': 'chef', 'text': 'Jeera goes in at step 3, in the tadka.'},
+               'junk', {'who': 'you'}, {'who': 'you', 'text': 'x' * 900}]
+    assert voice(api, 'and how much of it', history=history)['say'] == 'Half a teaspoon.'
+    told = fake.calls[0]['config'].system_instruction
+    assert 'CONVERSATION SO FAR (oldest first):\nCook: when does the jeera go in\nYou: Jeera goes in at step 3, in the tadka.\nCook: xxx' in told
+    assert 'x' * 301 not in told, 'each line is kept short'
+    assert 'did not call you by name' not in told
+
+
+def test_the_ai_can_do_several_things_and_offer_one_more(api, gemini):
+    gemini(text=json.dumps({'say': 'Golden is perfect. On to the tomatoes. Shall I start a 3 minute timer?',
+                            'actions': [{'type': 'next'}, {'type': 'delete_account'}, {'type': 'timer', 'seconds': 0}],
+                            'offer': {'type': 'timer', 'seconds': 180, 'label': 'Tomatoes'}}))
+    data = voice(api, 'the onions are golden now', maybe=True)
+    assert data['actions'] == [{'type': 'next'}] and data['action'] == {'type': 'next'}, 'only what the app can do, in order'
+    assert data['offer'] == {'type': 'timer', 'seconds': 180, 'label': 'Tomatoes'}
+    gemini(text=json.dumps({'say': '', 'actions': [], 'offer': {'type': 'next'}}))
+    assert voice(api, 'hmm')['ignore'] is True, 'an offer needs a question to go with it'
+
+
+def test_what_may_not_be_for_us_goes_only_to_the_ai(api, gemini):
+    """Said without "Chef" and not as a question ("the gas is on high"): the built-in answers are for questions, so it's the
+    AI's to judge, told that it may not be for it. Without the AI, it's left alone (never "Sorry, I didn't catch that")."""
+    assert voice(api, 'the gas is on high', maybe=True) == {'ignore': True, 'say': '', 'action': None, 'source': 'none'}
+    assert voice(api, "what's next")['source'] == 'builtin', 'a question is still answered from the recipe'
+    fake = gemini(text='{"say": "Turn it down to medium so the onions do not burn.", "actions": []}')
+    assert voice(api, 'the gas is on high', maybe=True)['say'].startswith('Turn it down')
+    assert 'did not call you by name' in fake.calls[0]['config'].system_instruction
 
 
 def test_talk_that_is_not_for_us_is_ignored(api, gemini):
@@ -120,7 +156,7 @@ def test_hands_free_answers_in_the_voice_language_even_when_the_screen_is_in_eng
 def test_in_a_language_the_app_has_no_words_for_the_ai_answers_in_it(api, gemini):
     fake = gemini(text=json.dumps({'say': 'ಮುಕ್ಕಾಲು ಕಪ್ ತೊಗರಿ ಬೇಳೆ.', 'action': None}))
     data = voice(api, 'how much dal', voiceLang='kn')
-    assert data == {'say': 'ಮುಕ್ಕಾಲು ಕಪ್ ತೊಗರಿ ಬೇಳೆ.', 'action': None, 'source': 'ai'}
+    assert data == {'say': 'ಮುಕ್ಕಾಲು ಕಪ್ ತೊಗರಿ ಬೇಳೆ.', 'action': None, 'actions': [], 'offer': None, 'source': 'ai'}
     assert 'read aloud in Kannada' in fake.calls[0]['config'].system_instruction
 
 

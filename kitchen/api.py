@@ -1370,7 +1370,9 @@ def _read_aloud_in(body):
 def cook_voice(request, body):
     """Hands-free mode, for what the phone didn't understand by itself. Body: {text, recipeId (or recipe, for an AI recipe),
     step, elapsed, timers, whistles, voiceLang}. Returns {say, action, source}, or {ignore: true} when the words weren't meant
-    for us. Built-in answers come first; the AI when it's on; otherwise a friendly "didn't get that"."""
+    for us. Built-in answers come first; the AI when it's on; otherwise a friendly "didn't get that". Also, optionally: history (what
+    the cook and Chef said just before, [{who: 'you' or 'chef', text}]) and maybe (true: not said as a question or a request, so it
+    may not be for us: only the AI can tell, and without it, it's left alone)."""
     text = str(body.get('text') or '').strip()[:300]
     if not text:
         raise ApiError(400, 'Nothing was heard.')
@@ -1378,10 +1380,14 @@ def cook_voice(request, body):
     i = cooking.step_index(body, recipe)
     with _read_aloud_in(body) as other_language:
         # The built-in answers speak the app's languages only: in another one, the AI answers when it's on.
-        reply = None if other_language and ai.ai_key() else cooking.builtin_reply(text, recipe, i)
+        maybe = body.get('maybe') is True
+        # The built-in answers are for questions ("the gas is on" isn't asking about the heat).
+        reply = None if maybe or (other_language and ai.ai_key()) else cooking.builtin_reply(text, recipe, i)
         if reply:
             return {**reply, 'source': 'builtin'}
         if not ai.ai_key():
+            if maybe:
+                return {'ignore': True, 'say': '', 'action': None, 'source': 'none'}
             return {'say': i18n.t(cooking.NOT_UNDERSTOOD), 'action': None, 'source': 'none'}
         try:
             _ai_allowed(request)

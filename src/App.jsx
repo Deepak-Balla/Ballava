@@ -36,7 +36,6 @@ const isGuest = () => { try { return localStorage.getItem('ballava.guest') === '
 // when some are signed in on this browser: they're listed there, one tap away.
 const onSignInPage = () => /^#\/login\b/.test(location.hash);
 if (onSignInPage()) pinAccount(NONE);
-const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 const typing = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
 
 // The soft highlight behind the open tab, gliding to whichever tab you tap (in the sidebar on a computer, it slides up
@@ -406,7 +405,6 @@ export default function App() {
               aria-label={t("Ballava Chef")} aria-expanded={chatOpen}>
               <span className="ai-orb" aria-hidden="true">{icon}</span>
               <span>{label}</span>
-              <kbd className="nav-kbd" aria-hidden="true">{MAC ? '⌘K' : 'Ctrl K'}</kbd>
             </button>
           ) : (
             <button key={id} className={active(id) && !chatOpen ? 'active' : ''} onClick={() => {

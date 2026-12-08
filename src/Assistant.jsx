@@ -278,6 +278,14 @@ export default function Assistant({ screen, param, onClose, ctx }) {
   const end = useRef(null);
   const recipe = ['recipe', 'cook'].includes(screen) ? findRecipe(param) : null;
   const ai = !!aiStatus.ai;
+  // "Online" only while the phone really is: Chef can't be reached without the internet.
+  const [online, setOnline] = useState(() => navigator.onLine !== false);
+  useEffect(() => {
+    const check = () => setOnline(navigator.onLine !== false);
+    window.addEventListener('online', check);
+    window.addEventListener('offline', check);
+    return () => { window.removeEventListener('online', check); window.removeEventListener('offline', check); };
+  }, []);
 
   useEffect(() => { end.current?.scrollIntoView?.({ block: 'end' }); }, [messages, busy, showChats]);
   useEffect(() => { ctx.refreshAi?.(); }, []); // the AI may have been switched on (or the server restarted) since the page opened
@@ -328,7 +336,7 @@ export default function Assistant({ screen, param, onClose, ctx }) {
           <span className="assistant-mark" aria-hidden="true">🧑‍🍳</span>
           <div className="assistant-title">
             <b>{t("Ballava Chef")}</b>
-            <span className={'ai-status ' + (ai ? 'on' : 'off')}>{ai ? t('Connected to {provider}', { provider: aiStatus.provider || 'AI' }) : t("AI is off · quick answers")}</span>
+            <span className={'ai-status ' + (ai && online ? 'on' : 'off')}>{!online ? t("Offline") : ai ? t("Online") : t("AI is off · quick answers")}</span>
           </div>
           <button className={'icon-btn sm head-btn' + (showChats ? " on" : '')} onClick={() => setShowChats(v => !v)} aria-label={t("Your chats ({count})", { count: chats.list.length })} aria-pressed={showChats} title={t("Your chats")}>🕘</button>
           <button className="icon-btn sm head-btn" onClick={() => { chats.startNew(); setShowChats(false); stopSpeaking(); }} aria-label={t("New chat")} title={t("New chat")}>＋</button>

@@ -1,14 +1,19 @@
 import { t } from './i18n.js';
-// Hands-free cooking: what the cook says, turned into something to do.
-// The everyday commands are understood right here, instantly, in English, Hinglish, Hindi, Telugu and Tamil. With the app in
+// Hands-free cooking: what the cook says, turned into something to do. It's a conversation with Chef, in your own words:
+// - The everyday things, said briefly ("next", "timer 5 minutes", "go to step 4"), are understood right here, instantly.
+// - Anything longer, several things at once, questions, and what the cook just tells Chef ("the onions are golden") go to
+//   the server, which follows the conversation (with the AI, when it's on).
+// - Chef offers what a step needs ("Shall I start a timer for 5 minutes?"), and a plain yes or no answers it (answerTo).
+// The phone understands English, Hinglish, Hindi, Telugu and Tamil. With the app in
 // Hindi, Telugu or Tamil the phone listens in that language, and speech recognition writes what it hears in that script,
 // English words included ('नेक्स्ट', 'టైమర్', 'ஸ்டெப்'), so those are understood too. Anything else that sounds meant for us
 // ("how much dal?", "नमक कितना डालूं?", "నెయ్యి బదులు నూనె వాడొచ్చా?", "chef, skip to the tadka") goes to Python
 // (kitchen/cooking.py), which answers from the recipe, or asks the AI when it's switched on. Talk that isn't for us is left alone.
 //
 // understand() returns { action, say, label } (or null). Actions are the same ones the server may send back:
-//   next, back, goto {step}, repeat, timer {seconds, label}, stop_timers, whistle, finish, check
-// plus a few that only the phone does: time_left, whistle_count, listen_whistles, quiet, slower, faster, help.
+//   next, back, goto {step}, repeat, timer {seconds, label}, stop_timers, whistle, whistle_target {count}, listen_whistles,
+//   finish, check, quiet, slower, faster
+// plus a few that only the phone does: time_left, whistle_count, help.
 
 const NUMBER = {
   a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
@@ -96,6 +101,22 @@ const YES_NO = /(?:చ్చా|ందా|ాలా|ారా|ానా|லா�
 const REQUEST = /^(tell|give|set|start|make|add|skip|show|read|remind|go|take|turn|batao|bata|bolo|please|i need|i want|help me)\b/;
 const REQUEST_ANYWHERE = anyOf('बताओ|बताइए|बता दो|बोलो|दिखाओ|लगाओ|लगा दो|करो|कीजिए|कर दो|चाहिए|सकते|सकती|सकता|डालूं|डालूँ|डालें',
   `చెప్ప${X}|చూపించ${X}|పెట్ట${X}|కావాలి|వేయాలా|వాడొచ్చా`, `சொல்லு${X}|சொல்லுங்க${X}|காட்டு${X}|வையுங்க${X}|வேண்டும்|வேணும்|போடலாமா|போடணுமா`);
+
+// A short answer to what Chef just asked: "yes please", "haan kar do", "సరే", "no, not now", "வேண்டாம்".
+const YES = anyOf('yes|yeah|yep|yup|ya|sure|ok|okay|alright|all right|do it|go ahead|of course|why not|haan|han|haa|haanji|theek hai|thik hai|kar do|chalo',
+  'हां|हाँ|हा|हांजी|ठीक है|कर दो|करो|चलो|बिल्कुल|ओके|यस', 'అవును|ఔను|సరే|ఓకే|యస్|ఎస్|చేయి|చెయ్యి|పెట్టు|కానివ్వు|తప్పకుండా',
+  'ஆமா|ஆமாம்|சரி|ஓகே|எஸ்|பண்ணு|போடு|வை|கண்டிப்பா');
+const NO = anyOf('no|nope|nah|not now|not yet|later|leave it|skip it|nahi|nahin|na|mat', 'नहीं|नही|ना|नो|मत|अभी नहीं|रहने दो|बाद में',
+  'వద్దు|వొద్దు|లేదు|నో|ఇప్పుడు కాదు|అక్కర్లేదు', 'இல்ல|இல்லை|வேண்டாம்|வேணாம்|நோ|அப்புறம்');
+const POLITE = anyOf('please|thanks|thank you|ji|chef', 'जी|प्लीज|धन्यवाद|शुक्रिया', 'అండి|ప్లీజ్|థాంక్స్', 'ப்ளீஸ்|நன்றி');
+// More than one thing at once ("next, and start the timer"): the AI sorts that out, when it's on.
+const AND = anyOf('and|then|also|after that|plus', 'और|उसके बाद|साथ में', 'మరియు|ఆ తర్వాత|కూడా', 'அப்புறம்|பிறகு|மற்றும்|அப்பறம்');
+// Little words that say nothing about the cooking, for talksAbout.
+const COMMON = new Set(('the and are was with for this that then now your you its add put take keep cook let make into from over until till '
+  + 'about just some more less very too all can will would should does did have has had not yes okay please what how when').split(' ')
+  .concat('में है हैं और को की का के से पर तक फिर अब यह वह भी कर करें करो दें दो लें लो हो गया गई रहा रही'.split(' '))
+  .concat('మరియు లో ని ను కి కు తో ఇప్పుడు చేయండి వేయండి ఉంది'.split(' '))
+  .concat('மற்றும் இல் உடன் இப்போது சேர்க்கவும் போடவும் உள்ளது'.split(' ')));
 
 /** What speech recognition heard, written one way: small letters, plain digits, no nukta or invisible joiners. */
 export function tidy(heard) {
@@ -195,6 +216,32 @@ export function withoutOurVoice(heard, ours) {
   return { mine: mine.join(' '), share: mine.length / all.length, count: all.length };
 }
 
+/** "yes", "no", or null when it's more than a plain answer ("yes, and go to step 4" is a request of its own). */
+export function answerTo(heard) {
+  const said = tidy(heard);
+  if (!said || said.split(' ').length > 5) return null;
+  const left = re => said.replace(new RegExp(re.source, 'gu'), ' ').replace(new RegExp(POLITE.source, 'gu'), ' ').trim();
+  if (NO.test(said) && !left(NO)) return 'no';
+  if (YES.test(said) && !left(YES)) return 'yes';
+  return null;
+}
+
+/** Several things asked at once: "go to the next step and start a timer". ("One and a half minutes" is one thing.) */
+export const severalThings = heard => {
+  const said = tidy(heard).replace(/\band a half\b/g, '');
+  return said.split(' ').length >= 4 && AND.test(said);
+};
+
+/** Does what was said share a real word with `text` (this step, the ingredients)? "The onions are golden" is about a step that
+ * says "add the onion": probably meant for Chef, even without a question. */
+export function talksAbout(heard, text) {
+  const real = w => w.length >= 3 && !COMMON.has(w) && !/^\d+$/.test(w);
+  const theirs = wordsOf(heard).filter(real);
+  if (!theirs.length) return false;
+  const ours = wordsOf(text).filter(real);
+  return theirs.some(w => ours.some(o => sameWord(w, o)));
+}
+
 const isQuestion = said => QUESTION.test(said) || QUESTION_ANYWHERE.test(said) || YES_NO.test(said);
 
 // Is it worth asking the server? A question or a request, or anything said after "Chef".
@@ -251,5 +298,5 @@ export function understand(heard, s) {
   return null;
 }
 
-// One string, so it has one translation (each language names its own words for the commands).
-export const HELP = 'Say next, back, step 3, repeat, timer 5 minutes, stop timer, whistle, listen for whistles, is it done, slower, or done. Or just ask, like: how much dal, what is next, or what can I use instead of ghee.';
+// One string, so it has one translation. (No list of words to learn: say it however you like.)
+export const HELP = 'Just talk to me in your own words. I can move through the steps, read one again, set timers, count the cooker whistles, look at the pan with the camera, and answer anything about this recipe, like how much dal or what to use instead of ghee.';

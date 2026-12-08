@@ -105,8 +105,9 @@ def test_hands_free_knows_salt_water_and_the_heat(api):
         assert data['say'] == (WORDS[lang] if lang != 'en' else {}).get('Keep the heat low for this step.', 'Keep the heat low for this step.'), data
 
 
-def test_every_spoken_example_in_a_voice_prompt_is_understood():
-    """The help says 'say ఐదు నిమిషాల టైమర్': so that must work. Checked by running the phone's own code (src/handsfree.js) in Node."""
+def test_the_phone_understands_everyday_words_in_each_language():
+    """Said briefly, 'अगला', 'ఐదు నిమిషాల టైమర్' or 'விசில் எண்ணு' happen at once, on the phone. And a plain yes or no ('సరే', 'அப்புறம்')
+    answers what Chef just offered ("Shall I start a timer?"). Checked by running the phone's own code (src/handsfree.js) in Node."""
     import shutil
     import subprocess
     node = shutil.which('node')
@@ -120,19 +121,25 @@ def test_every_spoken_example_in_a_voice_prompt_is_understood():
                'முடிஞ்சுது', 'உதவி'],
     }
     expected = ['next', 'back', 'goto', 'repeat', 'timer', 'stop_timers', 'whistle', 'listen_whistles', 'check', 'slower', 'finish', 'help']
-    for lang, phrases in said.items():  # every one of them is what the help (or "didn't get that") says to say
-        prompts = WORDS[lang][HELP] + WORDS[lang][cooking.NOT_UNDERSTOOD]
-        assert [p for p in phrases if p not in prompts] == [], lang
-    script = ("import { understand } from './src/handsfree.js';"
+    replies = {'en': ['yes', 'yes please', 'okay chef', 'sure, go ahead', 'no', 'no thanks', 'not now', 'yes and go to step 4', 'next'],
+               'hi': ['हाँ', 'हाँ जी, कर दो', 'ठीक है', 'नहीं', 'अभी नहीं', 'नो', 'अगला'],
+               'te': ['సరే', 'అవును', 'ఓకే', 'వద్దు', 'ఇప్పుడు కాదు', 'నో', 'తరువాత'],
+               'ta': ['சரி', 'ஆமா', 'ஓகே', 'வேண்டாம்', 'இல்ல', 'நோ', 'அடுத்து']}
+    answers = {'en': ['yes', 'yes', 'yes', 'yes', 'no', 'no', 'no', None, None], 'hi': ['yes', 'yes', 'yes', 'no', 'no', 'no', None],
+               'te': ['yes', 'yes', 'yes', 'no', 'no', 'no', None], 'ta': ['yes', 'yes', 'yes', 'no', 'no', 'no', None]}
+    script = ("import { understand, answerTo } from './src/handsfree.js';"
               "const s = { i: 1, n: 6, step: { minutes: 5 }, last: false, timersRunning: true };"
-              "const said = JSON.parse(process.argv[1]);"
-              "console.log(JSON.stringify(Object.fromEntries(Object.entries(said).map(([l, ps]) => [l, ps.map(p => understand(p, s)?.action?.type || null)]))));")
-    out = subprocess.run([node, '--input-type=module', '-e', script, json.dumps(said, ensure_ascii=False)], cwd=ROOT, capture_output=True,
-                         text=True, encoding='utf-8', timeout=60)
+              "const [said, replies] = JSON.parse(process.argv[1]);"
+              "const each = (o, f) => Object.fromEntries(Object.entries(o).map(([l, ps]) => [l, ps.map(f)]));"
+              "console.log(JSON.stringify([each(said, p => understand(p, s)?.action?.type || null), each(replies, answerTo)]));")
+    out = subprocess.run([node, '--input-type=module', '-e', script, json.dumps([said, replies], ensure_ascii=False)], cwd=ROOT,
+                         capture_output=True, text=True, encoding='utf-8', timeout=60)
     assert out.returncode == 0, out.stderr
-    got = json.loads(out.stdout)
+    got, answered = json.loads(out.stdout)
     for lang in said:
         assert got[lang] == expected, (lang, list(zip(said[lang], got[lang])))
+    for lang in replies:
+        assert answered[lang] == answers[lang], (lang, list(zip(replies[lang], answered[lang])))
 
 
 @pytest.mark.django_db

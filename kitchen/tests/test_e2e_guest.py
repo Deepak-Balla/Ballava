@@ -85,6 +85,8 @@ def test_hands_free_cooking_by_voice(device, site):
     p.get_by_label(re.compile('Hands-free')).check()
     p.locator('.voice-status.listening').wait_for()
     p.wait_for_timeout(1400)  # let "Hands-free is on" finish
+    chef = lambda text: p.locator('.voice-talk .said.chef', has_text=text).last.wait_for()  # noqa: E731  (what Chef said, on screen)
+    assert 'Shall I listen for the whistles?' in p.evaluate('window.__spoken'), 'a cooker step: Chef offers to count the whistles'
 
     say = lambda text: p.evaluate('t => window.__say(t)', text)  # noqa: E731
     say('next')
@@ -99,11 +101,12 @@ def test_hands_free_cooking_by_voice(device, site):
     say('timer 2 minutes')
     p.locator('.timer', has_text='2 min').wait_for()
     say('whistle')
-    p.locator('.voice-heard', has_text='whistle +1').wait_for()
+    chef('Whistle 1 of 4.')
     say('done')
-    p.locator('.voice-heard', has_text='not yet').wait_for()
+    chef('There are 5 more steps to go.')
+    p.locator('.voice-talk .said.you', has_text='“done”').wait_for()  # the conversation, on screen
 
-    # Beyond the fixed words: steps by number, any length of timer, and questions answered from the recipe (no AI here).
+    # Steps by number, any length of timer, and questions answered from the recipe (no AI here).
     spoken = lambda: p.evaluate('window.__spoken')  # noqa: E731
     p.wait_for_timeout(1400)
     say('go to step 4')
@@ -113,23 +116,40 @@ def test_hands_free_cooking_by_voice(device, site):
     p.locator('.timer', has_text='1 min 30 s').wait_for()
     p.wait_for_timeout(1400)
     say('how much time is left')
-    p.locator('.voice-heard', has_text='time left').wait_for()
+    chef('seconds left.')
     assert re.fullmatch(r'2 min, 1 minute \d+ seconds\. 1 min 30 s, 1 minute \d+ seconds left\.', spoken()[-1]), spoken()[-1]
     p.wait_for_timeout(1400)
     say('stop the timers')
     expect(p.locator('.timer')).to_have_count(0)
     p.wait_for_timeout(1400)
     say('how much dal')
-    p.locator('.voice-answer', has_text='Use 3/4 cup toor dal').wait_for()
+    chef('Use 3/4 cup toor dal')
     assert spoken()[-1] == 'Use 3/4 cup toor dal or moong dal or masoor dal.'
     p.wait_for_timeout(1400)
     say('chef what comes next')
-    p.locator('.voice-answer', has_text='Next is step 5').wait_for()
+    chef('Next is step 5')
     expect(p.get_by_text('Step 4 of')).to_be_visible()  # a question about the next step doesn't move you there
     p.wait_for_timeout(1400)
     say('is it done')
-    p.locator('.voice-heard', has_text='camera check').wait_for()
+    chef('needs the AI')
     assert 'needs the AI' in spoken()[-1], 'no AI here, so it says so'
+
+    # Chef offers what a step needs, and a plain yes or no answers it.
+    p.wait_for_timeout(1400)
+    say('go to step 5')
+    p.get_by_text('Step 5 of').wait_for()
+    assert spoken()[-1] == 'Shall I start a timer for 5 minutes?', spoken()[-2:]
+    p.wait_for_timeout(1400)
+    say('no')
+    chef('Okay.')
+    expect(p.locator('.timer')).to_have_count(0)
+    p.wait_for_timeout(1400)
+    say('read it again')  # the step again, and the offer again
+    p.wait_for_function("() => window.__spoken.at(-1) === 'Shall I start a timer for 5 minutes?'")
+    p.wait_for_timeout(1400)
+    say('haan')
+    p.locator('.timer', has_text='Step 5').wait_for()
+    assert spoken()[-1] == 'Timer started for 5 minutes.'
     snap(p, '07b-hands-free')
     p.context.close()
 
@@ -159,10 +179,10 @@ def test_hands_free_in_telugu_hindi_and_tamil(device, site):
         p.get_by_role('button', name=button).click()
         p.goto(site + '#/recipe/dal_tadka')
         p.get_by_role('button', name=w['Start cooking']).click()
-        p.get_by_label(w['🎤 Hands-free: talk while you cook, like "next", "timer 5 minutes", "how much dal?" or "is it done?"']).check()
+        p.get_by_label(w['🎤 Hands-free: just talk to Chef while you cook']).check()
         p.locator('.voice-status.listening').wait_for()
         assert p.evaluate('window.__rec.lang') == f'{lang}-IN', 'it listens in the app language'
-        assert w['Hands-free is on. Say next, back, or timer 5 minutes, or just ask me, like how much dal.'] in spoken()
+        assert w['Hands-free is on. Just talk to me while you cook.'] in spoken()
 
         say(nxt)
         at_step(2)
@@ -173,9 +193,9 @@ def test_hands_free_in_telugu_hindi_and_tamil(device, site):
         say(step4)
         at_step(4)
         say(dal)  # a question: answered from the recipe, in the app language
-        p.locator('.voice-answer', has_text=w['i:toor_dal']).wait_for()
+        p.locator('.said.chef', has_text=w['i:toor_dal']).last.wait_for()
         say(whats_next)
-        p.locator('.voice-answer', has_text=w['Next is step {n}: {text}'].split('{text}')[0].format(n=5)).wait_for()
+        p.locator('.said.chef', has_text=w['Next is step {n}: {text}'].split('{text}')[0].format(n=5)).last.wait_for()
         at_step(4)
         say(stop)
         expect(p.locator('.timer')).to_have_count(0)

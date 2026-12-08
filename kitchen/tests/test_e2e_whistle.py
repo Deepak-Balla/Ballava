@@ -146,7 +146,7 @@ def test_listening_by_voice_and_a_counter_on_any_step(site, sounds):
         p.get_by_text('1 / 3 whistles').wait_for()
         p.wait_for_timeout(1400)
         p.evaluate("t => window.__say(t)", 'how many whistles')
-        p.locator('.voice-heard', has_text='whistles?').wait_for()
+        p.locator('.said.chef', has_text='1 of 3 whistles.').wait_for()  # Chef's answer, in the conversation on screen
         assert p.evaluate('window.__spoken')[-1] == '1 of 3 whistles.'
     finally:
         b.close()

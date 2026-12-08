@@ -763,12 +763,25 @@ details summary { cursor: pointer; font-weight: 600; margin-top: 8px; }
 .swatch.on { border-color: var(--sw); box-shadow: 0 0 0 2px var(--sw); font-weight: 700; }
 
 /* 🎤 Hands-free status in cook mode */
-.voice-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .9rem; background: var(--card); border-radius: 12px; padding: 8px 12px; box-shadow: var(--shadow); }
+.voice-status { display: grid; gap: 10px; font-size: .9rem; background: var(--card); border-radius: 12px; padding: 8px 12px; box-shadow: var(--shadow); }
+.voice-state { display: flex; align-items: center; gap: 8px; }
+.cook > .voice-status { margin: -4px 0 16px; } /* under the step it's about */
 .voice-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
 .voice-status.listening .voice-dot { background: var(--red); animation: pulse 1.2s infinite; }
 .voice-status.starting .voice-dot { background: var(--amber); }
-.voice-heard { color: var(--muted); font-size: .85rem; width: 100%; }
-.voice-answer { width: 100%; font-weight: 600; }
+/* Hands-free: the conversation with Chef, like a chat (yours on the right). */
+.voice-talk { display: grid; gap: 6px; padding-bottom: 2px; }
+.said { margin: 0; max-width: 88%; padding: 7px 11px; border-radius: 15px; line-height: 1.38; font-size: .9rem; overflow-wrap: anywhere; }
+.said.you { justify-self: end; background: var(--accent-soft); color: var(--accent-dark); border-bottom-right-radius: 5px; font-weight: 600; }
+.said.chef { justify-self: start; background: var(--bg); border-bottom-left-radius: 5px;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.said.dim { opacity: .45; font-weight: 400; }
+@starting-style { .said { opacity: 0; transform: translateY(6px) scale(.97); } }
+.said { transition: opacity .3s ease, transform .3s cubic-bezier(.2, .8, .2, 1); }
+.said.typing { display: flex; gap: 4px; padding: 11px 13px; }
+.said.typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: typing 1s infinite ease-in-out; }
+.said.typing i:nth-child(2) { animation-delay: .15s; } .said.typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes typing { 30% { transform: translateY(-4px); opacity: 1; } 0%, 60%, 100% { opacity: .45; } }
 /* 📷 Is it done? (Cook mode) */
 .cam-btn { width: 100%; margin-top: 10px; }
 .cook-cam { display: grid; gap: 10px; }
@@ -1007,13 +1020,10 @@ details summary { cursor: pointer; font-weight: 600; margin-top: 8px; }
 .tabbar button:not(.ai-tab).active::before { display: none; }
 .tabbar button.active .tab-icon { animation: tab-pop .5s cubic-bezier(.3, 1.6, .5, 1); }
 @keyframes tab-pop { 35% { transform: translateY(-4px) scale(1.2); } }
-.nav-kbd { display: none; }
 @media (min-width: 960px) {
   .tab-glider { --inset: 0px; border-radius: 12px; box-shadow: inset 3px 0 0 var(--accent);
     background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 17%, transparent), color-mix(in srgb, var(--accent) 4%, transparent)); }
   .tabbar button:not(.ai-tab).active { background: none; box-shadow: none; }
-  .nav-kbd { display: inline-block; margin-left: auto; padding: 4px 6px; border-radius: 6px; font: 650 .68rem/1 var(--sans); letter-spacing: .02em;
-    background: rgba(255, 255, 255, .2); color: #fff; box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .15); }
 }
 
 /* ---- A ripple where you tap. (Buttons already keep what's inside them. `clip`, unlike `hidden`, doesn't let a row of

@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ingredient, useSoon } from '../catalog.js';
+import { ingredient, lineName, useSoon } from '../catalog.js';
 import { Empty, Sheet, Stars, ingName } from '../ui.jsx';
-import { speak, stopSpeaking, ourVoice, beep, keepAwake, fmtTime, go, SpeechRec, speechLang, useBrain, api, askToNotify, notifyOutside } from '../lib.js';
+import { speak, speakLines, stopSpeaking, ourVoice, beep, keepAwake, fmtTime, go, SpeechRec, speechLang, useBrain, api, askToNotify, notifyOutside } from '../lib.js';
 import { listenForWhistles } from '../whistle.js';
-import { understand, withoutWakeWord, withoutOurVoice, soundsDirected, spokenTime, shortTime, HELP } from '../handsfree.js';
+import { understand, withoutWakeWord, withoutOurVoice, soundsDirected, answerTo, severalThings, talksAbout, spokenTime, shortTime, HELP } from '../handsfree.js';
 import CookCamera from '../CookCamera.jsx';
 import { BachaoList } from './Bachao.jsx';
 import { useVoice } from './Listen.jsx';
@@ -22,6 +22,8 @@ const mentionsCooker = s => (/\b(whistles?|seeti|siti)\b/i.test(s.text) || /\bpr
   && !/\b(without|no|remove)( the)? (whistle|weight)/i.test(s.text);
 const whistlesInText = s => { const m = String(s.text).match(/(\d+)\s*(?:-\s*\d+\s*)?(?:whistles?|seeti|siti)\b/i); return m ? Number(m[1]) : null; };
 const SENSITIVITY_CHOICES = [['less', 'Fewer false alarms'], ['normal', 'Normal'], ['more', 'Hears softer whistles']];
+const OFFER_FOR = 45000; // how long a yes still answers what Chef offered
+const CHAT_FOR = 25000; // after Chef answers or asks something, how long what's said next is probably for Chef
 
 export default function Cook(props) {
   if (!props.recipe) return <div className="screen"><Empty title={t("Recipe not found")}><a href="#/home">{t("Go home")}</a></Empty></div>;
@@ -46,6 +48,12 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
   const [camOpen, setCamOpen] = useState(false); // 📷 "Is it done?"
   const [checkRequest, setCheckRequest] = useState(0); // goes up when the cook says "is it done?"
   const stateRef = useRef({});
+  // Hands-free is a conversation with Chef (src/handsfree.js).
+  const [talk, setTalk] = useState([]); // what was said lately, newest last: { id, who: 'you' or 'chef', text, dim }
+  const history = useRef([]); // the same, for the server: the AI follows the conversation
+  const offer = useRef(null); // { action, until }: what Chef just offered ("Shall I start a timer?"), done on a yes
+  const chatting = useRef(0); // until when what the cook says is probably for Chef (it just answered or asked something)
+  const noted = useRef(0);
   const stepAt = useRef(Date.now()); // when this step started: a hint for "is it done yet?"
   useEffect(() => { stepAt.current = Date.now(); }, [i]);
 
@@ -76,6 +84,11 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
     beep();
     notify(t("⏰ Timer done: {items}", { items: due.map(tm => tm.label).join(', ') }));
     setTimers(ts => ts.map(tm => (due.some(d => d.id === tm.id) ? { ...tm, done: true } : tm)));
+    // Hands-free, Chef says so, and when it was this step's timer offers to move on.
+    if (!handsFree) return;
+    const c = stateRef.current, on = due.some(tm => tm.step === c.i) && !c.info.last;
+    c.reply([c.tv("Time's up: {items}.", { items: due.map(tm => tm.label).join(', ') }), on && c.tv("Shall we go to the next step?")],
+      { offering: on ? { type: 'next' } : null });
   }, [now]);
   const steps = recipe.steps;
   const step = steps[i];
@@ -118,9 +131,16 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
   const stepLine = k => (haveAi && !hasWords(voiceLang) && aiSteps.step ? `${aiSteps.step} ${k + 1}. ${stepSaid(k)}`
     : tv("Step {value}. {text}", { value: k + 1, text: stepSaid(k) }));
 
-  const startTimer = (minutes, label) => setTimers(ts => [...ts, { id: Date.now(), label, endsAt: Date.now() + minutes * 60000, done: false }]);
-  // Hands-free means eyes-free too: moving to a step always reads it out.
-  const goTo = n => { const k = Math.max(0, Math.min(steps.length - 1, n)); setI(k); if (reading) say(stepLine(k)); };
+  const startTimer = (minutes, label, at = i) => setTimers(ts => [...ts, { id: Date.now(), label, endsAt: Date.now() + minutes * 60000, done: false, step: at }]);
+  // Hands-free means eyes-free too: moving to a step always reads it out, and Chef offers what the step needs.
+  const goTo = n => {
+    const k = Math.max(0, Math.min(steps.length - 1, n));
+    setI(k);
+    if (!reading) return;
+    const o = handsFree ? offerFor(k) : null;
+    offer.current = o && { action: o.action, until: Date.now() + OFFER_FOR };
+    speakLines([stepLine(k), o?.ask], { lang: voiceLang });
+  };
   // The new step slides in from the side it comes from; a swipe across the step moves to the next or the one before.
   const shown = useRef(i);
   const way = i < shown.current ? 'back' : 'next';
@@ -146,73 +166,144 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
   const cooking = () => ({ recipeId: recipe.id, recipe: recipe.ai ? slim(recipe) : undefined, step: stateRef.current.i,
     elapsed: Math.round((Date.now() - stepAt.current) / 1000), voiceLang });
 
-  // Does what hands-free asked for: understood on the phone, or sent back by the server (which may add what to `said`).
-  // Returns true when it said something itself.
-  const run = (action, said) => {
-    const talk = text => { say(text); return true; };
+  // ---- Hands-free: what was said, on screen (the last few lines of the conversation).
+  const note = (who, text, dim = false) => {
+    if (!text) return 0;
+    const id = ++noted.current;
+    setTalk(list => [...list.filter(e => !e.dim), { id, who, text, dim }].slice(-4));
+    if (!dim) history.current = [...history.current, { id, who, text: String(text).slice(0, 300) }].slice(-8);
+    return id;
+  };
+  // Heard, but it wasn't for Chef after all: it fades, and isn't part of the conversation.
+  const unnote = id => {
+    setTalk(list => list.map(e => (e.id === id ? { ...e, dim: true } : e)));
+    history.current = history.current.filter(e => e.id !== id);
+  };
+  // Chef says something back: aloud, one line after another, and on screen. After an answer or a question, what the cook says
+  // next is probably for Chef, so it listens more closely for a while (`chat`).
+  const reply = (lines, { offering = null, chat = false } = {}) => {
+    offer.current = offering ? { action: offering, until: Date.now() + OFFER_FOR } : null;
+    const said = lines.filter(Boolean);
+    if (!said.length) return;
+    speakLines(said, { lang: voiceLang });
+    note('chef', said.join(' '));
+    if (chat || offering) chatting.current = Date.now() + CHAT_FOR + said.join(' ').length * 70;
+  };
+  // What a step needs, offered when Chef reads it out: to listen for the cooker's whistles, or a timer for the step's time.
+  const offerFor = k => {
+    if (hasCounter(k) && watch == null) return { action: { type: 'listen_whistles', step: k }, ask: tv("Shall I listen for the whistles?") };
+    const secs = Math.round((steps[k].minutes || 0) * 60);
+    if (!secs || timers.some(tm => !tm.done && tm.step === k)) return null;
+    return { action: { type: 'timer', seconds: secs, label: t('Step {n}', { n: k + 1 }), step: k },
+      ask: tv("Shall I start a timer for {spokenTime}?", { spokenTime: spokenTime(secs, tv) }) };
+  };
+
+  // Does one thing hands-free asked for (understood on the phone, or sent back by the server). Returns what to say about it:
+  // { line }, or { step } for a step to read out. Null when it isn't something the app can do.
+  const perform = action => {
+    const at = n => { const k = Math.max(0, Math.min(steps.length - 1, n)); setI(k); return { step: k }; };
     switch (action.type) {
-      case 'next': if (last) return talk(tv("That was the last step. Say done to finish.")); goTo(i + 1); return true;
-      case 'back': goTo(i - 1); return true;
-      case 'goto': goTo(action.step - 1); return true;
-      case 'repeat': return talk(stepLine(i));
+      case 'next': return last ? { line: tv("That was the last step. Say done to finish.") } : at(i + 1);
+      case 'back': return at(i - 1);
+      case 'goto': return at(action.step - 1);
+      case 'repeat': return { step: i };
       case 'timer': {
-        if (!(action.seconds > 0)) return false;
-        startTimer(action.seconds / 60, action.label || shortTime(action.seconds));
-        return talk(said || tv("Timer started for {spokenTime}.", { spokenTime: spokenTime(action.seconds, tv) }));
+        if (!(action.seconds > 0)) return null;
+        startTimer(action.seconds / 60, action.label || shortTime(action.seconds), action.step ?? i);
+        return { line: tv("Timer started for {spokenTime}.", { spokenTime: spokenTime(action.seconds, tv) }) };
       }
-      case 'stop_timers': setTimers(ts => ts.filter(tm => tm.done)); return talk(said || (running.length ? tv("Timer stopped.") : tv("No timer is running.")));
+      case 'stop_timers': setTimers(ts => ts.filter(tm => tm.done)); return { line: running.length ? tv("Timer stopped.") : tv("No timer is running.") };
       case 'time_left': {
         const left = running.map(tm => `${tm.label}, ${spokenTime(Math.max(1, Math.round((tm.endsAt - Date.now()) / 1000)), tv)}`);
-        return talk(left.length ? tv("{items} left.", { items: left.join('. ') }) : tv("No timer is running."));
+        return { line: left.length ? tv("{items} left.", { items: left.join('. ') }) : tv("No timer is running.") };
       }
       case 'whistle': {
         const n = (whistles[cookerStep] || 0) + 1;
         setCounters(c => new Set(c).add(cookerStep));
         addWhistle(cookerStep);
-        return n >= targetOf(cookerStep) ? true : talk(said || tv("Whistle {n} of {targetOf}.", { n, targetOf: targetOf(cookerStep) }));
+        return { line: n >= targetOf(cookerStep) ? '' : tv("Whistle {n} of {targetOf}.", { n, targetOf: targetOf(cookerStep) }) }; // the alarm speaks
       }
-      case 'whistle_count': return talk(tv('{n} of {of} whistles.', { n: whistles[cookerStep] || 0, of: targetOf(cookerStep) }));
-      case 'listen_whistles':
-        setCounters(c => new Set(c).add(i)); setWatch(i);
-        return talk(tv("Listening for whistles. I will tell you after {targetOf}.", { targetOf: targetOf(i) }));
+      case 'whistle_count': return { line: tv('{n} of {of} whistles.', { n: whistles[cookerStep] || 0, of: targetOf(cookerStep) }) };
+      case 'whistle_target': {
+        const n = Math.max(1, Math.min(15, Math.round(action.count) || 0));
+        setCounters(c => new Set(c).add(cookerStep));
+        setTargets(tm => ({ ...tm, [cookerStep]: n }));
+        return { line: tv("Okay, {n} whistles.", { n }) };
+      }
+      case 'listen_whistles': {
+        const k = action.step ?? i;
+        setCounters(c => new Set(c).add(k)); setWatch(k);
+        return { line: tv("Listening for whistles. I will tell you after {targetOf}.", { targetOf: targetOf(k) }) };
+      }
       case 'finish':
-        if (!last) return talk(tv("There are {value} more steps. Say next.", { value: steps.length - i - 1 }));
-        stopSpeaking(); setFinishing(true); return true;
+        if (!last) return { line: tv("There are {value} more steps to go.", { value: steps.length - i - 1 }) };
+        stopSpeaking(); setFinishing(true); return { line: '' };
       case 'check':
-        if (!aiStatus.ai) return talk(tv("The camera check needs the AI, and it is switched off."));
+        if (!aiStatus.ai) return { line: tv("The camera check needs the AI, and it is switched off.") };
         setCamOpen(true); setCheckRequest(n => n + 1);
-        return talk(said || tv("Let me look."));
-      case 'quiet': setAlarm(null); stopSpeaking(); return true;
+        return { line: tv("Let me look.") };
+      case 'quiet': setAlarm(null); stopSpeaking(); return { line: '' };
       case 'slower': case 'faster': {
         const rate = Math.max(0.6, Math.min(1.4, (Number(prefs.voiceRate) || 0.95) + (action.type === 'slower' ? -0.15 : 0.15)));
         if (setPrefs) setPrefs(p => ({ ...p, voiceRate: Math.round(rate * 100) / 100 }));
-        return talk(action.type === 'slower' ? tv("Okay, I will speak slower.") : tv("Okay, I will speak faster."));
+        return { line: action.type === 'slower' ? tv("Okay, I will speak slower.") : tv("Okay, I will speak faster.") };
       }
-      case 'help': return talk(tv(HELP));
-      default: return false;
+      case 'help': return { line: tv(HELP) };
+      default: return null;
     }
   };
-
-  // Anything the phone didn't understand by itself, but that sounded meant for us: Python answers it from the recipe,
-  // or asks the AI (kitchen/cooking.py). One question at a time.
-  const asking = useRef(false);
-  const ask = async (said, heard) => {
-    if (asking.current) { setVoice(v => ({ ...v, heard: `${heard} → ${t("Thinking…")}` })); return; } // heard, but busy with the last one
-    asking.current = true;
-    setVoice(v => ({ ...v, heard: `${heard} → …`, answer: '', thinking: true }));
-    try {
-      const r = await api('cook/voice', { text: said, ...cooking(), timers: running.map(tm => ({ label: tm.label, left: Math.round((tm.endsAt - Date.now()) / 1000) })),
-        whistles: { count: whistles[cookerStep] || 0, target: hasCounter(cookerStep) ? targetOf(cookerStep) : 0 } });
-      if (r.ignore) { setVoice(v => ({ ...v, heard: t("{heard} → (not for me)", { heard }), thinking: false })); return; }
-      setVoice(v => ({ ...v, heard: `${heard} → ${r.action ? r.action.type.replace('_', ' ') : 'answer'}`, answer: r.say, thinking: false }));
-      const spoke = r.action ? stateRef.current.run(r.action, r.say) : false;
-      if (!spoke && r.say) stateRef.current.say(r.say);
-    } catch (err) {
-      setVoice(v => ({ ...v, heard: `${heard} → ?`, thinking: false }));
-      stateRef.current.say(err.status ? err.message : tv("I couldn't reach Ballava. Check the internet and try again."));
-    } finally { asking.current = false; }
+  // Does what was asked, and says so: the answer first (the AI's, or the recipe's), then the step it moved to, read out, then
+  // what Chef offers for that step. An answer replaces the app's own "Timer started..." (it already says what was done).
+  const carryOut = (actions, said = '', { chat = false, offering = null } = {}) => {
+    const lines = [said];
+    let moved = null;
+    for (const action of actions) {
+      const out = perform(action);
+      if (!out) continue;
+      if (out.step != null) moved = out.step;
+      else if (!said) lines.push(out.line);
+    }
+    let offered = offering;
+    if (moved != null) {
+      lines.push(stepLine(moved));
+      const o = offered ? null : offerFor(moved);
+      if (o) { lines.push(o.ask); offered = o.action; }
+    }
+    reply(lines, { offering: offered, chat });
   };
-  stateRef.current = { i, run, ask, say, tv, voiceLang, heardWhistle, watch, info: { i, n: steps.length, step, last, timersRunning: running.length > 0 } };
+
+  // What the phone shouldn't settle by itself goes to the server: Python answers from the recipe, or the AI, which follows the
+  // conversation (kitchen/cooking.py). `fallback`: the phone's own idea of what was meant, for when the server can't do better.
+  // One at a time.
+  const asking = useRef(false);
+  const ask = async (said, heard, { maybe = false, fallback = null } = {}) => {
+    const now = () => stateRef.current;
+    if (asking.current) { note('you', heard, true); return; } // heard, but still busy with the last one
+    asking.current = true;
+    const before = history.current.slice(-6).map(({ who, text }) => ({ who, text }));
+    const id = note('you', heard);
+    const own = () => now().carryOut(fallback.action ? [fallback.action] : [], fallback.action ? '' : fallback.say);
+    setVoice(v => ({ ...v, thinking: true }));
+    try {
+      const r = await api('cook/voice', { text: said, ...cooking(), history: before, maybe,
+        timers: running.map(tm => ({ label: tm.label, left: Math.round((tm.endsAt - Date.now()) / 1000) })),
+        whistles: { count: whistles[cookerStep] || 0, target: hasCounter(cookerStep) ? targetOf(cookerStep) : 0 } });
+      if (r.ignore) { if (fallback) own(); else unnote(id); return; }
+      if (r.source === 'none' && fallback) { own(); return; } // no AI (or it's busy): the phone's idea beats "didn't catch that"
+      const actions = Array.isArray(r.actions) ? r.actions : r.action ? [r.action] : [];
+      now().carryOut(actions, r.say, { chat: true, offering: r.offer || null });
+    } catch (err) {
+      if (fallback) own();
+      else now().reply([err.status ? err.message : now().tv("I couldn't reach Ballava. Check the internet and try again.")]);
+    } finally {
+      asking.current = false;
+      setVoice(v => ({ ...v, thinking: false }));
+    }
+  };
+  // What this step is about (its words, the dish's ingredients): talk about it is probably for Chef.
+  const topic = () => [step.text, stepSaid(i), ...(recipe.ingredients || []).map(it => `${lineName(it)} ${(it.options || []).join(' ').replace(/_/g, ' ')}`)].join(' ');
+  stateRef.current = { i, ask, say, tv, voiceLang, heardWhistle, watch, note, reply, carryOut, offerFor, topic, offer, chatting, ai: !!aiStatus.ai,
+    alarm: !!alarm, info: { i, n: steps.length, step, last, timersRunning: running.length > 0 } };
 
   // Read aloud: the step, once its words in the voice language are here (straight away for the app's own words), and again
   // in a newly picked language. Switching it off stops the voice.
@@ -223,30 +314,45 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
     wasReading.current = readAloud;
   }, [readAloud, translating, voiceLang]);
 
-  // Hands-free: talk to Ballava while your hands are busy, in the app's language (English, Hindi, Telugu or Tamil). The everyday
-  // commands work instantly on the phone (src/handsfree.js); questions and requests in your own words go to the server.
-  // Talk that isn't for us is ignored.
-  const [voice, setVoice] = useState({ state: 'off', heard: '' }); // off | starting | listening | error
+  // Hands-free: talk to Chef while your hands are busy, in your own words, in the app's language (English, Hindi, Telugu or
+  // Tamil). Said briefly, the everyday things happen at once on the phone (src/handsfree.js); anything else that's for Chef
+  // goes to the server, which follows the conversation. Talk that isn't for us is left alone.
+  const [voice, setVoice] = useState({ state: 'off', thinking: false }); // state: off | starting | listening | error
   useEffect(() => {
-    if (!handsFree || !SpeechRec) { setVoice({ state: 'off', heard: '' }); return undefined; }
+    if (!handsFree || !SpeechRec) { setVoice({ state: 'off', thinking: false }); setTalk([]); history.current = []; offer.current = null; return undefined; }
     let stopped = false, rec = null, retry = null, failures = 0, last = { said: '', at: 0 };
     // `heard`: what speech recognition is surest of; `others`: its other guesses, for a command it wasn't sure of.
     const act = (heard, others = []) => {
       const s = stateRef.current;
       const { wake, said } = withoutWakeWord(heard); // "Chef, ..." is always for us
+      if (wake && !said) { s.note('you', heard); s.reply([s.tv("Yes?")], { chat: true }); return; }
+      // The answer to what Chef just asked: "Shall I start a timer for 5 minutes?" "Haan, kar do."
+      const answer = answerTo(said);
+      const offered = s.offer.current && Date.now() < s.offer.current.until ? s.offer.current.action : null;
+      if (answer && offered) {
+        s.note('you', heard);
+        if (answer === 'yes') s.carryOut([offered]); else s.reply([s.tv("Okay.")]);
+        return;
+      }
+      if (answer === 'yes' && s.alarm) { s.note('you', heard); s.carryOut([{ type: 'quiet' }]); return; } // "OK" to the whistle alarm
       const directed = soundsDirected(said, wake);
-      const show = label => setVoice(v => ({ ...v, heard: `${heard} → ${label}`, answer: '' }));
-      if (wake && !said) { show('listening'); s.say(s.tv("Yes?")); return; }
-      // A long sentence that isn't a question or a request is people talking (or the TV), not a command.
-      if (said.split(/\s+/).length > 6 && !directed) { show('?'); return; }
-      const local = understand(said, s.info)
+      const words = said.split(/\s+/).length;
+      // A long sentence that isn't a question or a request is never a command, even with "back" or "next" in it.
+      const local = words > 6 && !directed ? null : understand(said, s.info)
         || (directed ? null : others.map(o => withoutWakeWord(o).said).filter(o => o && o.split(/\s+/).length <= 6).map(o => understand(o, s.info)).find(Boolean));
-      if (local) {
-        show(local.label);
-        const spoke = local.action ? s.run(local.action) : false;
-        if (!spoke && local.say) s.say(local.say);
-      } else if (directed) s.ask(said, heard);
-      else show('?');
+      // Said briefly, the everyday things happen at once. Longer, or several things at once, and the AI works out what was
+      // meant (with the phone's own idea to fall back on).
+      if (local && (!s.ai || (words <= 6 && !severalThings(said)))) {
+        s.note('you', heard);
+        s.carryOut(local.action ? [local.action] : [], local.action ? '' : local.say);
+        return;
+      }
+      // A question or a request, an answer to Chef, or talk about this step or the dish's ingredients.
+      if (local || directed || Date.now() < s.chatting.current || talksAbout(said, s.topic())) {
+        s.ask(said, heard, { maybe: !local && !directed, fallback: local });
+        return;
+      }
+      s.note('you', heard, true); // heard, but not for Chef
     };
     // The microphone hears the app's own voice too. While we're reading aloud, what was heard is often our voice, the
     // cook's, or both run together ("...cook until soft next"). Returns what to act on, or null for our own voice.
@@ -317,7 +423,8 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
       try { setVoice(v => ({ ...v, state: 'starting' })); rec.start(); } catch { failures += 1; retry = setTimeout(begin, 1000); }
     };
     begin();
-    stateRef.current.say(stateRef.current.tv("Hands-free is on. Say next, back, or timer 5 minutes, or just ask me, like how much dal."));
+    const s = stateRef.current, o = s.offerFor(s.i);
+    s.reply([s.tv("Hands-free is on. Just talk to me while you cook."), o?.ask], { offering: o?.action });
     return () => { stopped = true; clearTimeout(retry); try { rec && rec.abort(); } catch { /* */ } };
   }, [handsFree]);
 
@@ -408,6 +515,22 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
         <div className="step-num">{t('Step {n} of {of}', { n: i + 1, of: steps.length })}</div>
         <p className="step-text" aria-live="polite"><span key={i} className={'step-in ' + way}>{tText(step.text)}</span></p>
       </div>
+      {/* Hands-free: the conversation with Chef, right under the step it's about. */}
+      {handsFree && (
+        <div className={'voice-status ' + voice.state}>
+          <div className="voice-state" role="status">
+            <span className="voice-dot" aria-hidden="true" />
+            {voice.thinking ? t("Thinking…") : voice.state === 'listening' ? t("Listening…") : voice.state === 'starting' ? t("Starting the microphone…") : t("Microphone off")}
+          </div>
+          {/* The conversation so far: the last few things said, yours on the right. Faded: heard, but not for Chef. */}
+          {(talk.length > 0 || voice.thinking) && (
+            <div className="voice-talk" aria-live="polite">
+              {talk.map(e => <p key={e.id} className={'said ' + e.who + (e.dim ? ' dim' : '')}>{e.who === 'you' ? `“${e.text}”` : e.text}</p>)}
+              {voice.thinking && <p className="said chef typing" aria-hidden="true"><i /><i /><i /></p>}
+            </div>
+          )}
+        </div>
+      )}
 
       {step.minutes && (
         <button className="btn timer-btn" onClick={() => startTimer(step.minutes, t('Step {n}', { n: i + 1 }))}>{t('⏱ Start {minutes}-minute timer', { minutes: step.minutes })}</button>
@@ -459,7 +582,10 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
         <CookCamera context={cooking} stepIndex={i} checkRequest={checkRequest} startTimer={startTimer} notify={notify}
           onResult={(r, auto) => {
             if (r.verdict === 'ready') beep(2);
-            if (r.say && (reading || auto || !r.verdict)) say(r.label ? `${r.label}. ${r.say}` : r.say);
+            if (!r.say || !(reading || auto || !r.verdict)) return;
+            const line = r.label ? `${r.label}. ${r.say}` : r.say;
+            say(line);
+            if (handsFree) note('chef', line);
           }}
           onClose={() => { setCamOpen(false); setCheckRequest(0); }} />
       ) : aiStatus.ai && (
@@ -483,16 +609,8 @@ function CookMode({ recipe, pantry, setPantry, logMeal, addToPantry, notify, fam
             : t("Couldn't get the steps in {language}, so they are read in English.", { language: voiceName })}</p>
         )}
         {SpeechRec
-          ? <label className="switch"><input type="checkbox" checked={handsFree} onChange={e => setHandsFree(e.target.checked)} /> {t("🎤 Hands-free: talk while you cook, like \"next\", \"timer 5 minutes\", \"how much dal?\" or \"is it done?\"")}</label>
+          ? <label className="switch"><input type="checkbox" checked={handsFree} onChange={e => setHandsFree(e.target.checked)} /> {t("🎤 Hands-free: just talk to Chef while you cook")}</label>
           : <p className="muted small">{t("Hands-free needs Chrome or Edge (voice commands aren't available in this browser).")}</p>}
-        {handsFree && (
-          <div className={'voice-status ' + voice.state} role="status" aria-live="polite">
-            <span className="voice-dot" aria-hidden="true" />
-            {voice.thinking ? t("Thinking…") : voice.state === 'listening' ? t("Listening…") : voice.state === 'starting' ? t("Starting the microphone…") : t("Microphone off")}
-            {voice.heard && <span className="voice-heard">{t('Heard: “{said}”', { said: voice.heard })}</span>}
-            {voice.answer && <span className="voice-answer">{voice.answer}</span>}
-          </div>
-        )}
       </div>
 
       <div className="cook-nav">

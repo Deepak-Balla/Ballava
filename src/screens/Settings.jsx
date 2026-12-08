@@ -209,7 +209,7 @@ export default function Settings({ prefs, setPrefs, filters, setFilters, notify,
       <section className="card">
         <h3>{t("🍳 Cooking")}</h3>
         <Toggle label={t("Read steps aloud")} checked={p.readAloud} onChange={v => set('readAloud', v)} hint="Switched on whenever you start cooking." />
-        <Toggle label={t("Hands-free voice commands")} checked={p.handsFree} onChange={v => set('handsFree', v)} hint={t("Switched on whenever you start cooking: say \"next\", \"back\", \"timer 5 minutes\".")} />
+        <Toggle label={t("Hands-free cooking")} checked={p.handsFree} onChange={v => set('handsFree', v)} hint={t("Switched on whenever you start cooking: just talk to Chef in your own words.")} />
         <Choice label={t("Voice speed")} options={VOICE_SPEEDS} value={p.voiceRate} onChange={v => { set('voiceRate', v); }} />
         <Choice label={t("Read aloud in")} options={READ_ALOUD_IN} value={p.voiceLang || ''} onChange={v => set('voiceLang', v)}
           hint={t("Recipes the app has no words for in this language are translated by the AI, once, when you start cooking.")} />

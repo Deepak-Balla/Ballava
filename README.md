@@ -134,7 +134,7 @@ After 5 wrong admin passwords, that login is locked for 15 minutes.
 .venv\Scripts\python -m pip install -r requirements-dev.txt
 .venv\Scripts\python -m pytest
 ```
-This runs **548 checks** in a few minutes: the recipe book has no typos, a vegetarian never sees chicken, a week has 21 different meals, families can't see each other's data, admins can't see family health details, wrong passwords get locked out, and much more. You should see `548 passed`. The tests never call a real AI or use your keys.
+This runs **554 checks** in a few minutes: the recipe book has no typos, a vegetarian never sees chicken, a week has 21 different meals, families can't see each other's data, admins can't see family health details, wrong passwords get locked out, and much more. You should see `554 passed`. The tests never call a real AI or use your keys.
 
 **Real-browser checks (about a minute):**
 ```
@@ -223,14 +223,14 @@ Good to know:
 
 **Chef or Recipe Studio?** Both use the same AI. **Chef** is a conversation: ask anything, follow up, get several ideas, plan and shop from the answers. **Recipe Studio** (More → Recipe Studio) is the one-tap form: type a dish (or nothing), pick a meal, and get one full recipe card, plus the fridge-photo scanner.
 
-**Hands-free cooking** (in cook mode, Chrome or Edge): tick **🎤 Hands-free**, then say **"next"**, **"back"**, **"repeat"**, **"timer 5 minutes"** (or just "timer" on a step with a time), **"whistle"** (counts a pressure-cooker whistle), **"done"** on the last step, **"stop"** to stop reading, or **"help"**. Hindi works too: aage, peeche, dobara, seeti. Every new step is read aloud, a box shows when it's listening and what it heard, and it ignores its own voice reading the steps. The microphone works on `localhost` and on `https` sites; on a plain `http://192.168…` address, phones block it.
+**Hands-free cooking** (in cook mode, Chrome or Edge): tick **🎤 Hands-free** and just talk to Chef while you cook, in your own words. Said briefly, the everyday things happen at once on the phone ("next", "go back", "timer 5 minutes", "whistle", "stop"). Anything else that sounds meant for Chef goes to the server, which answers from the recipe or, with the AI on, follows the whole conversation: questions ("how much dal?", "and how much of it?"), several things at once ("next, and start a timer"), and what you just tell it ("the onions are golden", "I burnt the masala", "I don't have curd"). Chef also offers what a step needs: a timer for a step with a time, listening for the cooker's whistles, the next step when a timer ends; a plain **"yes"**, **"haan"**, **"సరే"** or **"சரி"** (or "no") answers it. Every new step is read aloud, the conversation shows under the step (what wasn't for Chef fades), and it ignores its own voice reading the steps. The microphone works on `localhost` and on `https` sites; on a plain `http://192.168…` address, phones block it.
 
 ## Settings (More → ⚙️ Settings)
 
 Saved in your account, so they follow you to every device:
 - **Look:** theme (match my phone, light or dark), colour (saffron, curry leaf, peacock, brinjal, turmeric, chilli), text size (normal, large, extra large), less movement, a light buzz on taps (Android phones), and show or hide calories.
 - **Starting the app:** open on the Dashboard, Cook, Plan or Kitchen; menu language.
-- **Cooking:** read steps aloud and hands-free voice commands on by default, voice speed (with a "Hear it" button).
+- **Cooking:** read steps aloud and hands-free cooking on by default, voice speed (with a "Hear it" button).
 - **Phone alerts:** turn on the daily alert for this phone (see **Phone alerts** below).
 - **Food and health:** vegetarian dishes only, Sunday specials, daily calorie goal, and a link to family diets and allergies.
 - **Season and weather:** seasonal picks on or off, and your city for rain and hot days (pick it, or tap **📍 Use my location**; see **Seasonal and weather picks** below).
@@ -244,7 +244,7 @@ Pick a language in **More** (or Settings). The whole app changes:
 - every recipe-book dish: its name, ingredients, amounts, steps and safety notes;
 - Bachao fixes, festivals, day and month names;
 - the steps read aloud in cook mode, the hands-free answers and the camera check;
-- **hands-free cooking listens in that language**: say "अगला", "5 मिनट का टाइमर", "దశ 3", "టైమర్ ఆపు", "அடுத்து", "ஐந்து நிமிட டைமர்", or ask "दाल कितनी डालूं?", "తరువాత ఏమిటి?", "உப்பு எவ்வளவு போடணும்?". English words still work too ("next", "timer"), however the phone writes them. Say "help" in your language (मदद, సహాయం, உதவி) to hear the list. The words live in `src/handsfree.js` (instant commands) and `kitchen/cooking.py` (questions answered from the recipe).
+- **hands-free cooking listens in that language**: say "अगला", "5 मिनट का टाइमर", "దశ 3", "టైమర్ ఆపు", "அடுத்து", "ஐந்து நிமிட டைமர்", or ask "दाल कितनी डालूं?", "తరువాత ఏమిటి?", "உப்பு எவ்வளவு போடணும்?". English words still work too ("next", "timer"), however the phone writes them. Say "help" in your language (मदद, సహాయం, உதவி) to hear what Chef can do. The words live in `src/handsfree.js` (what the phone does at once, and yes or no) and `kitchen/cooking.py` (questions answered from the recipe, and what the AI is told).
 
 Chef already answers in the language you choose under Settings → Chef, and understands a dish asked for in Hindi, Telugu or Tamil ("भेल पूरी कैसे बनाएं", "పెసరట్టు ఎలా చేయాలి", "பொங்கல் எப்படி செய்வது").
 

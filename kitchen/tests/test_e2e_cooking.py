@@ -28,7 +28,7 @@ def browser():
 @pytest.fixture
 def ai_on(monkeypatch):
     """The AI is 'on', and answers what each test says. Returns what it was asked."""
-    asked = {'checks': [], 'voice': []}
+    asked = {'checks': [], 'voice': [], 'told': []}
     answers = {'check': NOT_YET, 'voice': None}
     monkeypatch.setattr(ai, 'ai_key', lambda: 'test-key')
 
@@ -38,6 +38,7 @@ def ai_on(monkeypatch):
 
     def voice(said, context, language=None):
         asked['voice'].append(said)
+        asked['told'].append(context)
         return answers['voice']
     monkeypatch.setattr(ai, 'check_doneness', check)
     monkeypatch.setattr(ai, 'cook_voice', voice)
@@ -109,17 +110,36 @@ def test_hands_free_understands_your_own_words(device, site, ai_on):
     answers['voice'] = {'say': 'Yes, ghee works. Going to step 3 for the tadka.', 'action': {'type': 'goto', 'step': 3}}
     say('can i use ghee instead of oil for the tadka')
     p.get_by_text('Step 3 of').wait_for()
-    p.locator('.voice-answer', has_text='Yes, ghee works').wait_for()
+    p.locator('.said.chef', has_text='Yes, ghee works').wait_for()
     assert asked['voice'] == ['can i use ghee instead of oil for the tadka']
 
     p.wait_for_timeout(1400)
     answers['voice'] = {'ignore': True}
     say('chef did you hear what she said')
-    p.locator('.voice-heard', has_text='(not for me)').wait_for()
+    p.locator('.said.you.dim', has_text='did you hear what she said').wait_for()  # heard, but not for Chef: it fades
 
     p.wait_for_timeout(1400)
     answers['check'] = READY
     say('are the onions golden')  # said aloud: the camera opens and looks
     p.locator('.cam-verdict').get_by_text('Ready').wait_for()
     assert p.evaluate('window.__spoken')[-1] == 'Ready. Deep golden and soft. Add the tomatoes now.'
+
+    # Just telling Chef how it's going (no question, no "Chef"): it's about this step, so the AI hears it, with the conversation
+    # so far. It can do more than one thing, and offer one more, which a yes does.
+    p.wait_for_timeout(1400)
+    answers['voice'] = {'say': 'Lovely, the tadka is ready. Shall I start a 5 minute timer for the onions?', 'actions': [{'type': 'next'}],
+                        'offer': {'type': 'timer', 'seconds': 300, 'label': 'Onions'}}
+    say('okay the cumin is sizzling and the garlic smells lovely')
+    p.get_by_text('Step 4 of').wait_for()
+    told = asked['told'][-1]
+    assert 'did not call you by name' in told, 'the AI is told it may not be for it'
+    assert 'Cook: can i use ghee instead of oil for the tadka\nYou: Yes, ghee works.' in told, 'and what was said before'
+    assert 'did you hear what she said' not in told, "what wasn't for Chef isn't part of the conversation"
+    spoken = p.evaluate('window.__spoken')
+    assert spoken[-2] == 'Lovely, the tadka is ready. Shall I start a 5 minute timer for the onions?', spoken[-2:]
+    assert spoken[-1].startswith('Step 4. '), 'then the step it moved to, read out (its own offer is left out: Chef just made one)'
+    p.wait_for_timeout(1400)
+    say('yes please')
+    p.locator('.timer', has_text='Onions').wait_for()
+    assert len(asked['voice']) == 3, 'a yes is answered on the phone'
     p.context.close()

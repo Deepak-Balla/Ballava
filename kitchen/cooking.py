@@ -13,10 +13,11 @@ import re
 from . import dishnames, engine, i18n, planner
 from .security import ApiError
 
-ACTIONS = ('next', 'back', 'goto', 'repeat', 'timer', 'stop_timers', 'whistle', 'finish', 'check')
+ACTIONS = ('next', 'back', 'goto', 'repeat', 'timer', 'stop_timers', 'whistle', 'whistle_target', 'listen_whistles', 'finish', 'check',
+           'quiet', 'slower', 'faster')
 VERDICTS = {'not_yet': 'Not yet', 'almost': 'Almost there', 'ready': 'Ready', 'overdone': 'Overdone', 'unclear': "Can't tell"}
 HEAT = ('lower', 'same', 'higher', 'off')
-NOT_UNDERSTOOD = "Sorry, I didn't get that. Say help to hear what I understand."
+NOT_UNDERSTOOD = "Sorry, I didn't catch that. Could you say it another way?"
 
 
 # ---------------------------------------------------------------- the recipe being cooked
@@ -224,12 +225,24 @@ def _minutes_on_step(body):
     return f'They have been on this step for about {round(secs / 60)} minutes.' if secs and secs >= 60 else 'They just started this step.'
 
 
+def _conversation(body):
+    """What the cook and Chef said just before (from the phone, newest last), so a follow-up like "and how much of it?" makes sense."""
+    said = body.get('history') if isinstance(body.get('history'), list) else []
+    lines = [f"{'Cook' if h.get('who') == 'you' else 'You'}: {_text(h.get('text'), 300)}"
+             for h in said[-6:] if isinstance(h, dict) and _text(h.get('text'), 300)]
+    return '\nCONVERSATION SO FAR (oldest first):\n' + '\n'.join(lines) if lines else ''
+
+
 def voice_context(recipe, i, body):
     timers = [t for t in body.get('timers', []) if isinstance(t, dict)][:5] if isinstance(body.get('timers'), list) else []
     running = '; '.join(f"{_text(t.get('label'), 30)}: {round((_number(t.get('left'), 0, 86400) or 0) / 60, 1)} min left" for t in timers) or 'none'
     w = body.get('whistles') if isinstance(body.get('whistles'), dict) else {}
     whistles = f"Whistles this step: {int(_number(w.get('count'), 0, 50) or 0)} of {int(_number(w.get('target'), 0, 50) or 0)}." if w.get('target') else ''
-    return f"{_recipe_text(recipe, i)}\nThey are on step {i + 1} of {len(recipe['steps'])}. {_minutes_on_step(body)}\nTimers running: {running}. {whistles}"
+    # Said without "Chef" and not as a question: it may be talk in the kitchen, not meant for us.
+    unsure = ('\nThey did not call you by name and it is not clearly a question or a request: answer only if it is about this cooking.'
+              if body.get('maybe') is True else '')
+    return (f"{_recipe_text(recipe, i)}\nThey are on step {i + 1} of {len(recipe['steps'])}. {_minutes_on_step(body)}\nTimers running: {running}. "
+            f"{whistles}{_conversation(body)}{unsure}")
 
 
 def clean_action(action, recipe):
@@ -243,17 +256,27 @@ def clean_action(action, recipe):
     if kind == 'timer':
         secs = _number(action.get('seconds'), 5, 4 * 3600)
         return {'type': 'timer', 'seconds': int(secs), 'label': _text(action.get('label'), 30)} if secs else None
+    if kind == 'whistle_target':
+        count = _number(action.get('count'), 1, 15)
+        return {'type': 'whistle_target', 'count': int(count)} if count else None
     return {'type': kind}
 
 
+IGNORE = {'ignore': True, 'say': '', 'action': None, 'source': 'ai'}
+
+
 def clean_voice_reply(data, recipe):
+    """The AI's answer, with only actions the app can do. `actions` in order (`action` is the first, for older phones), and `offer`:
+    one it suggests, done when the cook says yes (so only with something said, which asks)."""
     if not isinstance(data, dict) or data.get('ignore') is True:
-        return {'ignore': True, 'say': '', 'action': None, 'source': 'ai'}
+        return dict(IGNORE)
     say = re.sub(r'[*#_`]+', '', _text(data.get('say'), 400))
-    action = clean_action(data.get('action'), recipe)
-    if not say and not action:
-        return {'ignore': True, 'say': '', 'action': None, 'source': 'ai'}
-    return {'say': say, 'action': action, 'source': 'ai'}
+    asked = data.get('actions') if isinstance(data.get('actions'), list) else [data.get('action')]
+    actions = [a for a in (clean_action(x, recipe) for x in asked[:3]) if a]
+    offer = clean_action(data.get('offer'), recipe) if say else None
+    if not say and not actions:
+        return dict(IGNORE)
+    return {'say': say, 'action': actions[0] if actions else None, 'actions': actions, 'offer': offer, 'source': 'ai'}
 
 
 # ---------------------------------------------------------------- the camera check
