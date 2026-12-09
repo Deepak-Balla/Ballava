@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "online.ballava.twa",
+        "sha256_cert_fingerprints": ["71:39:6D:9C:B7:F6:52:EB:78:41:51:14:A8:0D:6B:4D:7A:06:07:F8:96:43:21:47:95:33:99:89:94:2C:53:57"]
+      }
+    }]
