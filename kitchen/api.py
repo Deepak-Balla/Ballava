@@ -1256,6 +1256,46 @@ def ai_estimate(request, body):
     return ai.estimate_meal(name)
 
 
+EATEN_OUT_MOST = 8  # dishes at one meal out
+
+
+@endpoint()
+def meals_out(request, body):
+    """Food eaten out (a party, a restaurant, a friend's place), for the calorie tracker: {dishes: ['Chicken biryani', ...]}.
+    Each dish comes back as the food diary keeps it: the recipe-book dish it is, if any, and its calories. When the AI is on, it
+    estimates a serving as it's made outside, all the dishes in one go. Otherwise a recipe-book dish counts the recipe's
+    calories, and anything else is kept without calories, for the family to type in."""
+    names = []
+    for x in _list(body.get('dishes')):
+        name = re.sub(r'\s+', ' ', str(x if isinstance(x, (str, int, float)) else '')).strip(' ,.;')[:80]
+        if re.search(r'[^\W\d_]', name) and name.lower() not in [n.lower() for n in names]:
+            names.append(name)
+    if not names:
+        raise ApiError(400, 'Which dishes did you have?')
+    names = names[:EATEN_OUT_MOST]
+    live = catalog.live()
+    recipes = engine.recipes_from(live['recipes'], live['hidden'])
+    meals = []
+    for name in names:
+        # The book's dish by its name ('dal tadka'), or the one dish whose name has every word they used ('chicken biryani' is
+        # Chicken Dum Biryani; 'biryani' alone could be veg or chicken, so it's neither).
+        book = planner.mentioned_recipe(name.lower(), live['recipes'], live['hidden'])
+        kinds = [] if book else [r for r in recipes if dishnames.dish_matches(name, r['name'], r.get('alt'))]
+        book = book or (kinds[0] if len(kinds) == 1 else None)
+        meals.append({'name': name, 'recipeId': book['id'] if book else None, 'nutrition': None})
+    if ai.ai_key():
+        try:
+            _ai_allowed(request)
+            for meal, found in zip(meals, ai.estimate_eaten_out(names)):
+                meal['nutrition'] = found
+        except ApiError as err:  # AI busy or failed: the meal is still logged
+            log.info('Could not estimate food eaten out: %s', err)
+    for meal in meals:
+        n = planner.meal_nutrition(meal, live['extra'])
+        meal['kcal'] = round(n['kcal']) if n else None
+    return {'meals': meals}
+
+
 @endpoint(limit=STATE)
 def ai_chat(request, body):
     """The kitchen assistant on every screen. Uses the AI when it's on, and the built-in brain otherwise

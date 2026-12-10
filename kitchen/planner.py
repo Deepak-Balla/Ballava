@@ -845,13 +845,14 @@ NUTRIENTS = ('kcal', 'protein', 'carbs', 'fat', 'fibre')
 
 
 def meal_nutrition(entry, extra=None):
-    """Nutrition of one serving of a logged meal: from the recipe, or what the family typed or the AI estimated."""
-    r = lookup(entry.get('recipeId'), extra) if entry.get('recipeId') else None
-    if r and r.get('nutrition'):
-        return {**{k: r['nutrition'].get(k, 0) for k in NUTRIENTS}, 'source': r['nutrition'].get('source', 'ballava')}
+    """Nutrition of one serving of a logged meal: what the family typed or the AI estimated for it (a biryani eaten out is
+    richer than the recipe's), or else the recipe's."""
     n = entry.get('nutrition')
     if isinstance(n, dict) and isinstance(n.get('kcal'), (int, float)) and 0 < n['kcal'] < 5000:
         return {**{k: float(n.get(k) or 0) for k in NUTRIENTS}, 'source': n.get('source') or 'manual'}
+    r = lookup(entry.get('recipeId'), extra) if entry.get('recipeId') else None
+    if r and r.get('nutrition'):
+        return {**{k: r['nutrition'].get(k, 0) for k in NUTRIENTS}, 'source': r['nutrition'].get('source', 'ballava')}
     return None
 
 
@@ -872,6 +873,7 @@ def calorie_dashboard(history=(), now=None, days=7, extra=None, tz=INDIA, plan=N
         day = per_day[e['date']]
         day['meals'] += 1
         meals.append({'date': e['date'], 'slot': e.get('slot'), 'name': e.get('name'), 'recipeId': e.get('recipeId'), 'id': e.get('id'),
+                      'out': e.get('out') is True,  # eaten out (a party, a restaurant)
                       **({k: round(n[k]) if k == 'kcal' else round(n[k], 1) for k in NUTRIENTS} if n else {}),
                       'source': n['source'] if n else None})
         if not n:
@@ -892,11 +894,13 @@ def calorie_dashboard(history=(), now=None, days=7, extra=None, tz=INDIA, plan=N
     split = {k: round((4 if k != 'fat' else 9) * totals[k] / energy * 100) if energy else 0 for k in totals}
     avg = lambda key: round(sum(r[key] for r in logged) / len(logged), 1 if key != 'kcal' else None) if logged else None  # noqa: E731
 
-    # What's planned: calories for today and tomorrow, one serving of each planned meal.
+    # What's planned: calories for today and tomorrow, one serving of each planned meal. A meal they ate out instead (a party,
+    # a restaurant) isn't cooked, so its planned dish doesn't count.
     plan = plan or {}
+    ate_out = {(e['date'], e['slot']) for e in log if e.get('out') is True}
 
     def planned(d):
-        ids = [plan.get(d, {}).get(s) for s in SLOTS]
+        ids = [plan.get(d, {}).get(s) for s in SLOTS if (d, s) not in ate_out]
         ns = [lookup(i, extra)['nutrition'] for i in ids if i and lookup(i, extra) and lookup(i, extra).get('nutrition')]
         return {'kcal': round(sum(n['kcal'] for n in ns)), 'meals': len(ns)} if ns else None
 

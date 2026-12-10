@@ -423,15 +423,14 @@ Reply with ONLY JSON: {"name": "tidy name of the food", "kcal": number, "protein
 If it isn't a food, reply {"kcal": null}."""
 
 
-def estimate_meal(name):
-    """Calories for a meal that isn't in the recipe book ('pizza from outside', 'masala dosa at a hotel')."""
-    data = extract_json(call_ai(ESTIMATE_SYSTEM, f'Food: {str(name)[:120]}', max_tokens=2000, effort='low'))
+def _estimate(data):
+    """The AI's estimate as the food diary keeps it, or None when it isn't a believable serving of food."""
     try:
         kcal = float(data.get('kcal'))
-    except (TypeError, ValueError):
-        raise ApiError(422, "That doesn't look like a food I can estimate.") from None
+    except (TypeError, ValueError, AttributeError):
+        return None
     if not 5 <= kcal <= 3000:
-        raise ApiError(422, "That doesn't look like a food I can estimate.")
+        return None
 
     def grams(key):
         try:
@@ -439,6 +438,29 @@ def estimate_meal(name):
         except (TypeError, ValueError):
             return 0.0
     return {'kcal': round(kcal), 'protein': grams('protein'), 'carbs': grams('carbs'), 'fat': grams('fat'), 'source': 'ai'}
+
+
+def estimate_meal(name):
+    """Calories for a meal that isn't in the recipe book ('pizza from outside', 'masala dosa at a hotel')."""
+    found = _estimate(extract_json(call_ai(ESTIMATE_SYSTEM, f'Food: {str(name)[:120]}', max_tokens=2000, effort='low')))
+    if not found:
+        raise ApiError(422, "That doesn't look like a food I can estimate.")
+    return found
+
+
+EATEN_OUT_SYSTEM = """You estimate the nutrition of food someone in India ate out: at a restaurant, a party, a wedding, a friend's place or
+from a street stall. For each food named, in order, estimate ONE usual serving as it is made outside (richer than at home), or the
+amount they say ("2 naan", "half plate biryani"). Reply with ONLY JSON, no other text:
+{"items": [{"kcal": number, "protein": grams, "carbs": grams, "fat": grams}, ...]}, one object per food.
+For anything that isn't a food, give {"kcal": null}."""
+
+
+def estimate_eaten_out(names):
+    """Calories for dishes eaten out (api.meals_out), in one go: one estimate per name, in order, or None for it."""
+    listed = '\n'.join(f'{n}. {str(name)[:80]}' for n, name in enumerate(names, 1))
+    data = extract_json(call_ai(EATEN_OUT_SYSTEM, f'Food:\n{listed}', max_tokens=3000, effort='low'))
+    items = data.get('items') if isinstance(data.get('items'), list) else []
+    return [_estimate(items[i]) if i < len(items) else None for i in range(len(names))]
 
 
 def _check_photo(image, media_type):

@@ -2,7 +2,7 @@
 // Python works the numbers out (kitchen/planner.py -> calorie_dashboard). Calories are one serving of each logged
 // meal, so they're a rough guide per person, not a medical report.
 import React, { useState } from 'react';
-import { WEEKDAYS, SLOTS, SLOT_LABEL, dayKey, useSoon } from '../catalog.js';
+import { WEEKDAYS, SLOTS, SLOT_LABEL, dayKey, addDays, slotNow, useSoon } from '../catalog.js';
 import { Thinking } from '../ui.jsx';
 import { api, go, useBrain, whatsappLink } from '../lib.js';
 import { t, tb, dayName, monthName, dishName } from '../i18n.js';
@@ -147,6 +147,60 @@ function MealKcal({ meal, ai, setHistory, notify }) {
   );
 }
 
+const MEALS = [...SLOTS, 'snack'];
+
+// 🍽 Food eaten out (a party, a restaurant, a friend's place). It goes in the food diary with its calories (kitchen/api.py ->
+// meals_out), so the day's total stays right, and today's menu shows that meal as eaten.
+function AteOut({ logMeal, notify }) {
+  const today = dayKey();
+  const [slot, setSlot] = useState(slotNow());
+  const [date, setDate] = useState(today);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function add(e) {
+    e.preventDefault();
+    const dishes = text.split(/[,;\n+]/).map(s => s.trim()).filter(Boolean);
+    if (!dishes.length) { notify(t("Type what you ate")); return; }
+    setBusy(true);
+    let meals;
+    try {
+      ({ meals } = await api('meals/out', { dishes }));
+    } catch (err) {
+      if (err.status) { notify(err.message); setBusy(false); return; }
+      meals = dishes.slice(0, 8).map(name => ({ name, kcal: null })); // offline: kept now, the calories can be added later
+    }
+    for (const m of meals) logMeal({ recipeId: m.recipeId || null, name: m.name, date, slot, nutrition: m.nutrition || null, out: true });
+    const items = meals.map(m => (m.kcal != null ? `${m.name} (${t('≈ {kcal} kcal', { kcal: m.kcal })})` : m.name)).join(', ');
+    const none = meals.filter(m => m.kcal == null).map(m => m.name);
+    notify([t("Added to {meal}: {items}", { meal: t(SLOT_LABEL[slot]), items }),
+      none.length ? t("Add calories for {items} in Meals and calories below.", { items: none.join(', ') }) : ''].filter(Boolean).join(' '));
+    setText('');
+    setBusy(false);
+  }
+
+  return (
+    <form className="card ate-out" onSubmit={add} aria-labelledby="ate-out-title">
+      <h3 id="ate-out-title">{t("🍽 Ate out?")}</h3>
+      <p className="muted small">{t("A party, a restaurant or a friend's place: add what you had, so your calories stay right.")}</p>
+      <div className="ate-out-when">
+        <div className="chips wrap" role="group" aria-label={t("Meal")}>
+          {MEALS.map(s => <button type="button" key={s} className={'chip' + (slot === s ? " on" : '')} aria-pressed={slot === s} onClick={() => setSlot(s)}>{t(SLOT_LABEL[s])}</button>)}
+        </div>
+        <div className="chips wrap" role="group" aria-label={t("Day")}>
+          {[[today, t("Today")], [addDays(today, -1), t("Yesterday")]].map(([d, label]) => (
+            <button type="button" key={d} className={'chip' + (date === d ? " on" : '')} aria-pressed={date === d} onClick={() => setDate(d)}>{label}</button>
+          ))}
+        </div>
+      </div>
+      <div className="row nowrap">
+        <input value={text} onChange={e => setText(e.target.value)} aria-label={t("Dishes you ate out")} placeholder={t("e.g. Chicken biryani, raita, gulab jamun")} />
+        <button className="btn primary" type="submit" disabled={busy}>{busy ? '…' : t("Add")}</button>
+      </div>
+    </form>
+  );
+}
+
 function Overview(ctx) {
   const { history, setHistory, aiRecipes, plan, members, prefs, setPrefs, savedDishes, pantry, notify, aiStatus } = ctx;
   const [days, setDays] = useState(7);
@@ -186,6 +240,7 @@ function Overview(ctx) {
       </section>
 
       <div className="dash-side">
+      <AteOut {...ctx} />
       <div className="chips" role="group" aria-label={t("Period")}>
         {PERIODS.map(([n, label]) => <button key={n} className={'chip' + (days === n ? " on" : '')} aria-pressed={days === n} onClick={() => setDays(n)}>{t(label)}</button>)}
       </div>
@@ -232,7 +287,7 @@ function Overview(ctx) {
           </section>
           <section className="card">
             <h3>{t("🕒 Average by meal")}</h3>
-            {SLOTS.filter(x => d.bySlot[x] != null).map(x => (
+            {MEALS.filter(x => d.bySlot[x] != null).map(x => (
               <div key={x} className="bar-row">
                 <span className="bar-label">{t(SLOT_LABEL[x])}</span>
                 <span className="bar"><span style={{ width: `${(d.bySlot[x] / slotMax) * 100}%` }} /></span>
@@ -263,7 +318,8 @@ function Overview(ctx) {
                   <tr key={(m.id || m.date + m.name) + i}>
                     <td className="nowrap">{dayLabel(m.date, today)}</td>
                     <td>{t(SLOT_LABEL[m.slot] || m.slot || '')}</td>
-                    <td>{m.recipeId ? <button className="btn link sm" onClick={() => go('recipe/' + m.recipeId)}>{m.name}</button> : m.name}</td>
+                    <td>{m.recipeId ? <button className="btn link sm" onClick={() => go('recipe/' + m.recipeId)}>{m.name}</button> : m.name}
+                      {m.out && <span className="ate-out-mark" title={t("Eaten out")} aria-label={t("Eaten out")}> 🍽</span>}</td>
                     <td className="num"><MealKcal meal={m} ai={aiStatus.ai} setHistory={setHistory} notify={notify} /></td>
                     <td className="num">{m.protein ? `${fmt(m.protein)} g` : ''}</td>
                   </tr>
