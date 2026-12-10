@@ -926,14 +926,12 @@ details summary { cursor: pointer; font-weight: 600; margin-top: 8px; }
   /* Dashboard */
   .dash-hello h1 { font-size: 2.6rem; }
   .dash-hello { padding-bottom: 14px; }
-  .hub-grid { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin: 6px 0 18px; }
+  .hub-grid { --gap: 16px; margin: 6px 0 18px; }
   .hub-grid > .card { margin: 0; }
-  .hub-stack { display: grid; gap: 16px; align-content: start; }
-  .hub-stack > .card { margin: 0; }
   .quick-grid { grid-template-columns: repeat(3, 1fr); }
-  .ov { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; margin-top: 14px; }
+  .ov { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 14px; }
   .ov > .card, .ov > .dash-side { margin: 0; }
-  .ov .span-2 { grid-column: 1 / -1; }
+  .ov .span-2, .ov > p { grid-column: 1 / -1; }
   .ov .today-kcal { height: 100%; }
   .ov .dash-stats { margin: 10px 0 0; }
   .goal-ring { width: 140px; height: 140px; }
@@ -992,7 +990,7 @@ details summary { cursor: pointer; font-weight: 600; margin-top: 8px; }
 .pill.weather.hot { background: var(--red-soft); color: var(--bad-ink); }
 .pill.weather.rainy, .pill.weather.cold { background: var(--blue-soft); color: var(--blue); }
 .weather-idea { display: block; padding: 4px 0 0; min-height: 0; font-size: .84rem; text-align: left; }
-.season-picks { display: grid; gap: 8px; }
+.season-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 8px 14px; } /* side by side when the card is wide */
 .season-pick { display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; color: inherit; }
 .season-pick > span { display: grid; gap: 1px; min-width: 0; }
 .season-pick small { font-size: .8rem; }
@@ -1246,16 +1244,39 @@ html:has(.topbar > button.icon-btn:first-child) { scroll-padding-top: 76px; }
   .tabbar { max-width: 620px; }
   .dish-list, .menu, .pantry-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dish-list { gap: 12px; }
-  .hub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 6px 0 16px; }
+  .hub-grid { --gap: 14px; margin: 6px 0 16px; }
   .hub-grid > .card { margin: 0; }
-  .hub-stack { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
-  .hub-stack > .card { margin: 0; }
-  .ov { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; margin-top: 14px; }
+  .ov { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
   .ov > .card, .ov > .dash-side { margin: 0; }
   .ov .span-2, .ov > p { grid-column: 1 / -1; }
   .plan-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 14px 0; }
   .plan-grid .card { margin: 0; }
   .saved-tile { width: 220px; }
+}
+
+/* ---- Dashboard: the cards fill the width at any window size or zoom (zooming in or out changes the width the page sees,
+   so these follow it). Today's menu and the shortcuts share the top row; the smaller cards (use soon, running low, the
+   season's dishes) share the next one, as many to a line as fit, the last ones widening so no card sits beside a hole.
+   Cards side by side are the same height, and the chart grows to fill its card. */
+@media (min-width: 700px) {
+  .hub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
+  .hub-stack { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--gap); }
+  .hub-stack > .card { margin: 0; flex: 1 1 260px; min-width: 0; }
+  .ov { align-items: stretch; }
+  .ov .kcal-card { display: flex; flex-direction: column; }
+  .ov .kcal-card .kcal-bars { flex: 1 0 auto; }
+}
+/* Room for three columns (the sidebar takes 236px): one or two small cards stack in the third; three or more keep their own row */
+@media (min-width: 1260px) {
+  .hub-grid:not(:has(> .hub-stack > :nth-child(3))) { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .hub-grid:not(:has(> .hub-stack > :nth-child(3))) > .hub-stack { grid-column: auto; flex-direction: column; flex-wrap: nowrap; }
+  .hub-grid:not(:has(> .hub-stack > :nth-child(3))) > .hub-stack > .card { flex: none; }
+  .hub-grid:not(:has(> .hub-stack > :nth-child(3))) > .hub-stack > .card:last-child { flex-grow: 1; }
+}
+/* A narrow computer window (or zoomed in): today's calories and the numbers each get the full width, not a squeezed half */
+@media (min-width: 960px) and (max-width: 1139.98px) {
+  .ov .today-kcal, .ov .dash-side { grid-column: 1 / -1; }
+  .ov .dash-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 
 /* ---- Less movement: also the parts drawn by the stylesheet itself (::before and ::after), and the page slides */
