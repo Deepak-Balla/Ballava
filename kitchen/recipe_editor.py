@@ -377,8 +377,8 @@ def clean_ingredient(data):
             'grams_per_piece': number('grams_per_piece', 5000) or None}
 
 
-def new_ingredient(data):
-    """Adds it, or returns the one that already has that name."""
+def new_ingredient(data, **more):
+    """Adds it, or returns the one that already has that name. `more`: other Ingredient fields (added_by_ai...)."""
     fields = clean_ingredient(data)
     same = engine.parse_ingredients(fields['name'])
     if len(same['found']) == 1 and not same['unknown']:
@@ -386,7 +386,7 @@ def new_ingredient(data):
     base = re.sub(r'[^a-z0-9]+', '_', fields['name'].lower()).strip('_')[:34] or 'ingredient'
     taken = set(engine.BY_ID) | set(Ingredient.objects.values_list('ingredient_id', flat=True))
     id_ = next(i for i in [base, *(f'{base}_{n}' for n in range(2, 1000))] if i not in taken)
-    return Ingredient.objects.create(ingredient_id=id_, **fields), id_
+    return Ingredient.objects.create(ingredient_id=id_, **fields, **more), id_
 
 
 def ingredient_list():

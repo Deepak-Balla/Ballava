@@ -225,8 +225,8 @@ def test_ai_errors_are_reported_politely(api, claude, error, status, message):
 def test_claude_thinks_less_for_quick_jobs_and_gets_the_fallback_only_where_it_exists(api, claude, settings):
     fake = claude()
     api.post_json('ai/invent', {'pantry': ['Paneer']})
-    api.post_json('ai/scan', {'image': 'aGVsbG8=', 'mediaType': 'image/jpeg'})
-    assert [c['output_config'] for c in fake.calls] == [{'effort': 'medium'}, {'effort': 'low'}]
+    api.post_json('ai/scan', {'image': 'aGVsbG8=', 'mediaType': 'image/jpeg'})  # and then what dragon fruit is (kitchen/learn.py)
+    assert [c['output_config'] for c in fake.calls] == [{'effort': 'medium'}, {'effort': 'low'}, {'effort': 'low'}]
     settings.ANTHROPIC_MODEL = 'claude-haiku-5-5'  # no server-side fallback: sending it would fail
     api.post_json('ai/invent', {'pantry': ['Paneer']})
     assert 'fallbacks' not in fake.calls[-1] and 'betas' not in fake.calls[-1] and fake.calls[-1]['output_config'] == {'effort': 'medium'}

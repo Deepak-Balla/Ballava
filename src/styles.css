@@ -314,6 +314,10 @@ legend { font-weight: 600; font-size: .9rem; margin-bottom: 6px; }
 .order-card .chips { margin: 6px 0 2px; }
 textarea { resize: vertical; margin: 8px 0; }
 .scan { margin-top: 12px; display: grid; gap: 10px; }
+/* 🍳 Dishes made with what was just added (CookWith.jsx) */
+.cook-with { display: grid; gap: 8px; margin-top: 10px; }
+.cook-with h4 { margin: 0; font-size: .95rem; }
+.cook-with .chip .muted { font-weight: 400; }
 code { background: var(--accent-soft); padding: 1px 5px; border-radius: 5px; font-size: .85em; }
 
 /* Bottom tab bar */

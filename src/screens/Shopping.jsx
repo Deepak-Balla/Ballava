@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { englishName, shoppingText } from '../catalog.js';
+import { englishName, shoppingText, addIngredients, addedToBallava } from '../catalog.js';
 import { Header, Empty, ingName } from '../ui.jsx';
 import { whatsappLink, api, useBrain } from '../lib.js';
 import { t } from '../i18n.js';
@@ -32,10 +32,12 @@ export default function Shopping({ shopping, setShopping, addToShopping, addToPa
 
   async function add(e) {
     e.preventDefault();
-    let found, extra, unknown;
-    try { ({ found, extra = [], unknown } = await api('parse', { text })); } catch (err) { notify(err.message); return; }
+    let found, extra, unknown, learned;
+    try { ({ found, extra = [], unknown, learned = [] } = await api('parse', { text, learn: true })); } catch (err) { notify(err.message); return; }
+    addIngredients(learned); // items Ballava didn't know: the AI added them to its ingredient list (kitchen/learn.py)
     addToShopping([...found, ...extra]); // items not in Ballava's list yet are kept too
-    if (unknown.length) notify(t("Didn't recognise: {items}", { items: unknown.join(', ') }));
+    const notes = [learned.length ? addedToBallava(learned.map(i => i.id)) : '', unknown.length ? t("Didn't recognise: {items}", { items: unknown.join(', ') }) : ''];
+    if (notes.some(Boolean)) notify(notes.filter(Boolean).join('. '));
     setText('');
   }
   const toggle = id => setShopping(shopping.map(s => (s.id === id ? { ...s, done: !s.done } : s)));

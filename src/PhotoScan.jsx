@@ -1,10 +1,11 @@
 // 📷 Add kitchen items from a photo: take one with the camera, or pick one from the gallery.
 // On phones the phone's own camera opens. On a computer with a webcam, a live camera view opens in the app.
 // The photo goes to Python (kitchen/api.py -> ai_scan), the AI names what it sees, and the items are added
-// to the kitchen straight away, with Undo.
+// to the kitchen straight away, with Undo. Anything Ballava didn't know is added to its ingredient list by the AI first
+// (kitchen/learn.py), and dishes made with what was added come back too (CookWith.jsx).
 import React, { useEffect, useRef, useState } from 'react';
 import { api, shrinkImage } from './lib.js';
-import { ingName, newToBallava } from './catalog.js';
+import { ingName, newToBallava, addIngredients, addedToBallava } from './catalog.js';
 import { t } from './i18n.js';
 
 const canLiveCamera = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && window.isSecureContext
@@ -51,6 +52,7 @@ export function scanLines(data) {
   return [
     data.added.length ? t("Added {list} to your kitchen.", { list: list(data.added) }) : t("You already had everything I could see."),
     data.added.length && already.length ? t("Already in your kitchen: {list}.", { list: list(already) }) : '',
+    data.learned?.length ? `${addedToBallava(data.learned.map(i => i.id))}.` : '',
     data.fresh.length ? `${newToBallava(data.fresh)}.` : '',
     data.unknown?.length ? t("Couldn't add: {items}.", { items: data.unknown.join(', ') }) : '',
   ].filter(Boolean);
@@ -58,12 +60,14 @@ export function scanLines(data) {
 
 /**
  * The 📷 button. Props:
- *   onScanned({ found, extra, unknown, seen, added, fresh })  called after the items are added to the kitchen:
+ *   onScanned({ found, extra, unknown, seen, added, fresh, learned, dishes })  called after the items are added to the kitchen:
  *     seen = every item it spotted, added = the ones that were new to the kitchen,
- *     fresh = added items that aren't in Ballava's ingredient list yet (they're kept as the family's own)
+ *     fresh = added items that aren't in Ballava's ingredient list yet (they're kept as the family's own),
+ *     learned = ingredients the AI just added to Ballava's list, dishes = recipe-book dishes made with what was added
  *   addToPantry(items) -> ids actually added
+ *   pantry, members: the kitchen before the photo, and the family, so the dishes suit them
  */
-export default function PhotoScan({ addToPantry, notify, onScanned, onStart, compact = false, label = t("📷 Photo") }) {
+export default function PhotoScan({ addToPantry, notify, onScanned, onStart, pantry, members, compact = false, label = t("📷 Photo") }) {
   const [open, setOpen] = useState(false);
   const [live, setLive] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -74,13 +78,14 @@ export default function PhotoScan({ addToPantry, notify, onScanned, onStart, com
     setOpen(false); setLive(false); setBusy(true);
     onStart?.();
     try {
-      const data = await api('ai/scan', { image, mediaType: 'image/jpeg' });
+      const data = await api('ai/scan', { image, mediaType: 'image/jpeg', ...(pantry && { pantry, members: members || [] }) });
+      addIngredients(data.learned); // first, so the new items get their names and shelf life
       const extra = data.extra || [];
       const added = addToPantry([...data.found, ...extra]);
       const own = extra.map(x => x.id);
-      onScanned({ ...data, seen: [...data.found, ...own], added, fresh: own.filter(id => added.includes(id)) });
+      onScanned({ ...data, learned: data.learned || [], dishes: data.dishes || [], seen: [...data.found, ...own], added, fresh: own.filter(id => added.includes(id)) });
     } catch (err) {
-      onScanned({ error: err.message, found: [], unknown: [], seen: [], added: [], fresh: [] });
+      onScanned({ error: err.message, found: [], unknown: [], seen: [], added: [], fresh: [], learned: [], dishes: [] });
     }
     setBusy(false);
   }

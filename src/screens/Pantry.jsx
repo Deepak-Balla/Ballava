@@ -1,8 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { getCatalog, daysLeft, useSoon, ingredient, isOwnItem, newToBallava } from '../catalog.js';
+import { getCatalog, daysLeft, useSoon, ingredient, isOwnItem, newToBallava, addIngredients, addedToBallava } from '../catalog.js';
 import { Header, ingName, expiryLabel } from '../ui.jsx';
 import { SpeechRec, listenOnce, api } from '../lib.js';
 import PhotoScan, { scanLines } from '../PhotoScan.jsx';
+import CookWith, { hasCookWith } from '../CookWith.jsx';
 import { t } from '../i18n.js';
 import { useStock, refill } from '../stock.jsx';
 import { useFlip } from '../motion.js';
@@ -10,7 +11,7 @@ import { useFlip } from '../motion.js';
 const DAY = 86400000;
 
 export default function Pantry(ctx) {
-  const { pantry, setPantry, addToPantry, notify } = ctx;
+  const { pantry, setPantry, addToPantry, notify, members, aiStatus } = ctx;
   const stock = useStock(ctx).data?.items || {}; // staples: about how much is left (kitchen/groceries.py)
   const { ingredients: INGREDIENTS, categories: CATEGORIES, kits: KITS, assumed: ASSUMED } = getCatalog();
   const [text, setText] = useState('');
@@ -18,13 +19,18 @@ export default function Pantry(ctx) {
   const [cat, setCat] = useState('Vegetables');
   const [confirmClear, setConfirmClear] = useState(false);
   const [scanned, setScanned] = useState(null); // what the last photo added
+  const [typedIn, setTypedIn] = useState(null); // dishes with what was last typed in: {dishes, learned}
   const have = new Set(pantry.map(p => p.id));
 
   // Python (kitchen/engine.py) understands what was typed: "2 tamatar, pyaz" -> tomato, onion.
-  // Anything that isn't in Ballava's list yet ("kohlrabi") is still added, as the family's own item (`extra`).
+  // Anything that isn't in Ballava's list yet ("kohlrabi") is added to it by the AI (`learned`, kitchen/learn.py), or
+  // else kept as the family's own item (`extra`). `dishes`: recipe-book dishes made with what was added.
   async function addText(typed) {
-    let found, extra, unknown;
-    try { ({ found, extra = [], unknown } = await api('parse', { text: typed })); } catch (e) { notify(e.status ? e.message : t("You're offline. Pick items from the list below instead.")); return []; }
+    let found, extra, unknown, learned, dishes;
+    try {
+      ({ found, extra = [], unknown, learned = [], dishes = [] } = await api('parse', { text: typed, learn: true, pantry, members }));
+    } catch (e) { notify(e.status ? e.message : t("You're offline. Pick items from the list below instead.")); return []; }
+    addIngredients(learned); // first, so the new items get their names and shelf life
     const wanted = [...found.filter(id => !ASSUMED.includes(id)), ...extra];
     const added = addToPantry(wanted);
     const already = wanted.map(w => w.id || w).filter(id => !added.includes(id));
@@ -32,10 +38,13 @@ export default function Pantry(ctx) {
     const parts = [];
     if (added.length) parts.push(t("Added {items}", { items: added.map(ingName).join(', ') }));
     if (already.length) parts.push(t("Already have {items}", { items: already.map(ingName).join(', ') }));
+    if (learned.length) parts.push(addedToBallava(learned.map(i => i.id)));
     if (fresh.length) parts.push(newToBallava(fresh));
     if (unknown.length) parts.push(t("Didn't recognise: {items}", { items: unknown.join(', ') }));
     notify(parts.join('. ') || t("Type ingredients separated by commas."));
     if (wanted.length) setText('');
+    setScanned(null);
+    setTypedIn(hasCookWith({ dishes, learned }, aiStatus?.ai) ? { dishes, learned } : null);
     return added;
   }
 
@@ -69,7 +78,8 @@ export default function Pantry(ctx) {
         <input value={text} onChange={e => setText(e.target.value)} aria-label={t("Add ingredients")}
           placeholder={t("e.g. 2 tamatar, pyaz, paneer, leftover rice")} />
         {SpeechRec && <button type="button" className={'icon-btn mic' + (listening ? " live" : '')} onClick={mic} aria-label={t("Speak ingredients")}>🎤</button>}
-        <PhotoScan compact addToPantry={addToPantry} notify={notify} onStart={() => setScanned({ busy: true })} onScanned={setScanned} />
+        <PhotoScan compact addToPantry={addToPantry} notify={notify} pantry={pantry} members={members}
+          onStart={() => { setTypedIn(null); setScanned({ busy: true }); }} onScanned={setScanned} />
         <button className="btn primary" type="submit">{t("Add")}</button>
       </form>
       <p className="muted small">{t("Type, 🎤 say, or 📷 snap a photo of your fridge. Any language's names work: aloo, palak, kodi, pesarapappu… Salt, oil and water are always assumed.")}</p>
@@ -82,6 +92,7 @@ export default function Pantry(ctx) {
             <>
               <h3>{t("📷 From your photo")}</h3>
               {scanLines(scanned).map((line, k) => <p key={k} className={k ? 'muted small' : scanned.added.length ? '' : 'muted'}>{line}</p>)}
+              <CookWith dishes={scanned.dishes} learned={scanned.learned} ctx={ctx} />
             </>
           )}
           {!scanned.busy && (
@@ -90,6 +101,13 @@ export default function Pantry(ctx) {
               <button className="btn link sm" onClick={() => setScanned(null)}>{t("Close")}</button>
             </div>
           )}
+        </div>
+      )}
+
+      {typedIn && !scanned && (
+        <div className="card scan-result" role="status">
+          <CookWith {...typedIn} ctx={ctx} />
+          <div className="row"><button className="btn link sm" onClick={() => setTypedIn(null)}>{t("Close")}</button></div>
         </div>
       )}
 
