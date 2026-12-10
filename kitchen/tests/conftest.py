@@ -4,16 +4,20 @@ import os
 
 import pytest
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.test import Client
 
-from kitchen import catalog, engine
+from kitchen import ai, catalog, engine
+from kitchen.security import ApiError
 
 
 @pytest.fixture(autouse=True)
 def fresh_catalog():
-    """Each test starts with only the built-in recipes, ingredients and Bachao fixes."""
+    """Each test starts with only the built-in recipes, ingredients and Bachao fixes, and nothing remembered (what the AI
+    said about new kitchen items, kitchen/learn.py)."""
     catalog._live['stamp'] = None
     engine.apply_catalog()
+    cache.clear()
     yield
     catalog._live['stamp'] = None
     engine.apply_catalog()
@@ -40,6 +44,10 @@ def no_real_ai(monkeypatch, settings):
     for name in AI_KEYS:
         monkeypatch.delenv(name, raising=False)
     settings.AI_PROVIDER = 'claude'
+
+    def no_real_claude():  # a test that switches the AI on but has no stand-in for it never reaches the real one
+        raise ApiError(503, 'Tests never call the real AI.')
+    monkeypatch.setattr(ai, '_client', no_real_claude)
 
 
 class Api(Client):

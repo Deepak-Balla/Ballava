@@ -6,7 +6,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { storeKey } from './account.js';
 import { api, go, listenOnce, SpeechRec, speak, stopSpeaking } from './lib.js';
-import { ingName, newToBallava, missingFor, lineName, slotFor, dayKey, addDays, SLOTS, SLOT_LABEL } from './catalog.js';
+import { ingName, newToBallava, addedToBallava, missingFor, lineName, slotFor, dayKey, addDays, SLOTS, SLOT_LABEL } from './catalog.js';
 import PhotoScan from './PhotoScan.jsx';
 import { DishPhoto, Sheet } from './ui.jsx';
 import { t, currentLang } from './i18n.js';
@@ -322,9 +322,13 @@ export default function Assistant({ screen, param, onClose, ctx }) {
     const text = !data.seen.length && !data.unknown?.length ? t("I couldn't spot any ingredients. Try a closer, brighter photo.")
       : [data.added.length ? t("I added {items} to your kitchen.", { items: data.added.map(ingName).join(', ') }) : '',
         already.length ? t("You already had {items}.", { items: already.map(ingName).join(', ') }) : '',
+        data.learned.length ? `${addedToBallava(data.learned.map(i => i.id))}.` : '',
         data.fresh.length ? `${newToBallava(data.fresh)}.` : '',
         data.unknown?.length ? t("I also saw {items}, but couldn't add it.", { items: data.unknown.join(', ') }) : ''].filter(Boolean).join('\n');
-    chats.add({ from: 'bot', text, found: data.seen, added: data.added, followups: data.seen.length ? [t("What can I cook with these?"), t("Something quick with these")] : [], at: Date.now() });
+    // Recipe-book dishes made with what was added, and for a new ingredient no recipe uses yet, the dishes the AI suggested.
+    const ideas = ai ? data.learned.flatMap(i => i.dishIdeas || []).slice(0, 2).map(dish => t("How do I make {dish}?", { dish })) : [];
+    chats.add({ from: 'bot', text, found: data.seen, added: data.added, dishes: data.dishes.map(d => d.id),
+      followups: data.seen.length ? [...ideas, t("What can I cook with these?"), t("Something quick with these")].slice(0, 3) : [], at: Date.now() });
   };
 
   const last = messages[messages.length - 1];
@@ -387,7 +391,7 @@ export default function Assistant({ screen, param, onClose, ctx }) {
             <div className="chips scroll starters">{chips.map(s => <button key={s} className="chip" onClick={() => ask(s)} disabled={!!busy}>{s}</button>)}</div>
             <form className="row nowrap chat-form" onSubmit={e => { e.preventDefault(); ask(text); }}>
               <input aria-label={t("Your question")} value={text} onChange={e => setText(e.target.value)} placeholder={recipe ? t("Ask about {name}…", { name: recipe.name }) : t("Ask for any recipe or food question…")} autoFocus />
-              <PhotoScan compact addToPantry={ctx.addToPantry} notify={ctx.notify} onStart={photoStart} onScanned={photoDone} />
+              <PhotoScan compact addToPantry={ctx.addToPantry} notify={ctx.notify} pantry={ctx.pantry} members={ctx.members} onStart={photoStart} onScanned={photoDone} />
               {SpeechRec && <button type="button" className={'icon-btn mic' + (listening ? " live" : '')} aria-label={t("Speak")} onClick={() => { setListening(true); listenOnce(ask, () => setListening(false)); }}>🎤</button>}
               <button className="btn primary" type="submit" disabled={!!busy}>{t("Send")}</button>
             </form>

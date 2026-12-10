@@ -298,9 +298,11 @@ export default function App() {
     });
   }, [setShopping]);
 
-  const logMeal = useCallback(({ recipeId = null, name, date = dayKey(), slot = slotNow(), rating = null, saved = [] }) => {
+  // `nutrition`: calories typed in or estimated for this meal ({kcal, protein, carbs, fat, source}); `out`: eaten out (a party,
+  // a restaurant), from the dashboard's "Ate out?" box.
+  const logMeal = useCallback(({ recipeId = null, name, date = dayKey(), slot = slotNow(), rating = null, saved = [], nutrition = null, out = false }) => {
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-    setHistory(h => [...h, { id, recipeId, name, date, slot, at: Date.now(), rating, saved }]);
+    setHistory(h => [...h, { id, recipeId, name, date, slot, at: Date.now(), rating, saved, ...(nutrition && { nutrition }), ...(out && { out: true }) }]);
   }, [setHistory]);
 
   const findRecipe = useCallback(id => recipeById(id) || aiRecipes[id], [aiRecipes, catalog]);

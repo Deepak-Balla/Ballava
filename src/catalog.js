@@ -58,6 +58,18 @@ export function newToBallava(ids) {
   const said = many ? t("{items} are new to Ballava, so recipes don't count them yet", { items }) : t("{items} is new to Ballava, so recipes don't count it yet", { items });
   return currentSpace() ? `${said}. ${many ? t("We'll ask the Ballava team to add them") : t("We'll ask the Ballava team to add it")}` : said;
 }
+// Ingredients the AI just added to Ballava's list (kitchen/learn.py), known on this phone straight away. The next catalog
+// download brings them anyway.
+export function addIngredients(list) {
+  const fresh = (list || []).filter(i => i?.id && !byId.ingredients[i.id]);
+  if (fresh.length) setCatalog({ ...raw, ingredients: [...raw.ingredients, ...fresh] });
+}
+// What to say about them (no full stop at the end).
+export function addedToBallava(ids) {
+  const items = ids.map(ingName).join(', ');
+  return ids.length > 1 ? t("{items} are new to Ballava, so we added them to the ingredient list", { items })
+    : t("{items} is new to Ballava, so we added it to the ingredient list", { items });
+}
 export const recipeById = id => byId.recipes[id];
 
 // ---- Dish photos (kitchen/photos.py): a photo an admin uploaded, or else the dish's built-in photo. The catalog says which

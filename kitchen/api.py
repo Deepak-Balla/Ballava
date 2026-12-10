@@ -27,8 +27,8 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 
-from . import (accounts, ai, assistant, catalog, cooking, dishnames, engine, groceries, i18n, missing, photos, planner, push, reminders, retention,
-               report, seasons, supabase, weather, webphotos)
+from . import (accounts, ai, assistant, catalog, cooking, dishnames, engine, groceries, i18n, learn, missing, photos, planner, push, reminders,
+               retention, report, seasons, supabase, weather, webphotos)
 from .models import AiUsage, ChatThread, FamilyData, Household, Poll, Profile, PushSubscription, SupportMessage, SupportRequest, Vote
 from .security import ApiError, auth_config, check_code, clear_limit, client_ip, limited, request_code
 
@@ -833,15 +833,33 @@ def ranked(rows, limit=None):
     return [{**r, 'recipe': r['recipe']['id']} for r in rows[:limit]]
 
 
+def _new_items(request, body, found, extra):
+    """Items Ballava doesn't know yet: the AI adds them to the ingredient list (kitchen/learn.py). Then, when the phone sent
+    its kitchen, the recipe-book dishes made with what was just added. Returns the answer's `found`, `extra`, `learned`
+    (ingredients just added, for the phone's catalog) and `dishes`."""
+    known, learned, extra = learn.learn(extra, lambda: _ai_allowed(request))
+    found = found + [i for i in known if i not in found]
+    dishes = []
+    if isinstance(body.get('pantry'), list):
+        live = catalog.live()
+        members = [m for m in _list(body.get('members')) if isinstance(m, dict)]
+        dishes = learn.dishes_with(found, kitchen_items(body), members, live['recipes'], live['hidden'])
+    return {'found': found, 'extra': extra, 'learned': learned, 'dishes': dishes}
+
+
 @endpoint(limit=STATE)
 def parse_view(request, body):
     """Typed items: `found` known ingredients (spelling slips forgiven), `extra` new items of the family's own (not in the
-    ingredient list yet), and `unknown` what was not taken (it didn't look like a food)."""
+    ingredient list yet), and `unknown` what was not taken (it didn't look like a food). With `learn`, the AI adds new
+    items to the ingredient list first (they come back in `found` and `learned`), and with `pantry`, `dishes` made with them."""
     catalog.live()  # include ingredients that admins added
     text = str(body.get('text') or '')[:2000]
     found = engine.parse_ingredients(text)['found']
     more, extra, skipped = engine.kitchen_items(engine.split_items(text), leftovers=True)
-    return {'found': found + [i for i in more if i not in found], 'extra': extra[:30], 'unknown': skipped}
+    found, extra = found + [i for i in more if i not in found], extra[:30]
+    if body.get('learn') is not True:
+        return {'found': found, 'extra': extra, 'unknown': skipped}
+    return {**_new_items(request, body, found, extra), 'unknown': skipped}
 
 
 @endpoint(limit=STATE)
@@ -1238,6 +1256,46 @@ def ai_estimate(request, body):
     return ai.estimate_meal(name)
 
 
+EATEN_OUT_MOST = 8  # dishes at one meal out
+
+
+@endpoint()
+def meals_out(request, body):
+    """Food eaten out (a party, a restaurant, a friend's place), for the calorie tracker: {dishes: ['Chicken biryani', ...]}.
+    Each dish comes back as the food diary keeps it: the recipe-book dish it is, if any, and its calories. When the AI is on, it
+    estimates a serving as it's made outside, all the dishes in one go. Otherwise a recipe-book dish counts the recipe's
+    calories, and anything else is kept without calories, for the family to type in."""
+    names = []
+    for x in _list(body.get('dishes')):
+        name = re.sub(r'\s+', ' ', str(x if isinstance(x, (str, int, float)) else '')).strip(' ,.;')[:80]
+        if re.search(r'[^\W\d_]', name) and name.lower() not in [n.lower() for n in names]:
+            names.append(name)
+    if not names:
+        raise ApiError(400, 'Which dishes did you have?')
+    names = names[:EATEN_OUT_MOST]
+    live = catalog.live()
+    recipes = engine.recipes_from(live['recipes'], live['hidden'])
+    meals = []
+    for name in names:
+        # The book's dish by its name ('dal tadka'), or the one dish whose name has every word they used ('chicken biryani' is
+        # Chicken Dum Biryani; 'biryani' alone could be veg or chicken, so it's neither).
+        book = planner.mentioned_recipe(name.lower(), live['recipes'], live['hidden'])
+        kinds = [] if book else [r for r in recipes if dishnames.dish_matches(name, r['name'], r.get('alt'))]
+        book = book or (kinds[0] if len(kinds) == 1 else None)
+        meals.append({'name': name, 'recipeId': book['id'] if book else None, 'nutrition': None})
+    if ai.ai_key():
+        try:
+            _ai_allowed(request)
+            for meal, found in zip(meals, ai.estimate_eaten_out(names)):
+                meal['nutrition'] = found
+        except ApiError as err:  # AI busy or failed: the meal is still logged
+            log.info('Could not estimate food eaten out: %s', err)
+    for meal in meals:
+        n = planner.meal_nutrition(meal, live['extra'])
+        meal['kcal'] = round(n['kcal']) if n else None
+    return {'meals': meals}
+
+
 @endpoint(limit=STATE)
 def ai_chat(request, body):
     """The kitchen assistant on every screen. Uses the AI when it's on, and the built-in brain otherwise
@@ -1439,6 +1497,7 @@ def ai_scan(request, body):
     names = ai.scan_photo(body.get('image'), body.get('mediaType') or 'image/jpeg')
     catalog.live()
     # One name at a time, so 'Broccoli, Cherry tomatoes' never runs together. Anything that isn't in the ingredient
-    # list is still added, as an item of their own (`extra`): the AI saw it, so it's in their kitchen.
+    # list is added to it by the AI (`learned`), or else kept as an item of their own (`extra`): the AI saw it, so it's in
+    # their kitchen.
     found, extra, skipped = engine.kitchen_items(names)
-    return {'names': names, 'found': found, 'extra': extra, 'unknown': skipped}
+    return {'names': names, **_new_items(request, body, found, extra), 'unknown': skipped}

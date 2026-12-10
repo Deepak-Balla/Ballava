@@ -1,15 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Header, ingName } from '../ui.jsx';
-import { api, go } from '../lib.js';
+import { Header } from '../ui.jsx';
 import PhotoScan, { scanLines } from '../PhotoScan.jsx';
-import { dayKey } from '../catalog.js';
-import { isFasting } from '../fasting.jsx';
+import CookWith from '../CookWith.jsx';
+import { inventDish } from '../invent.js';
 import { t } from '../i18n.js';
 
 // Recipe Studio: a simple form for when you know what you want. Type a dish (or nothing), pick a meal, get one full
 // recipe card to cook, save and plan. Ballava Chef (the chat) does the same and more by conversation; this is the
 // one-tap version, plus the fridge-photo scanner.
-export default function AiChef({ aiStatus, refreshAi, pantry, setPantry, members, fasts, aiRecipes, setAiRecipes, addToPantry, notify }) {
+export default function AiChef(ctx) {
+  const { aiStatus, refreshAi, pantry, setPantry, members, addToPantry, notify } = ctx;
   const [wish, setWish] = useState('');
   const [meal, setMeal] = useState('');
   const [busy, setBusy] = useState('');
@@ -36,21 +36,7 @@ export default function AiChef({ aiStatus, refreshAi, pantry, setPantry, members
 
   async function invent() {
     setBusy('invent'); setError('');
-    try {
-      const data = await api('ai/invent', {
-        pantry: pantry.map(p => ingName(p.id)),
-        household: members.map(m => ({ diet: m.diet, jain: m.jain, noOnionGarlic: m.noOnionGarlic, diabetic: m.diabetic, fasting: isFasting(fasts?.[dayKey()], m.name), allergies: m.allergies, spice: m.spice, age: m.age, goals: m.goals })),
-        wish, meal, fasting: !!fasts?.[dayKey()]?.all,
-      });
-      const recipe = data.recipe; // already checked and cleaned by Python (engine.normalize_ai_recipe)
-      if (data.fromBook) {
-        notify(t("{name} is already in your recipe book. Here it is!", { name: recipe.name }));
-      } else {
-        setAiRecipes({ ...aiRecipes, [recipe.id]: recipe });
-        if (data.warning) notify(t("Here's {name}, as you asked. Please note: {warning}.", { name: recipe.name, warning: data.warning }));
-      }
-      go('recipe/' + recipe.id);
-    } catch (e) { setError(e.message); }
+    try { await inventDish(ctx, wish, meal); } catch (e) { setError(e.message); }
     setBusy('');
   }
 
@@ -76,12 +62,14 @@ export default function AiChef({ aiStatus, refreshAi, pantry, setPantry, members
       <div className="card">
         <h3>{t("📷 Scan my fridge")}</h3>
         <p className="muted small">{t("Take a photo of your fridge, shelf or vegetable basket. AI spots the items and adds them to your kitchen (you can undo).")}</p>
-        <PhotoScan label={t("📷 Take or choose a photo")} addToPantry={addToPantry} notify={notify} onStart={() => setScan({ busy: true })} onScanned={setScan} />
+        <PhotoScan label={t("📷 Take or choose a photo")} addToPantry={addToPantry} notify={notify} pantry={pantry} members={members}
+          onStart={() => setScan({ busy: true })} onScanned={setScan} />
         {scan && (
           <div className="scan" role="status">
             {scan.busy ? <p className="muted">{t("Looking at your photo…")}</p> : scan.error ? <p className="note bad">{scan.error}</p> : (
               <>
                 {scanLines(scan).map((line, k) => <p key={k} className={k ? 'muted small' : ''}>{line}</p>)}
+                <CookWith dishes={scan.dishes} learned={scan.learned} ctx={ctx} />
                 <div className="row">
                   {scan.added.length > 0 && <button className="btn sm" onClick={() => { setPantry(p => p.filter(x => !scan.added.includes(x.id))); setScan(null); notify(t("Undone.")); }}>{t("Undo")}</button>}
                   {scan.seen.length > 0 && <button className="btn primary sm" onClick={() => { setWish(''); invent(); }}>{t("Invent a dish with these")}</button>}

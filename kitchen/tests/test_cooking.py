@@ -37,6 +37,7 @@ def test_typed_items_not_in_the_list_are_still_added(api):
 def test_a_photo_adds_everything_it_saw(api, monkeypatch):
     monkeypatch.setattr(ai, 'scan_photo', lambda image, media_type: ['Broccoli', 'Cherry tomatoes', 'Red bell pepper', 'Dragon fruit', 'Chicken breast'])
     monkeypatch.setattr(ai, 'ai_key', lambda: 'test')
+    monkeypatch.setattr(ai, 'describe_ingredients', lambda names: [None] * len(names))  # no answer about dragon fruit: kept as their own
     _, data = api.post_json('ai/scan', PHOTO)
     assert data['found'] == ['broccoli', 'tomato', 'capsicum', 'chicken'], "'cherry' only describes the tomatoes"
     assert [(x['id'], x['category']) for x in data['extra']] == [('dragon_fruit', 'Fruits')] and data['unknown'] == []

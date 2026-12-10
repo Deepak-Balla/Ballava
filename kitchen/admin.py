@@ -205,6 +205,7 @@ class BallavaAdminSite(admin.AdminSite):
             ('⏳', 'Waiting for review', Recipe.objects.filter(status=Recipe.REVIEW).count(), 'warn' if review else ''),
             ('🙋', 'Support: needs a reply', support_n, 'warn' if support_n else ''),
             ('🥕', 'New items to add', to_add_n, 'warn' if to_add_n else ''),
+            ('🤖', 'Ingredients the AI added, to check', Ingredient.objects.filter(added_by_ai=True).count(), ''),
             ('✨', 'AI calls, 30 days', AiUsage.objects.filter(day__gte=month_ago).aggregate(n=Sum('calls'))['n'] or 0, ''),
         ]
         drafts = [(r, recipe_editor.problems_of(r.to_raw())) for r in Recipe.objects.filter(status=Recipe.DRAFT).order_by('-updated_at')[:6]]
@@ -432,10 +433,11 @@ class BallavaAdminSite(admin.AdminSite):
     def ingredient_book(self, request):
         live = catalog.live()
         used = Counter(o for r in engine.recipes_from(live['recipes'], live['hidden']) for it in r['ingredients'] for o in set(it['options']))
-        added = set(Ingredient.objects.values_list('ingredient_id', flat=True))
+        added = dict(Ingredient.objects.values_list('ingredient_id', 'added_by_ai'))
         rows = [{'id': i['id'], 'name': i['name'], 'category': i['category'], 'diet': i.get('diet', 'veg'), 'n': i.get('nutrition'),
                  'm': i.get('measures') or {}, 'used': used.get(i['id'], 0), 'aliases': ', '.join(i.get('aliases') or []),
-                 'allergens': i.get('allergens') or [], 'shelf': i.get('shelfDays'), 'admin': i['id'] in added} for i in engine.INGREDIENTS]
+                 'allergens': i.get('allergens') or [], 'shelf': i.get('shelfDays'), 'admin': i['id'] in added, 'ai': added.get(i['id'])}
+                for i in engine.INGREDIENTS]
         p = {k: request.GET.get(k, '').strip() for k in ('q', 'category', 'sort')}
         q = p['q'].lower()
         shown = [i for i in rows if (not q or q in f"{i['id']} {i['name']} {i['aliases']}".lower()) and (not p['category'] or i['category'] == p['category'])]
@@ -602,15 +604,17 @@ class HiddenRecipeAdmin(admin.ModelAdmin):
 # ---------------------------------------------------------------- other content
 @admin.register(Ingredient, site=admin_site)
 class IngredientAdmin(admin.ModelAdmin):
-    list_display = ['name', 'ingredient_id', 'category', 'kcal', 'protein', 'shelf_days', 'diet']
+    list_display = ['name', 'ingredient_id', 'category', 'kcal', 'protein', 'shelf_days', 'diet', 'added_by_ai']
+    list_filter = ['added_by_ai', 'category']
     search_fields = ['name', 'ingredient_id', 'aliases']
     fieldsets = [
-        (None, {'fields': ['ingredient_id', 'name', 'category', 'shelf_days', 'aliases', 'allergens', 'diet']}),
+        (None, {'fields': ['ingredient_id', 'name', 'category', 'shelf_days', 'aliases', 'allergens', 'diet', 'added_by_ai']}),
         ('Nutrition per 100 g (optional)', {'fields': ['kcal', 'protein', 'carbs', 'fat', 'fibre'],
                                            'description': 'Fill these in so recipes using this ingredient count its calories. '
                                                           'Look the values up on the pack or in a food table.'}),
         ('Kitchen measures (optional)', {'fields': ['grams_per_cup', 'grams_per_piece'],
                                          'description': 'So "1 cup" or "2" in a recipe can be turned into grams.'}),
+        ('Dish ideas (optional)', {'fields': ['dish_ideas']}),
     ]
 
     def save_model(self, request, obj, form, change):

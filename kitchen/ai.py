@@ -394,20 +394,43 @@ def describe_ingredient(name):
     return data
 
 
+LEARN_SYSTEM = """A family put these items in their kitchen, in an Indian home-cooking app that doesn't know them yet. For EACH item, in
+the same order, fill in the details of the cooking ingredient it names. Values are per 100 g, as it goes into the pot (dry for dals
+and flours). Reply with ONLY JSON, no other text: {"items": [one object per item]}, where each object is
+{"name": "tidy English name", "category": one of CATEGORIES, "diet": "veg" or "egg" or "nonveg", "allergens": any of ["dairy", "gluten", "nuts", "egg", "seafood"],
+ "aliases": ["the item's name exactly as given, when it is a right name for it", "and other names people type: Hindi, Telugu, Tamil and others, in English letters"],
+ "kcal": number, "protein": grams, "carbs": grams, "fat": grams, "fibre": grams,
+ "grams_per_cup": grams in a 240 ml cup or null, "grams_per_piece": grams in one medium piece or null,
+ "shelf_days": days it keeps (in the fridge, if that's where it goes), or null if months,
+ "dishes": ["2 or 3 everyday Indian home dishes made with it, by their usual names"]}
+Name the general ingredient, never a brand, a shop or a person. If an item is not something people cook with or eat (soap, a
+utensil), or you can't tell what it is, give {"name": null} for it."""
+
+
+def describe_ingredients(names):
+    """Details of new kitchen items (kitchen/learn.py), in one go. One answer per name, in order: the details, False when the
+    AI says it isn't a cooking ingredient, or None when it gave no answer for it."""
+    from .data.ingredients import CATEGORIES
+    listed = '\n'.join(f'{n}. {str(name)[:60]}' for n, name in enumerate(names, 1))
+    data = extract_json(call_ai(LEARN_SYSTEM.replace('CATEGORIES', json.dumps(CATEGORIES)), f'Items:\n{listed}', max_tokens=4000, effort='low'))
+    items = data.get('items') if isinstance(data.get('items'), list) else []
+    out = [(x if x.get('name') else False) if isinstance(x, dict) else None for x in items[:len(names)]]
+    return out + [None] * (len(names) - len(out))
+
+
 ESTIMATE_SYSTEM = """You estimate the nutrition of ONE ordinary Indian home or restaurant serving of the food named.
 Reply with ONLY JSON: {"name": "tidy name of the food", "kcal": number, "protein": grams, "carbs": grams, "fat": grams}.
 If it isn't a food, reply {"kcal": null}."""
 
 
-def estimate_meal(name):
-    """Calories for a meal that isn't in the recipe book ('pizza from outside', 'masala dosa at a hotel')."""
-    data = extract_json(call_ai(ESTIMATE_SYSTEM, f'Food: {str(name)[:120]}', max_tokens=2000, effort='low'))
+def _estimate(data):
+    """The AI's estimate as the food diary keeps it, or None when it isn't a believable serving of food."""
     try:
         kcal = float(data.get('kcal'))
-    except (TypeError, ValueError):
-        raise ApiError(422, "That doesn't look like a food I can estimate.") from None
+    except (TypeError, ValueError, AttributeError):
+        return None
     if not 5 <= kcal <= 3000:
-        raise ApiError(422, "That doesn't look like a food I can estimate.")
+        return None
 
     def grams(key):
         try:
@@ -415,6 +438,29 @@ def estimate_meal(name):
         except (TypeError, ValueError):
             return 0.0
     return {'kcal': round(kcal), 'protein': grams('protein'), 'carbs': grams('carbs'), 'fat': grams('fat'), 'source': 'ai'}
+
+
+def estimate_meal(name):
+    """Calories for a meal that isn't in the recipe book ('pizza from outside', 'masala dosa at a hotel')."""
+    found = _estimate(extract_json(call_ai(ESTIMATE_SYSTEM, f'Food: {str(name)[:120]}', max_tokens=2000, effort='low')))
+    if not found:
+        raise ApiError(422, "That doesn't look like a food I can estimate.")
+    return found
+
+
+EATEN_OUT_SYSTEM = """You estimate the nutrition of food someone in India ate out: at a restaurant, a party, a wedding, a friend's place or
+from a street stall. For each food named, in order, estimate ONE usual serving as it is made outside (richer than at home), or the
+amount they say ("2 naan", "half plate biryani"). Reply with ONLY JSON, no other text:
+{"items": [{"kcal": number, "protein": grams, "carbs": grams, "fat": grams}, ...]}, one object per food.
+For anything that isn't a food, give {"kcal": null}."""
+
+
+def estimate_eaten_out(names):
+    """Calories for dishes eaten out (api.meals_out), in one go: one estimate per name, in order, or None for it."""
+    listed = '\n'.join(f'{n}. {str(name)[:80]}' for n, name in enumerate(names, 1))
+    data = extract_json(call_ai(EATEN_OUT_SYSTEM, f'Food:\n{listed}', max_tokens=3000, effort='low'))
+    items = data.get('items') if isinstance(data.get('items'), list) else []
+    return [_estimate(items[i]) if i < len(items) else None for i in range(len(names))]
 
 
 def _check_photo(image, media_type):

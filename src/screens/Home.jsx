@@ -100,6 +100,17 @@ export function TodayCard(ctx) {
       {[...slots.map(s => [s, day[s], false]), ...SLOTS.filter(s => day.vrat?.[s] && findRecipe(day.vrat[s])).map(s => [s, day.vrat[s], true])].map(([s, id, vrat]) => {
         const r = findRecipe(id);
         const done = log.some(e => e.date === today && e.slot === s && e.recipeId === r.id);
+        // Eaten out instead (logged on the dashboard): say so, rather than still suggesting the planned dish.
+        const out = vrat ? [] : log.filter(e => e.date === today && e.slot === s && e.out);
+        if (out.length) {
+          return (
+            <div key={s} className="plan-row">
+              <span className="plan-slot">{t(SLOT_LABEL[s])}</span>
+              <span className="plan-out">🍽 {t("Ate out: {items}", { items: out.map(e => e.name).join(', ') })}</span>
+              <span className="plan-actions"><span className="pill good">✓</span></span>
+            </div>
+          );
+        }
         return (
           <div key={(vrat ? 'v' : '') + s} className="plan-row">
             <span className="plan-slot">{vrat && '🪔 '}{t(SLOT_LABEL[s])}</span>

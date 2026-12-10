@@ -184,6 +184,11 @@ class Ingredient(models.Model):
     fibre = models.FloatField('Fibre (g)', null=True, blank=True)
     grams_per_cup = models.FloatField('Grams in 1 cup', null=True, blank=True, help_text='A 240 ml cup, filled as usual (chopped, grated, loose).')
     grams_per_piece = models.FloatField('Grams in 1 piece', null=True, blank=True, help_text='One medium item, if it is counted in pieces.')
+    # When a family adds something Ballava doesn't know, the AI fills this in and saves it by itself (kitchen/learn.py).
+    added_by_ai = models.BooleanField('Added by AI', default=False,
+                                      help_text='The AI added it when a family put it in their kitchen. Check the details, then untick this.')
+    dish_ideas = models.CharField(max_length=300, blank=True, help_text='Comma separated. Dishes that use it, offered to families '
+                                  'while no recipe in the book does.')
 
     def __str__(self):
         return self.name
@@ -195,6 +200,8 @@ class Ingredient(models.Model):
         if self.kcal is not None:
             raw['nutrition'] = {'kcal': self.kcal, 'protein': self.protein or 0, 'carbs': self.carbs or 0, 'fat': self.fat or 0, 'fibre': self.fibre or 0}
         raw['measures'] = {k: v for k, v in {'cup': self.grams_per_cup, 'piece': self.grams_per_piece}.items() if v}
+        if self.dish_ideas.strip():
+            raw['dishIdeas'] = split(self.dish_ideas)
         return raw
 
 
