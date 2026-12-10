@@ -55,7 +55,7 @@ export function WeeklyReport({ ctx }) {
   const dates = t("{from} to {to}", { from: shortDate(r.from), to: shortDate(r.to) });
   const message = [t("🥗 *Our week at the table* ({dates})", { dates }), ...r.text, '', t("From Ballava, our family kitchen app")].join('\n');
   return (
-    <section className="card report-card span-2">
+    <section className="card report-card">
       <div className="row between">
         <h3>{t("🥗 Your family's week")}</h3>
         <span className="muted small">{dates}</span>
@@ -80,7 +80,7 @@ export function WeeklyReport({ ctx }) {
       <p className="muted small">{r.planned > 0 ? t("From {n} meals; {planned} of them were planned but not logged.", { n: r.meals, planned: r.planned }) : t("From {n} meals in your food diary.", { n: r.meals })}
         {' '}{t("One serving per dish: a guide, not a medical report.")}</p>
       <div className="row">
-        <a className="btn whatsapp" href={whatsappLink(message)} target="_blank" rel="noreferrer">{t("Share on WhatsApp")}</a>
+        <a className="btn whatsapp sm" href={whatsappLink(message)} target="_blank" rel="noreferrer">{t("Share on WhatsApp")}</a>
         <button className="btn link sm" onClick={() => go('plan')}>{t("Plan next week →")}</button>
       </div>
     </section>
