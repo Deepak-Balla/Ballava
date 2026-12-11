@@ -63,7 +63,7 @@ a { color: var(--accent); text-underline-offset: 3px; }
 
   <section aria-labelledby="what">
     <h2 id="what">What we keep</h2>
-    <p><b>Your account.</b> Your name and your email address{% if phone %} or mobile number{% endif %}. If you use "Continue with Google", Google
+    <p><b>Your account.</b> Your name and your email address{% if phone %}, your mobile number, or both. A mobile number is used only to send you sign-in codes, by the way you choose{% endif %}. If you use "Continue with Google", Google
       tells us your name and email address. Your password is stored only in scrambled (hashed) form, so nobody can read it.</p>
     <p><b>Your family, if you add them.</b> Names, age groups (like toddler or senior), diets (vegetarian, egg, Jain, no onion or garlic),
       allergies, spice level, tiffins, fasting days, and health goals you choose: diabetes, low salt for blood pressure, weight care, PCOS
@@ -124,7 +124,8 @@ a { color: var(--accent); text-underline-offset: 3px; }
           {% if supabase %}<li>Resend: sends sign-in and password emails</li>{% endif %}
           {% if ai_name %}<li>{{ ai_name }}: the AI features above</li>{% endif %}
           <li>Google: only if you choose "Continue with Google"</li>
-          {% if phone %}<li>Twilio: sends sign-in codes by SMS</li>{% endif %}
+          {% if whatsapp %}<li>Meta (WhatsApp): sends sign-in codes on WhatsApp, when you choose WhatsApp</li>{% endif %}
+          {% if sms %}<li>Twilio: sends sign-in codes by SMS, when you choose SMS</li>{% endif %}
           {% if photo_search %}<li>Wikimedia Commons and Openverse: to find a photo of a dish that isn't in the recipe book, our server
             sends them the dish's name (like "bhel puri"), and nothing about you</li>{% endif %}
           {% if weather %}<li>{{ weather.name }}{% if weather_met %} (the Norwegian Meteorological Institute){% endif %}: the weather for

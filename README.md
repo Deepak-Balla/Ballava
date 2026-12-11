@@ -24,7 +24,7 @@ Ballava is a web app that runs in any browser and installs on a phone like a nor
 - **Is it done?** (needs AI): point the camera at the pan and it says what it sees and what to do (keep frying, lower the heat, ready). "Keep checking" looks every 30 seconds and says when it's ready
 - **Bachao!** mode rescues dishes (too salty, burnt, split kadhi…) and says honestly when food isn't safe
 - **family accounts**: one shared kitchen, plan and list across phones, by family code. **Several people can stay signed in on one browser at once**, each in their own tab (like switching Google accounts), and each account's data stays separate on the device
-- **real sign-in** with Supabase when you put it online: email codes, password reset and Google (see DEPLOY.md)
+- **real sign-in** with Supabase when you put it online: email codes, password reset and Google (see DEPLOY.md), and with a mobile number, codes by WhatsApp or SMS
 - **Help & support**: anyone signed in can report a problem or ask a question (More, Help & support); admins answer it in the admin portal and the reply shows in the app
 - **admin portal** at `/admin` for recipes, ingredients, Bachao fixes, announcements, festivals and support requests
 - optional AI (needs an AI key): **Ballava Chef**, a chat for any recipe by name, calories and swaps, and **Recipe Studio**, which gets or invents a recipe and reads a photo of your fridge
@@ -94,7 +94,7 @@ Then open **http://localhost:8000** (the app) or **http://localhost:8000/admin**
 
 **First time in the app:** create an account (or tap **Continue without an account**), then tap **Try with a sample kitchen**.
 
-**The sign-in page has three tabs:** **Sign in** and **Create account** (by email, or by phone when SMS is set up) for families, and **Admin**, which signs admins straight into the admin portal. It is the only sign-in page: opening `/admin`, a wrong admin password and signing out of the admin portal all come back to it (on the Admin tab, or with "Continue as" for the people still signed in).
+**The sign-in page has three tabs:** **Sign in** and **Create account** (by email, or with a mobile number when codes by WhatsApp or SMS are set up) for families, and **Admin**, which signs admins straight into the admin portal. It is the only sign-in page: opening `/admin`, a wrong admin password and signing out of the admin portal all come back to it (on the Admin tab, or with "Continue as" for the people still signed in).
 
 **Several accounts on one browser:** signing in to one account never signs out another. Each tab keeps its own account (a new tab starts with whoever signed in last). In the app, **More → Account → Accounts on this browser** switches account, adds another, or signs everyone out. An admin signed in to the portal and family accounts signed in to the app don't affect each other either. Signing out removes only that account's data from the device.
 
@@ -399,11 +399,16 @@ For families with a house cook. On the **Plan**, **👩‍🍳 Send the menu to 
 - **After 6 months it goes:** each diary meal, saved dish, AI recipe (unless still saved) and chat is deleted 6 months after its date, and a family account nobody has used for 6 months is deleted with its data. Your kitchen, family and plan stay while you use Ballava. Admin accounts are never removed.
 - This happens **by itself once a day**. To run it now: `.venv\Scripts\python manage.py cleanup_old_data` (Docker: `docker compose exec web python manage.py cleanup_old_data`). Change the period with `DATA_RETENTION_DAYS` in `.env` (`0` keeps everything). The admin dashboard shows the last clean-up.
 
-## 9. Phone sign-in
+## 9. Sign-in codes by WhatsApp and SMS
 
-Phone sign-in needs an SMS service.
-- **To try it on your computer:** add `OTP_DEV_MODE=1` to `.env`, and the code appears on screen instead of by SMS. This is ignored on a live site.
-- **For real SMS:** add your Twilio details to `.env` (see `.env.example`). Sending SMS to India also needs DLT registration.
+Once codes by WhatsApp (Meta's WhatsApp Cloud API) or SMS (Twilio) are set up, the sign-in page has two tabs, **✉️ Email** and **📱 Mobile number**:
+- **Mobile number:** type the number, pick **💬 WhatsApp** or **📱 SMS**, and type the 6-digit code. A new number makes an account; a known one signs in. Didn't get it? **Send again**, or **Send by SMS instead** (or on WhatsApp).
+- **Email, without the password:** **Sign in with a code instead**, then **✉️ Email**, **💬 WhatsApp** or **📱 SMS**. WhatsApp and SMS codes go to the mobile number saved on the account, shown partly hidden ("+91 ••••• ••210").
+- **Saving a number:** right after making an account with an email, Ballava asks **Add your mobile number?** (or **Skip for now**). Anytime later: **More → Account → 📱 Mobile number** to add, change or remove it. A number is saved only after its own code is typed, and one number belongs to one account.
+- **A new email account still confirms its address by email once.** A code on the phone proves the phone is yours, not the email address; otherwise anyone could open an account in someone else's email.
+- On Android, Chrome fills in an SMS code by itself.
+- **To try it on your computer:** add `OTP_DEV_MODE=1` to `.env`, and each code appears on screen instead of being sent. This is ignored on a live site.
+- **For real:** DEPLOY.md, step 9. Each way switches on once its keys are set; codes go only to Indian (+91) numbers unless you change `PHONE_COUNTRY_CODES`.
 
 ## 10. Put it online
 

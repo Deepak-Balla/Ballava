@@ -201,5 +201,64 @@ def test_an_email_that_cannot_be_sent_says_so(device, site, auth, errors):
         errors[:] = [e for e in errors if 'status of 500' not in e]  # the browser notes the failed answer; that's the point here
 
 
+def test_sign_in_with_a_code_by_email_or_on_whatsapp(device, site, auth):
+    from django.conf import settings
+    settings.OTP_DEV_MODE = True  # codes by WhatsApp and SMS are on, shown on screen
+    try:
+        auth.add('meena@example.com', name='Meena')
+        p = device()
+        sign_in(p, site, 'meena@example.com')  # her first time in Ballava: she agrees, then may add her number
+        p.get_by_role('checkbox').check()
+        p.get_by_role('button', name='Agree and continue').click()
+        p.get_by_role('heading', name='Add your mobile number?').wait_for()
+        p.get_by_label('Mobile number').fill('9848011111')
+        p.get_by_role('button', name='Send code').click()
+        p.get_by_label('6-digit code').fill(p.locator('.note.info b').inner_text().strip())
+        p.get_by_role('button', name='Save number').click()
+        home(p)
+        p.context.close()
+
+        p = device()  # another day: a code by email instead of the password
+        p.goto(site)
+        p.get_by_role('button', name='Sign in with a code instead').click()
+        p.get_by_label('Email').fill('Meena@Example.com')
+        ways = p.get_by_role('group', name='Send the code by')
+        expect(ways.get_by_role('button')).to_have_text(['✉️ Email', '💬 WhatsApp', '📱 SMS'])
+        snap(p, '20-login-code-instead')
+        p.get_by_role('button', name='Send code').click()
+        p.get_by_text('We sent an email to meena@example.com').wait_for()
+        assert auth.emails[-1] == 'meena@example.com'
+        p.get_by_label('Code from the email').fill(CODE)
+        p.get_by_role('button', name='Sign in', exact=True).click()
+        home(p)
+        p.context.close()
+
+        p = device()  # or on WhatsApp, to the number on her account
+        p.goto(site)
+        p.get_by_role('button', name='Sign in with a code instead').click()
+        p.get_by_label('Email').fill('meena@example.com')
+        p.get_by_role('group', name='Send the code by').get_by_role('button', name='WhatsApp', exact=True).click()
+        p.get_by_text('It goes to the mobile number saved on your account.').wait_for()
+        p.get_by_role('button', name='Send code').click()
+        p.get_by_text('We sent a code on WhatsApp to +91 ••••• ••111.').wait_for()
+        p.get_by_label('6-digit code').fill(p.locator('.note.info b').inner_text().strip())
+        p.get_by_role('button', name='Sign in', exact=True).click()
+        home(p)
+        more(p, 'Account')
+        p.get_by_text('meena@example.com').wait_for()
+        expect(p.locator('.phone-card')).to_contain_text('+919848011111')
+        p.context.close()
+
+        p = device()  # nobody by that email: said plainly
+        p.goto(site)
+        p.get_by_role('button', name='Sign in with a code instead').click()
+        p.get_by_label('Email').fill('nobody@example.com')
+        p.get_by_role('button', name='Send code').click()
+        p.get_by_role('alert').get_by_text('No account uses this email yet. Create one instead.').wait_for()
+        p.context.close()
+    finally:
+        settings.OTP_DEV_MODE = False
+
+
 def test_no_javascript_errors(errors):
     assert errors == []

@@ -111,6 +111,11 @@ class FakeSupabase:
             if u:
                 self.emails.append(email)
             return 200, {}
+        if path == '/otp':  # a sign-in code by email; create_user false: only for an account that exists
+            if not u and body.get('create_user') is False:
+                return error(422, 'otp_disabled', 'Signups not allowed for otp')
+            self.emails.append(email)
+            return 200, {}
         if path.startswith('/admin/users/'):
             if apikey != SECRET:
                 return error(401, 'no_authorization')

@@ -16,6 +16,7 @@ const MESSAGES = {
   email_address_invalid: 'Please enter a valid email address.',
   email_address_not_authorized: "Emails can't be sent to this address yet. (For the owner: set up custom SMTP in Supabase.)",
   user_banned: 'This account cannot sign in.',
+  otp_disabled: 'No account uses this email yet. Create one instead.',
 };
 // Supabase couldn't hand the email to its sender (a wrong SMTP password, a sender address the mail service doesn't allow...).
 // It answers 500 "Error sending confirmation email" (or "...recovery email"); its Auth logs say exactly why.
@@ -50,7 +51,9 @@ export async function signUp(config, { email, password, name }) {
 export const signIn = (config, { email, password }) => call(config, '/token?grant_type=password', { email, password }).then(d => d.access_token);
 export const resendCode = (config, email) => call(config, `/resend?redirect_to=${encodeURIComponent(back())}`, { email, type: 'signup' });
 export const sendReset = (config, email) => call(config, `/recover?redirect_to=${encodeURIComponent(back())}`, { email });
-/** `type`: 'signup' or 'recovery'. */
+// A code to sign in without the password (Supabase's "magic link" email; its template needs {{ .Token }} for the code: DEPLOY.md).
+export const sendSignInCode = (config, email) => call(config, `/otp?redirect_to=${encodeURIComponent(back())}`, { email, create_user: false });
+/** `type`: 'signup', 'recovery' or 'email' (a sign-in code). */
 export const checkCode = (config, { email, token, type }) => call(config, '/verify', { email, token: token.trim(), type }).then(d => d.access_token);
 export const setPassword = (config, token, password) => call(config, '/user', { password }, { method: 'PUT', token });
 // Our own session has started, so this sign-in at Supabase isn't needed any more.

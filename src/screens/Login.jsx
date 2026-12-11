@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../lib.js';
 import SupabaseSignIn from './SupabaseSignIn.jsx';
+import { AddPhone, EmailCodeSignIn, PhoneSignIn, phoneWays } from '../PhoneCode.jsx';
 import { t } from '../i18n.js';
 
 function Consent({ value, onChange }) {
@@ -83,46 +84,87 @@ function ChooseAccount({ accounts, onChoose }) {
 /**
  * The sign-in page. `accounts`: already signed in on this browser ("Continue as"). `admin`: the admin signed in here, if
  * any. `start`: 'admin' opens the Admin tab (from #/login/admin), with `problem` 'wrong' or 'locked' after a failed try.
+ * With codes by WhatsApp or SMS set up on the server, people can also sign in with a mobile number, get an email account's
+ * code on their phone, and add a number right after making an account (src/PhoneCode.jsx).
  */
 export default function Login({ onDone, onGuest, onChoose, server, accounts = [], admin = null, start, problem }) {
   const [mode, setMode] = useState(start === 'admin' ? 'admin' : 'signin'); // signin | signup | phone | admin
-  const [form, setForm] = useState({ name: '', email: '', password: '', phone: '', code: '' });
+  const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [consent, setConsent] = useState(false);
-  const [codeSent, setCodeSent] = useState(false);
-  const [devCode, setDevCode] = useState('');
+  const [codeInstead, setCodeInstead] = useState(false); // signing in to an email account with a code (no Supabase)
+  const [addPhone, setAddPhone] = useState(false); // a new account may add its mobile number before going in
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [config, setConfig] = useState(null); // how this server signs people in
   const set = k => e => setForm(f => ({ ...f, [k]: e.target.value }));
+  const ways = config?.channels || []; // how codes reach a mobile number here: 'whatsapp', 'sms'
 
-  useEffect(() => { api('auth/config').then(setConfig).catch(() => setConfig({ phone: false })); }, []);
+  useEffect(() => { api('auth/config').then(setConfig).catch(() => setConfig({ phone: false, channels: [] })); }, []);
 
   async function run(fn) {
     setBusy(true); setError('');
     try { await fn(); } catch (e) { setError(t(e.message)); }
     setBusy(false);
   }
+  // Someone just signed in. A brand-new account without a number may add one first (or skip it).
+  async function signedIn(answer) {
+    if (answer?.isNew && ways.length && !answer.user?.phone) setAddPhone(true);
+    else await onDone();
+  }
 
   const submit = e => {
     e.preventDefault();
     run(async () => {
-      if (mode === 'signup') await api('auth/signup', { name: form.name, email: form.email, password: form.password, consent });
-      else if (mode === 'signin') await api('auth/login', { email: form.email, password: form.password });
-      else if (!codeSent) {
-        const r = await api('auth/otp/request', { phone: form.phone });
-        setCodeSent(true);
-        if (r.devCode) setDevCode(r.devCode);
-        return;
-      } else await api('auth/otp/verify', { phone: form.phone, code: form.code, name: form.name, consent });
-      await onDone();
+      if (mode === 'signup') await signedIn(await api('auth/signup', { name: form.name, email: form.email, password: form.password, consent }));
+      else { await api('auth/login', { email: form.email, password: form.password }); await onDone(); }
     });
   };
 
-  const switchTo = id => { setMode(id); setError(''); setCodeSent(false); };
+  const switchTo = id => { setMode(id); setError(''); setCodeInstead(false); };
   // Under the form: a small way to the other one.
   const other = mode === 'signup'
     ? <p className="login-switch">{t("Already have an account?")} <button type="button" className="btn link inline" onClick={() => switchTo('signin')}>{t("Sign in")}</button></p>
     : mode === 'signin' ? <p className="login-switch">{t("Don't have an account?")} <button type="button" className="btn link inline" onClick={() => switchTo('signup')}>{t("Create one here")}</button></p> : null;
+
+  let panel;
+  if (mode === 'admin') panel = <AdminSignIn admin={admin} problem={problem} />;
+  else if (!config) panel = <p className="muted center" role="status">{t("One moment…")}</p>;
+  else if (addPhone) {
+    panel = (
+      <div className="card form">
+        <h3>{t("Add your mobile number?")}</h3>
+        <p className="muted small">{t("Then you can also get sign-in codes by {ways}. You can add it later in Account too.", { ways: phoneWays(ways) })}</p>
+        <AddPhone channels={ways} onSaved={() => onDone()} onCancel={() => onDone()} cancelLabel={t("Skip for now")} />
+      </div>
+    );
+  } else {
+    panel = (
+      <>
+        {ways.length > 0 && (
+          <div className="segments login-method" role="group" aria-label={t("Sign in with")}>
+            <button type="button" className={'seg' + (mode !== 'phone' ? " on" : '')} aria-pressed={mode !== 'phone'} onClick={() => switchTo('signin')}><span aria-hidden="true">✉️</span> {t("Email")}</button>
+            <button type="button" className={'seg' + (mode === 'phone' ? " on" : '')} aria-pressed={mode === 'phone'} onClick={() => switchTo('phone')}><span aria-hidden="true">📱</span> {t("Mobile number")}</button>
+          </div>
+        )}
+        {mode === 'phone' ? <PhoneSignIn channels={ways} onDone={signedIn} Consent={Consent} />
+          : config.supabase ? <SupabaseSignIn config={config.supabase} channels={ways} mode={mode} setMode={setMode} onDone={signedIn} Consent={Consent} />
+            : codeInstead ? <EmailCodeSignIn channels={ways} email={form.email} onDone={signedIn} onBack={() => setCodeInstead(false)} />
+              : (
+                <form className="card form" onSubmit={submit}>
+                  <h3>{mode === 'signup' ? t("Create your account") : t("Sign in")}</h3>
+                  {mode === 'signup' && <label>{t("Your name")}<input value={form.name} onChange={set('name')} autoComplete="name" placeholder={t("e.g. Asha")} /></label>}
+                  <label>{t("Email")}<input type="email" value={form.email} onChange={set('email')} autoComplete="email" required /></label>
+                  <label>{t("Password")}<input type="password" value={form.password} onChange={set('password')} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} required minLength={mode === 'signup' ? 8 : undefined} /></label>
+                  {mode === 'signup' && <Consent value={consent} onChange={setConsent} />}
+                  {error && <div className="note bad" role="alert">{error}</div>}
+                  <button className="btn primary big" type="submit" disabled={busy}>{busy ? t("Please wait…") : mode === 'signup' ? t("Create account") : t("Sign in")}</button>
+                  {mode === 'signin' && ways.length > 0 && <button type="button" className="btn link center-btn" onClick={() => setCodeInstead(true)}>{t("Sign in with a code instead")}</button>}
+                </form>
+              )}
+        {mode !== 'phone' && !codeInstead && other}
+      </>
+    );
+  }
 
   return (
     <div className="app no-nav login-page">
@@ -142,52 +184,13 @@ export default function Login({ onDone, onGuest, onChoose, server, accounts = []
         <div className="login-panel">
         {!server &&<div className="note warn">{t("You seem to be offline. You can still use Ballava on this device.")}</div>}
 
-        {accounts.length > 0 && mode !== 'admin' && <ChooseAccount accounts={accounts} onChoose={onChoose} />}
+        {accounts.length > 0 && mode !== 'admin' && !addPhone && <ChooseAccount accounts={accounts} onChoose={onChoose} />}
 
-        {mode === 'admin' ? <AdminSignIn admin={admin} problem={problem} /> : !config ? <p className="muted center" role="status">{t("One moment…")}</p> : config.supabase && mode !== 'phone' ? (
-          <>
-            {config.phone && <div className="chips method"><button type="button" className="chip" onClick={() => setMode('phone')}>{t("Use my phone number instead")}</button></div>}
-            <SupabaseSignIn config={config.supabase} mode={mode} setMode={setMode} onDone={onDone} Consent={Consent} />
-            {other}
-          </>
-        ) : (
-        <>
-        <form className="card form" onSubmit={submit}>
-          {mode !== 'phone' && <h3>{mode === 'signup' ? t("Create your account") : t("Sign in")}</h3>}
-          {config.phone && (
-            <div className="chips method" role="group" aria-label={t("Sign in with")}>
-              <button type="button" className={'chip' + (mode !== 'phone' ? " on" : '')} aria-pressed={mode !== 'phone'} onClick={() => { setMode(mode === 'phone' ? 'signin' : mode); setCodeSent(false); setError(''); }}>{t("Email")}</button>
-              <button type="button" className={'chip' + (mode === 'phone' ? " on" : '')} aria-pressed={mode === 'phone'} onClick={() => { setMode('phone'); setError(''); }}>{t("Phone")}</button>
-            </div>
-          )}
-
-          {(mode === 'signup' || (mode === 'phone' && codeSent)) && <label>{t("Your name")}<input value={form.name} onChange={set('name')} autoComplete="name" placeholder={t("e.g. Asha")} /></label>}
-
-          {mode !== 'phone' && <>
-            <label>{t("Email")}<input type="email" value={form.email} onChange={set('email')} autoComplete="email" required /></label>
-            <label>{t("Password")}<input type="password" value={form.password} onChange={set('password')} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} required minLength={mode === 'signup' ? 8 : undefined} /></label>
-          </>}
-
-          {mode === 'phone' && <label>{t("Mobile number")}<input type="tel" value={form.phone} onChange={set('phone')} autoComplete="tel" placeholder="98765 43210" disabled={codeSent} required /></label>}
-          {mode === 'phone' && codeSent && <label>{t("6-digit code")}<input inputMode="numeric" value={form.code} onChange={set('code')} autoComplete="one-time-code" maxLength={6} required /></label>}
-          {devCode && codeSent && <div className="note info">{t("Test mode: no SMS was sent. Your code is")} <b>{devCode}</b>.</div>}
-
-          {(mode === 'signup' || (mode === 'phone' && codeSent)) && <Consent value={consent} onChange={setConsent} />}
-          {mode === 'phone' && codeSent && <p className="muted small">{t("Already have an account on this number? Just enter the code.")}</p>}
-
-          {error && <div className="note bad" role="alert">{error}</div>}
-          <button className="btn primary big" type="submit" disabled={busy}>
-            {busy ? t("Please wait…") : mode === 'signin' ? t("Sign in") : mode === 'signup' ? t("Create account") : codeSent ? t("Verify and continue") : t("Send code")}
-          </button>
-          {mode === 'phone' && <p className="muted small">{t("New or returning, the same code works: a new number creates an account.")}</p>}
-        </form>
-        {other}
-        </>
-        )}
+        {panel}
 
         {mode === 'admin' ? (
           <button type="button" className="btn link center-btn" onClick={() => switchTo('signin')}>{t("← Back to the family sign-in")}</button>
-        ) : (
+        ) : !addPhone && (
           <>
             <button className="btn link center-btn" onClick={onGuest}>{t("Continue without an account")}</button>
             <p className="muted small center">{t("Without an account, your data stays on this device only and can't be shared with family.")}</p>

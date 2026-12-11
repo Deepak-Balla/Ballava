@@ -5,7 +5,8 @@ import pytest
 
 pytestmark = pytest.mark.django_db
 
-PATHS = ('auth/signup auth/login auth/otp/request auth/otp/verify state household/join household/rename chats chats/delete support polls ballots '
+CODES = 'auth/otp/request auth/otp/verify auth/email-code/request auth/email-code/verify account/phone/request account/phone/verify account/phone/remove'
+PATHS = ('auth/signup auth/login ' + CODES + ' state household/join household/rename chats chats/delete support polls ballots '
          'polls/abc/vote parse suggest chat rescue brain/home brain/plan brain/fasts brain/swap brain/vote-options brain/alternatives '
          'brain/recommend brain/plan-info brain/shopping brain/stock brain/season brain/report brain/recipe brain/dashboard brain/calories brain/ask ai/invent ai/scan ai/chat ai/estimate '
          'meals/out cook/voice cook/check cook/steps').split()
@@ -20,6 +21,9 @@ ODD = [
      'baseVersion': 'x', 'code': 5, 'messages': 'x', 'step': 'x', 'elapsed': 'x', 'name': 5, 'wish': [], 'image': 5, 'question': None,
      'exclude': 'x', 'group': 5},
     {'dishes': [None, 5, {'name': 'biryani'}, '   ', 'x' * 500, ['naan']]},
+    {'email': 5, 'channel': ['sms'], 'phone': {'a': 1}, 'code': None},
+    {'email': 'x' * 1000, 'channel': {'way': 'sms'}, 'phone': '9876543210', 'code': ['123456']},
+    {'email': 'user1@ballava.test', 'channel': 'pigeon', 'phone': '+' + '9' * 40, 'code': '1' * 500},
 ]
 
 
@@ -30,6 +34,18 @@ def test_odd_input_never_crashes_the_server(api, make_user):
             for body in ODD:
                 r = client.post('/api/' + path, data=json.dumps(body), content_type='application/json')
                 if r.status_code >= 500 and r.status_code != 503:  # 503: AI isn't set up in tests
+                    bad.append((path, repr(body)[:60], r.status_code, r.content[:120]))
+    assert not bad, '\n'.join(map(str, bad))
+
+
+def test_odd_input_to_sign_in_codes_never_crashes_with_codes_switched_on(api, make_user, settings):
+    settings.OTP_DEV_MODE = True  # every way to send a code is on (shown on screen), so the code paths really run
+    bad = []
+    for client in (api, make_user()):
+        for path in CODES.split():
+            for body in ODD:
+                r = client.post('/api/' + path, data=json.dumps(body), content_type='application/json')
+                if r.status_code >= 500:
                     bad.append((path, repr(body)[:60], r.status_code, r.content[:120]))
     assert not bad, '\n'.join(map(str, bad))
 
