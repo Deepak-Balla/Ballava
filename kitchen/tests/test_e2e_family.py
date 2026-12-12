@@ -38,7 +38,7 @@ def settings_module(site):
 def sign_in(p, site, who=ASHA):
     p.goto(site)
     p.get_by_label('Email').fill(who['email'])
-    p.get_by_label('Password').fill(who['password'])
+    p.get_by_label('Password', exact=True).fill(who['password'])
     p.get_by_role('button', name='Sign in', exact=True).last.click()
     p.get_by_role('navigation', name='Main').wait_for()
 
@@ -55,7 +55,7 @@ def test_wrong_password_shows_a_clear_message(page):
     page.get_by_text('Cooks with you today').wait_for()
     snap(page, '20-login')
     page.get_by_label('Email').fill('nobody@ballava.test')
-    page.get_by_label('Password').fill('wrong-password')
+    page.get_by_label('Password', exact=True).fill('wrong-password')
     page.get_by_role('button', name='Sign in', exact=True).last.click()
     page.get_by_role('alert').get_by_text(re.compile('not right')).wait_for()
 
@@ -69,7 +69,7 @@ def test_guest_data_moves_into_a_new_account(page):
     page.get_by_role('button', name='Create one here').click()
     page.get_by_label('Your name').fill(ASHA['name'])
     page.get_by_label('Email').fill(ASHA['email'])
-    page.get_by_label('Password').fill(ASHA['password'])
+    page.get_by_label('Password', exact=True).fill(ASHA['password'])
     page.get_by_role('button', name='Create account').last.click()
     page.get_by_role('alert').get_by_text(re.compile('agree')).wait_for()
     page.get_by_role('checkbox').check()
@@ -382,7 +382,7 @@ def test_family_member_joins_and_changes_reach_both_phones(page, device, site):
     ravi.get_by_role('button', name='Create one here').click()
     ravi.get_by_label('Your name').fill('Ravi')
     ravi.get_by_label('Email').fill('ravi@ballava.test')
-    ravi.get_by_label('Password').fill('kadai-masala-42')
+    ravi.get_by_label('Password', exact=True).fill('kadai-masala-42')
     ravi.get_by_role('checkbox').check()
     ravi.get_by_role('button', name='Create account').last.click()
     ravi.get_by_role('button', name='Skip for now').click()

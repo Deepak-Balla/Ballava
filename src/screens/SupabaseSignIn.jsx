@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../lib.js';
 import { checkCode, finish, hasReturned, resendCode, sendReset, sendSignInCode, setPassword, signIn, signUp, startGoogle, takeReturned } from '../supabase.js';
 import { EmailCodeSignIn } from '../PhoneCode.jsx';
+import { PasswordField } from '../ui.jsx';
 import { t } from '../i18n.js';
 
 // Signing in with Supabase: email and password (with an emailed code for new accounts and forgotten passwords), or Google.
@@ -9,14 +10,14 @@ import { t } from '../i18n.js';
 // `mode` is 'signin' or 'signup'. `Consent` is the same agreement every new account sees. `onDone(answer)` once signed in.
 export default function SupabaseSignIn({ config, channels = [], mode, setMode, onDone, Consent }) {
   const [stage, setStage] = useState('form'); // form | code | forgot | reset | newpass | consent | otp
-  const [form, setForm] = useState({ name: '', email: '', password: '', code: '' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', again: '', code: '' });
   const [consent, setConsent] = useState(false);
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const set = k => e => setForm(f => ({ ...f, [k]: e.target.value }));
-  const go = (next, note = '') => { setStage(next); setInfo(note); setError(''); setForm(f => ({ ...f, code: '', password: next === 'form' || next === 'code' ? f.password : '' })); };
+  const go = (next, note = '') => { setStage(next); setInfo(note); setError(''); setForm(f => ({ ...f, code: '', again: '', password: next === 'form' || next === 'code' ? f.password : '' })); };
 
   async function run(fn) {
     setBusy(true); setError('');
@@ -53,6 +54,8 @@ export default function SupabaseSignIn({ config, channels = [], mode, setMode, o
       if (stage === 'consent') return enter(token, true);
       if (stage === 'forgot') { await sendReset(config, email); return go('reset', t('If {email} has an account, an email is on its way. Tap its link, or type its code here. Check spam too.', { email })); }
       if (stage === 'code') return enter(await checkCode(config, { email, token: form.code, type: 'signup' }), true);
+      // A new password is typed twice, so a slip of the finger can't lock anyone out. Checked before the code is used up.
+      if ((stage === 'reset' || stage === 'newpass') && form.password !== form.again) throw new Error(t("The two passwords don't match. Please type them again."));
       if (stage === 'reset') { // the code works once, so keep what it gave us even if the new password is refused
         const session = await checkCode(config, { email, token: form.code, type: 'recovery' });
         setToken(session);
@@ -86,7 +89,8 @@ export default function SupabaseSignIn({ config, channels = [], mode, setMode, o
   }
 
   const email = <label>{t("Email")}<input type="email" value={form.email} onChange={set('email')} autoComplete="email" required disabled={stage === 'code' || stage === 'reset'} /></label>;
-  const password = (label, isNew) => <label>{label}<input type="password" value={form.password} onChange={set('password')} autoComplete={!isNew && mode === 'signin' ? 'current-password' : 'new-password'} required minLength={!isNew && mode === 'signin' ? undefined : 8} /></label>;
+  const password = (label, isNew) => <PasswordField label={label} value={form.password} onChange={set('password')} autoComplete={!isNew && mode === 'signin' ? 'current-password' : 'new-password'} required minLength={!isNew && mode === 'signin' ? undefined : 8} />;
+  const again = <PasswordField label={t("Confirm new password")} value={form.again} onChange={set('again')} autoComplete="new-password" required minLength={8} />;
   const code = <label>{t("Code from the email")}<input inputMode="numeric" value={form.code} onChange={set('code')} autoComplete="one-time-code" maxLength={10} required autoFocus /></label>;
   const name = <label>{t("Your name")}<input value={form.name} onChange={set('name')} autoComplete="name" placeholder={t("e.g. Asha")} required /></label>;
   const label = { consent: t("Agree and continue"), forgot: t("Email me a code"), code: t("Confirm and continue"), reset: t("Set new password"), newpass: t("Set new password"), form: mode === 'signup' ? t("Create account") : t("Sign in") }[stage];
@@ -111,7 +115,7 @@ export default function SupabaseSignIn({ config, channels = [], mode, setMode, o
       {(stage === 'form' || stage === 'forgot' || stage === 'code' || stage === 'reset') && email}
       {stage === 'form' && password(t("Password"), false)}
       {(stage === 'code' || stage === 'reset') && code}
-      {(stage === 'reset' || stage === 'newpass') && password(t("New password"), true)}
+      {(stage === 'reset' || stage === 'newpass') && <>{password(t("New password"), true)}{again}</>}
       {stage === 'consent' && <>{form.email && <p className="muted small">{form.email}</p>}{name}</>}
       {((stage === 'form' && mode === 'signup') || stage === 'consent') && <Consent value={consent} onChange={setConsent} />}
 
