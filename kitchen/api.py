@@ -523,14 +523,8 @@ def delete_account(request, body):
     user = require_user(request)
     if body.get('confirm') != 'DELETE':
         raise ApiError(400, 'Please type DELETE to confirm.')
-    supabase_id, pk = user.profile.supabase_id, user.pk
-    with transaction.atomic():
-        orphan = _leave_household(user)
-        accounts.sign_out(request, pk)
-        user.delete()
-        if orphan:
-            orphan.delete()
-    supabase.delete_person(supabase_id)
+    accounts.sign_out(request, user.pk)
+    accounts.delete_account(user)
     return {'ok': True}
 
 

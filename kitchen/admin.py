@@ -864,6 +864,15 @@ class FamilyUserAdmin(UserAdmin):
     def last_seen(self, obj):
         return getattr(getattr(obj, 'profile', None), 'last_seen', None) or '-'
 
+    # Deleting here is the same as the person deleting their own account: their family goes too if nobody else is in
+    # it, and so does their sign-in at Supabase (so that email can make a new account).
+    def delete_model(self, request, obj):
+        accounts.delete_account(obj)
+
+    def delete_queryset(self, request, queryset):
+        for user in queryset.select_related('profile__household'):
+            accounts.delete_account(user)
+
 
 admin_site.register(User, FamilyUserAdmin)
 admin_site.register(Group)

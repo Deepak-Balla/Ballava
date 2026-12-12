@@ -176,6 +176,23 @@ def test_deleting_an_account_deletes_the_sign_in_too(auth, settings):
     assert c.post_json('account/delete', {'confirm': 'DELETE'})[0] == 200 and User.objects.count() == 0
 
 
+def test_an_admin_deleting_accounts_deletes_their_sign_ins_too(auth, admin_client):
+    for email in ('a@example.com', 'b@example.com', 'c@example.com'):
+        enter(auth.token(auth.add(email)), consent=True)
+    a, b, c = (User.objects.get(email=f'{x}@example.com') for x in 'abc')
+    alone = b.profile.household
+    Profile.objects.filter(user=b).update(household=a.profile.household)  # b joined a's family
+    alone.delete()
+    # One account, from its page: its sign-in goes, and the family stays for b.
+    assert admin_client.post(f'/admin/auth/user/{a.pk}/delete/', {'post': 'yes'}).status_code == 302
+    assert 'a@example.com' not in auth.users and {'b@example.com', 'c@example.com'} <= set(auth.users)
+    assert Household.objects.count() == 2
+    # Several at once, from the list: their sign-ins go, and their families with nobody left in them.
+    r = admin_client.post('/admin/auth/user/', {'action': 'delete_selected', '_selected_action': [b.pk, c.pk], 'post': 'yes'})
+    assert r.status_code == 302 and not {'b@example.com', 'c@example.com'} & set(auth.users)
+    assert Household.objects.count() == 0 and not User.objects.filter(is_staff=False).exists()
+
+
 def test_the_6_month_clean_up_deletes_the_sign_in_too(auth):
     enter(auth.token(auth.add('a@example.com')), consent=True)
     long_ago = timezone.now() - timedelta(days=300)
