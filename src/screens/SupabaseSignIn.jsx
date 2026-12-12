@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../lib.js';
 import { checkCode, finish, hasReturned, resendCode, sendReset, sendSignInCode, setPassword, signIn, signUp, startGoogle, takeReturned } from '../supabase.js';
 import { EmailCodeSignIn } from '../PhoneCode.jsx';
@@ -43,7 +43,8 @@ export default function SupabaseSignIn({ config, channels = [], mode, setMode, o
       if (r.type === 'recovery') { setToken(r.token); go('newpass'); } else await enter(r.token);
     });
   }, []);
-  useEffect(() => { setStage(s => (s === 'consent' || s === 'newpass' ? s : 'form')); setError(''); setInfo(''); }, [mode]);
+  const carry = useRef(''); // a message for the form we switch to
+  useEffect(() => { setStage(s => (s === 'consent' || s === 'newpass' ? s : 'form')); setError(carry.current && t(carry.current)); setInfo(''); carry.current = ''; }, [mode]);
 
   const submit = e => {
     e.preventDefault();
@@ -63,7 +64,12 @@ export default function SupabaseSignIn({ config, channels = [], mode, setMode, o
       if (stage === 'newpass') { await setPassword(config, token, form.password); return enter(token); }
       if (mode === 'signup') {
         if (!consent) throw new Error(t("Please agree to how Ballava stores your family's food and health details."));
-        const session = await signUp(config, { email, password: form.password, name: form.name.trim() });
+        let session;
+        try { session = await signUp(config, { email, password: form.password, name: form.name.trim() }); } catch (err) {
+          if (err.code !== 'user_already_exists' && err.code !== 'email_exists') throw err;
+          carry.current = err.message; // to the sign-in form, with the email and password still filled in
+          return setMode('signin');
+        }
         return session ? enter(session, true) : go('code', t('We sent an email to {email}. Tap the link in it, or type its code here. Check spam too.', { email }));
       }
       try { return await enter(await signIn(config, { email, password: form.password })); } catch (err) {
@@ -119,10 +125,7 @@ export default function SupabaseSignIn({ config, channels = [], mode, setMode, o
         </div>
       )}
       {stage === 'code' && (
-        <>
-          <button type="button" className="btn link center-btn" disabled={busy} onClick={() => run(async () => { await resendCode(config, form.email.trim().toLowerCase()); setInfo(t("A new email is on its way.")); })}>{t("Send the email again")}</button>
-          <p className="muted small center">{t("No email? If you already have an account, nothing is sent. Sign in, or reset your password, instead.")}</p>
-        </>
+        <button type="button" className="btn link center-btn" disabled={busy} onClick={() => run(async () => { await resendCode(config, form.email.trim().toLowerCase()); setInfo(t("A new email is on its way.")); })}>{t("Send the email again")}</button>
       )}
       {stage !== 'form' && <button type="button" className="btn link center-btn" onClick={() => { setToken(''); go('form'); setMode('signin'); }}>{t("Back to sign in")}</button>}
     </form>

@@ -96,16 +96,16 @@ Families who pick their city in **Settings → 🌦️ Season and weather** get 
 
 With this, people can sign in with their mobile number, and email accounts can get their code on WhatsApp or by SMS instead of by email (to the number saved in **Account**). Each way switches on by itself once its keys are in Render's **Environment**; set up one or both. Codes only go to Indian (+91) numbers unless you add `PHONE_COUNTRY_CODES` (for example `91,971`): bots that request codes to foreign numbers can run up a bill fast. Each number can get 5 codes an hour, and each address 20.
 
-**WhatsApp (Meta's WhatsApp Cloud API, about ₹0.12 a code plus GST, no DLT registration):**
-1. At [business.facebook.com](https://business.facebook.com), make a business portfolio. At [developers.facebook.com](https://developers.facebook.com/apps), **Create app** > *Other* > *Business*, and add the **WhatsApp** product.
+**WhatsApp (Meta's WhatsApp Cloud API, about ₹0.12 a code plus GST, no DLT registration).** Meta lets only a **verified business** make the code template (step 3), so start verification first: it can take a few days.
+1. At [business.facebook.com](https://business.facebook.com), make a business portfolio with **India** as its country (businesses outside India pay a much higher rate for codes to Indian numbers). In its settings, **Security Center > Start verification**, with your business's legal name, address and a document such as a GST, Udyam (MSME) or shop and establishment certificate. At [developers.facebook.com](https://developers.facebook.com/apps), **Create app**, choose the WhatsApp use case and your business portfolio.
 2. **WhatsApp > API Setup:** add a phone number for Ballava to send from (one that isn't already on WhatsApp) and verify it. Copy its **Phone number ID** (`WHATSAPP_PHONE_ID`).
 3. **WhatsApp Manager > Message templates > Create template:** category **Authentication**, name `ballava_code`, button **Copy code**. Add the languages you want (English, and Hindi, Telugu or Tamil if you like); Meta writes the words itself ("123456 is your verification code."). Wait for **Active** (usually minutes).
 4. A token that doesn't expire: **Business settings > Users > System users > Add** (role Admin), **Assign assets** > your app and your WhatsApp account (full control), then **Generate token** with `whatsapp_business_messaging` and `whatsapp_business_management`. That's `WHATSAPP_TOKEN`. Keep it secret, like a password.
 5. In Render, **Environment**: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, and `WHATSAPP_LANGUAGES` with the template's languages, English first (for example `en,hi,te,ta`). If you named the template differently, also `WHATSAPP_TEMPLATE`.
-6. Add a payment method in WhatsApp Manager. Until Meta verifies your business, it allows a limited number of people a day, which is plenty to start.
+6. Add a payment method in WhatsApp Manager (in rupees). If **Authentication** is greyed out in step 3, the business isn't verified yet: SMS and email codes work meanwhile.
 
-**SMS (Twilio, about ₹0.45 or more a code, no DLT paperwork):**
-1. Make an account at [twilio.com](https://www.twilio.com) and add credit (a trial account only sends to numbers you verify yourself).
+**SMS (Twilio, about ₹7 a code, $0.083, no DLT paperwork).** That's 60 times WhatsApp's price, and a code in Hindi, Telugu or Tamil costs 2 to 3 times more, because SMS fits fewer of those letters in one message. Keep WhatsApp as the main way and SMS as the backup.
+1. Make an account at [twilio.com](https://www.twilio.com) and **upgrade** it (add about $20 of credit). A trial account only sends to 5 numbers you verify, and can't send Ballava's own message text.
 2. Copy the **Account SID** (`TWILIO_SID`) and **Auth Token** (`TWILIO_TOKEN`) from the Console. Buy a number (**Phone Numbers > Buy a number**, one that can send SMS) for `TWILIO_FROM`, or use a Messaging Service id (starts with `MG`).
 3. **Messaging > Settings > Geo permissions:** tick **India** only (and any country in `PHONE_COUNTRY_CODES`).
 4. In Render, **Environment**: `TWILIO_SID`, `TWILIO_TOKEN`, `TWILIO_FROM`.

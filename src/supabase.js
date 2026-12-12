@@ -43,10 +43,15 @@ async function call(config, path, body, { method = 'POST', token } = {}) {
 
 const back = () => location.origin + '/';
 
-/** A token straight away, or null when an emailed code must be typed first. */
+/** A token straight away, or null when an emailed code must be typed first. Throws `user_already_exists` for a taken email. */
 export async function signUp(config, { email, password, name }) {
   const data = await call(config, `/signup?redirect_to=${encodeURIComponent(back())}`, { email, password, data: { name } });
-  return data.access_token || null;
+  if (data.access_token) return data.access_token;
+  // The email already has an account. With "Confirm email" on, Supabase still answers as if it made a new one, but sends
+  // nothing; the user it describes has no ways to sign in. Say so, instead of waiting for an email that never comes.
+  const identities = (data.user || data).identities;
+  if (Array.isArray(identities) && identities.length === 0) throw Object.assign(new Error(MESSAGES.user_already_exists), { code: 'user_already_exists' });
+  return null;
 }
 export const signIn = (config, { email, password }) => call(config, '/token?grant_type=password', { email, password }).then(d => d.access_token);
 export const resendCode = (config, email) => call(config, `/resend?redirect_to=${encodeURIComponent(back())}`, { email, type: 'signup' });

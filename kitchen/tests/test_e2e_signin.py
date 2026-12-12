@@ -85,6 +85,28 @@ def test_create_an_account_with_a_code_from_the_email(device, site, auth):
     p.context.close()
 
 
+def test_creating_an_account_for_an_email_that_has_one_says_so(device, site, auth):
+    """Supabase answers as if it made the account but sends no email: Ballava says so and offers to sign in instead."""
+    auth.add('nila@example.com', name='Nila')
+    emails = len(auth.emails)
+    p = device()
+    p.goto(site)
+    p.get_by_role('button', name='Create one here').click()
+    p.get_by_label('Your name').fill('Nila')
+    p.get_by_label('Email').fill('Nila@Example.com')
+    p.get_by_label('Password', exact=True).fill(PASSWORD)
+    p.get_by_role('checkbox').check()
+    p.get_by_role('button', name='Create account').last.click()
+    p.get_by_role('alert').get_by_text('An account with this email already exists. Please sign in.').wait_for()
+    p.get_by_role('heading', name='Sign in').wait_for()
+    expect(p.get_by_label('Code from the email')).to_have_count(0)
+    expect(p.get_by_label('Email')).to_have_value('Nila@Example.com')
+    assert len(auth.emails) == emails, 'no email was sent'
+    p.get_by_role('button', name='Sign in', exact=True).last.click()  # the password is still filled in
+    home(p)  # she already agreed on the form she just filled in
+    p.context.close()
+
+
 def test_sign_in_and_wrong_passwords(device, site, auth):
     p = device()
     sign_in(p, site, 'asha@example.com', 'wrong-password')
