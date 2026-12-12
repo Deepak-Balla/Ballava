@@ -194,7 +194,7 @@ export function shrinkImage(file, max = 1024) {
 const csrfToken = () => (document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/) || [])[1];
 
 // Several family accounts can be signed in on one browser: every request says which one this tab is for (src/account.js).
-const SIGN_IN = /^auth\/(login|signup|supabase|otp\/verify)$/;
+const SIGN_IN = /^auth\/(login|signup|supabase|otp\/verify|email-code\/verify)$/;
 
 export async function api(path, body) {
   if (body && !csrfToken()) await fetch('api/auth/config').catch(() => {});

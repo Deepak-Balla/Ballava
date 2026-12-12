@@ -1,12 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../lib.js';
-import { checkCode, finish, hasReturned, resendCode, sendReset, setPassword, signIn, signUp, startGoogle, takeReturned } from '../supabase.js';
+import { checkCode, finish, hasReturned, resendCode, sendReset, sendSignInCode, setPassword, signIn, signUp, startGoogle, takeReturned } from '../supabase.js';
+import { EmailCodeSignIn } from '../PhoneCode.jsx';
 import { t } from '../i18n.js';
 
 // Signing in with Supabase: email and password (with an emailed code for new accounts and forgotten passwords), or Google.
-// `mode` is 'signin' or 'signup'. `Consent` is the same agreement every new account sees.
-export default function SupabaseSignIn({ config, mode, setMode, onDone, Consent }) {
-  const [stage, setStage] = useState('form'); // form | code | forgot | reset | newpass | consent
+// Or with a code instead of the password: by email, or on WhatsApp or by SMS to the account's mobile number (`channels`).
+// `mode` is 'signin' or 'signup'. `Consent` is the same agreement every new account sees. `onDone(answer)` once signed in.
+export default function SupabaseSignIn({ config, channels = [], mode, setMode, onDone, Consent }) {
+  const [stage, setStage] = useState('form'); // form | code | forgot | reset | newpass | consent | otp
   const [form, setForm] = useState({ name: '', email: '', password: '', code: '' });
   const [consent, setConsent] = useState(false);
   const [token, setToken] = useState('');
@@ -31,7 +33,7 @@ export default function SupabaseSignIn({ config, mode, setMode, onDone, Consent 
       return;
     }
     finish(config, session);
-    await onDone();
+    await onDone(r);
   }
 
   useEffect(() => { // back from Google, or from a link in an email
@@ -41,7 +43,8 @@ export default function SupabaseSignIn({ config, mode, setMode, onDone, Consent 
       if (r.type === 'recovery') { setToken(r.token); go('newpass'); } else await enter(r.token);
     });
   }, []);
-  useEffect(() => { setStage(s => (s === 'consent' || s === 'newpass' ? s : 'form')); setError(''); setInfo(''); }, [mode]);
+  const carry = useRef(''); // a message for the form we switch to
+  useEffect(() => { setStage(s => (s === 'consent' || s === 'newpass' ? s : 'form')); setError(carry.current && t(carry.current)); setInfo(''); carry.current = ''; }, [mode]);
 
   const submit = e => {
     e.preventDefault();
@@ -61,7 +64,12 @@ export default function SupabaseSignIn({ config, mode, setMode, onDone, Consent 
       if (stage === 'newpass') { await setPassword(config, token, form.password); return enter(token); }
       if (mode === 'signup') {
         if (!consent) throw new Error(t("Please agree to how Ballava stores your family's food and health details."));
-        const session = await signUp(config, { email, password: form.password, name: form.name.trim() });
+        let session;
+        try { session = await signUp(config, { email, password: form.password, name: form.name.trim() }); } catch (err) {
+          if (err.code !== 'user_already_exists' && err.code !== 'email_exists') throw err;
+          carry.current = err.message; // to the sign-in form, with the email and password still filled in
+          return setMode('signin');
+        }
         return session ? enter(session, true) : go('code', t('We sent an email to {email}. Tap the link in it, or type its code here. Check spam too.', { email }));
       }
       try { return await enter(await signIn(config, { email, password: form.password })); } catch (err) {
@@ -71,6 +79,11 @@ export default function SupabaseSignIn({ config, mode, setMode, onDone, Consent 
       }
     });
   };
+
+  if (stage === 'otp') {
+    return <EmailCodeSignIn channels={channels} email={form.email} onDone={onDone} onBack={() => go('form')}
+      byEmail={{ send: address => sendSignInCode(config, address), verify: async (address, typed) => enter(await checkCode(config, { email: address, token: typed, type: 'email' }), false) }} />;
+  }
 
   const email = <label>{t("Email")}<input type="email" value={form.email} onChange={set('email')} autoComplete="email" required disabled={stage === 'code' || stage === 'reset'} /></label>;
   const password = (label, isNew) => <label>{label}<input type="password" value={form.password} onChange={set('password')} autoComplete={!isNew && mode === 'signin' ? 'current-password' : 'new-password'} required minLength={!isNew && mode === 'signin' ? undefined : 8} /></label>;
@@ -105,12 +118,14 @@ export default function SupabaseSignIn({ config, mode, setMode, onDone, Consent 
       {error && <div className="note bad" role="alert">{error}</div>}
       <button className="btn primary big" type="submit" disabled={busy || (stage === 'consent' && !consent)}>{busy ? t("Please wait…") : label}</button>
 
-      {stage === 'form' && mode === 'signin' && <button type="button" className="btn link center-btn" onClick={() => go('forgot')}>{t("Forgot your password?")}</button>}
+      {stage === 'form' && mode === 'signin' && (
+        <div className="code-again center">
+          <button type="button" className="btn link sm" onClick={() => go('otp')}>{t("Sign in with a code instead")}</button>
+          <button type="button" className="btn link sm" onClick={() => go('forgot')}>{t("Forgot your password?")}</button>
+        </div>
+      )}
       {stage === 'code' && (
-        <>
-          <button type="button" className="btn link center-btn" disabled={busy} onClick={() => run(async () => { await resendCode(config, form.email.trim().toLowerCase()); setInfo(t("A new email is on its way.")); })}>{t("Send the email again")}</button>
-          <p className="muted small center">{t("No email? If you already have an account, nothing is sent. Sign in, or reset your password, instead.")}</p>
-        </>
+        <button type="button" className="btn link center-btn" disabled={busy} onClick={() => run(async () => { await resendCode(config, form.email.trim().toLowerCase()); setInfo(t("A new email is on its way.")); })}>{t("Send the email again")}</button>
       )}
       {stage !== 'form' && <button type="button" className="btn link center-btn" onClick={() => { setToken(''); go('form'); setMode('signin'); }}>{t("Back to sign in")}</button>}
     </form>

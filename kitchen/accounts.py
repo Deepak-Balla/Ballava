@@ -11,8 +11,11 @@ that signed in most recently; with an account that isn't signed in here, it's no
 """
 from django.contrib.auth import BACKEND_SESSION_KEY, HASH_SESSION_KEY, SESSION_KEY, user_logged_in
 from django.contrib.auth.models import AnonymousUser, User
+from django.db import transaction
 from django.middleware.csrf import rotate_token
 from django.utils.crypto import constant_time_compare
+
+from . import supabase
 
 KEY = 'ballava_accounts'
 HEADER = 'X-Ballava-Account'
@@ -102,3 +105,19 @@ def keep_while(request, action):
 def summary(user):
     """How an account is shown on the sign-in page's "Continue as" list and in Account."""
     return {'id': str(user.pk), 'name': user.first_name, 'contact': user.email or user.profile.phone or ''}
+
+
+def delete_account(user):
+    """Deletes an account everywhere: the person, their family too if nobody else is left in it, and their sign-in at
+    Supabase (so the email is free for a new account). The same whether they delete it themselves, an admin does it in
+    the admin portal, or the 6-month clean-up does. Returns True if their family went too."""
+    profile = getattr(user, 'profile', None)
+    supabase_id = profile.supabase_id if profile else None
+    with transaction.atomic():
+        household = profile.household if profile else None
+        user.delete()
+        family_gone = bool(household) and not household.people.exists()
+        if family_gone:
+            household.delete()
+    supabase.delete_person(supabase_id)  # after the deletion here is saved; if Supabase can't be reached, it says so in the logs
+    return family_gone

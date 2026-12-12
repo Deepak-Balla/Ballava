@@ -22,10 +22,9 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.db import transaction
 from django.utils import timezone
 
-from . import supabase
+from . import accounts
 from .models import AiUsage, Attempt, ChatThread, FamilyData, Household, Housekeeping, Poll, SupportRequest
 
 log = logging.getLogger('kitchen')
@@ -78,15 +77,8 @@ def cleanup(now=None):
     for user in stale.select_related('profile'):
         if user.profile.last_seen and user.profile.last_seen >= when:
             continue
-        supabase_id = user.profile.supabase_id
-        with transaction.atomic():
-            household = user.profile.household
-            user.delete()
-            done['accounts'] += 1
-            if household and not household.people.exists():
-                household.delete()
-                done['families'] += 1
-        supabase.delete_person(supabase_id)
+        done['families'] += accounts.delete_account(user)
+        done['accounts'] += 1
 
     # Dated family data: old meals, old saved dishes, old AI recipes.
     for household in Household.objects.all():

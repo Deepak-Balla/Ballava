@@ -20,17 +20,18 @@ from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import F, Q
 from django.http import JsonResponse
+from django.http.request import split_domain_port
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 
 from . import (accounts, ai, assistant, catalog, cooking, dishnames, engine, groceries, i18n, learn, missing, photos, planner, push, reminders,
                retention, report, seasons, supabase, weather, webphotos)
-from .models import AiUsage, ChatThread, FamilyData, Household, Poll, Profile, PushSubscription, SupportMessage, SupportRequest, Vote
-from .security import ApiError, auth_config, check_code, clear_limit, client_ip, limited, request_code
+from .models import AiUsage, ChatThread, FamilyData, Household, PhoneCode, Poll, Profile, PushSubscription, SupportMessage, SupportRequest, Vote
+from .security import ApiError, auth_config, check_code, clear_limit, client_ip, limited, normalize_phone, request_code, send_code
 
 log = logging.getLogger('kitchen')
 SMALL, STATE, PHOTO = 200 * 1024, 1024 * 1024, 8 * 1024 * 1024
@@ -229,9 +230,15 @@ def login_view(request, body):
     return {'user': public_user(user)}
 
 
+def _site_host(request):
+    """This site's name (ballava.online), for the line in an SMS that lets the phone fill the code in by itself."""
+    return split_domain_port(request.get_host())[0]
+
+
 @endpoint()
 def otp_request(request, body):
-    return request_code(body.get('phone'), client_ip(request))
+    """A code to sign in with a mobile number: {phone, channel: 'whatsapp' | 'sms'}."""
+    return request_code(body.get('phone'), client_ip(request), body.get('channel'), _site_host(request))
 
 
 @endpoint()
@@ -250,10 +257,91 @@ def otp_verify(request, body):
         user = new_family_user(name, phone=phone)
     else:
         user = profile.user
-    from .models import PhoneCode
     PhoneCode.objects.filter(phone=phone).delete()
     accounts.sign_in(request, user)
     return {'user': public_user(user), 'isNew': is_new}
+
+
+def _email_account(raw):
+    """The family account with this email address, if it may sign in here."""
+    email = str(raw or '').strip().lower()
+    if not email or len(email) > 254:
+        return None
+    people = User.objects.filter(is_active=True, is_staff=False, profile__isnull=False).select_related('profile')
+    return people.filter(username=email).first() or people.filter(email__iexact=email).first()
+
+
+@endpoint()
+def email_code_request(request, body):
+    """Signing in to an email account with a code sent to the mobile number saved on it: {email, channel: 'whatsapp' | 'sms'}.
+    (A code by email comes from Supabase itself.) Answers {sent, channel, to}, `to` being the number partly hidden."""
+    email = str(body.get('email') or '').strip().lower()
+    if limited('emailcode:' + client_ip(request), 20, 3600) or limited('emailcode:' + email, 6, 3600):
+        raise ApiError(429, 'Too many codes requested. Please try again later.')
+    user = _email_account(email)
+    if not (user and user.profile.phone):
+        raise ApiError(404, 'No mobile number is saved for this email. Get the code by email, or sign in with your password and add your number in Account.'
+                       if supabase.enabled() else 'No mobile number is saved for this email. Sign in with your password, then add your number in Account.')
+    return send_code(user.profile.phone, body.get('channel'), client_ip(request), _site_host(request))
+
+
+@endpoint()
+def email_code_verify(request, body):
+    """{email, code}: the code sent to that account's mobile number. Signs in to the email account."""
+    user = _email_account(body.get('email'))
+    if not (user and user.profile.phone):
+        raise ApiError(400, 'That code has expired. Please ask for a new one.')
+    phone = check_code(user.profile.phone, body.get('code'))
+    PhoneCode.objects.filter(phone=phone).delete()
+    clear_limit('emailcode:' + str(body.get('email') or '').strip().lower())
+    accounts.sign_in(request, user)
+    return {'user': public_user(user)}
+
+
+# ---------------------------------------------------------------- this account's mobile number
+def _taken(phone, user):
+    if Profile.objects.filter(phone=phone).exclude(user=user).exists():
+        raise ApiError(409, 'This number is already used by another Ballava account.')
+
+
+@endpoint()
+def account_phone_request(request, body):
+    """Adding or changing this account's mobile number: a code goes to the new number first. {phone, channel}"""
+    user = require_user(request)
+    phone = normalize_phone(body.get('phone'))
+    if not phone:
+        raise ApiError(400, 'Please enter a valid mobile number.')
+    if phone == user.profile.phone:
+        raise ApiError(400, 'That is already your mobile number.')
+    _taken(phone, user)
+    return send_code(phone, body.get('channel'), client_ip(request), _site_host(request))
+
+
+@endpoint()
+def account_phone_verify(request, body):
+    """{phone, code}: the number is theirs, so it's saved on the account. Codes by WhatsApp or SMS can then sign them in."""
+    user = require_user(request)
+    phone = check_code(body.get('phone'), body.get('code'))
+    _taken(phone, user)
+    PhoneCode.objects.filter(phone=phone).delete()
+    try:
+        with transaction.atomic():
+            Profile.objects.filter(user=user).update(phone=phone)
+            if user.username.startswith('phone:'):  # an account made with a mobile number is known by it
+                user.username = 'phone:' + phone
+                user.save(update_fields=['username'])
+    except IntegrityError:
+        raise ApiError(409, 'This number is already used by another Ballava account.') from None
+    return {'user': public_user(User.objects.select_related('profile').get(pk=user.pk))}
+
+
+@endpoint()
+def account_phone_remove(request, body):
+    user = require_user(request)
+    if not user.email:
+        raise ApiError(400, "Your mobile number is how you sign in, so it can't be removed. You can change it instead.")
+    Profile.objects.filter(user=user).update(phone=None)
+    return {'user': public_user(User.objects.select_related('profile').get(pk=user.pk))}
 
 
 @endpoint()
@@ -435,14 +523,8 @@ def delete_account(request, body):
     user = require_user(request)
     if body.get('confirm') != 'DELETE':
         raise ApiError(400, 'Please type DELETE to confirm.')
-    supabase_id, pk = user.profile.supabase_id, user.pk
-    with transaction.atomic():
-        orphan = _leave_household(user)
-        accounts.sign_out(request, pk)
-        user.delete()
-        if orphan:
-            orphan.delete()
-    supabase.delete_person(supabase_id)
+    accounts.sign_out(request, user.pk)
+    accounts.delete_account(user)
     return {'ok': True}
 
 

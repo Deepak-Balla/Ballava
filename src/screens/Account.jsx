@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Header } from '../ui.jsx';
 import { api, whatsappLink } from '../lib.js';
 import { wipeDevice } from '../sync.js';
 import { pinAccount, NONE } from '../account.js';
 import { pushEndpoint, forgetAlerts } from '../alerts.js';
 import { t } from '../i18n.js';
+import { AddPhone, phoneWays } from '../PhoneCode.jsx';
 
 function download(data) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
@@ -18,6 +19,10 @@ export default function Account({ auth, loadMe, signedOut, notify }) {
   const [code, setCode] = useState('');
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
+  const [ways, setWays] = useState([]); // how sign-in codes reach a mobile number on this server
+  const [phone, setPhone] = useState(user?.phone || null);
+  const [editPhone, setEditPhone] = useState(false);
+  useEffect(() => { if (user) api('auth/config').then(c => setWays(c.channels || [])).catch(() => {}); }, [user?.id]);
 
   async function run(fn) {
     setBusy(true);
@@ -50,10 +55,31 @@ export default function Account({ auth, loadMe, signedOut, notify }) {
       <Header title={t('Account')} back="more" />
       <div className="card">
         <h3>{user.name}</h3>
-        <p className="muted">{user.email || user.phone}</p>
+        <p className="muted">{user.email || phone}</p>
         <button className="btn ghost" disabled={busy} onClick={() => run(async () => { const r = await api('auth/logout', { pushEndpoint: await pushEndpoint() }); if (r.pushRemoved) await forgetAlerts(); signedOut(); })}>{t('Sign out')}</button>
         <p className="muted small">{t("Signing out removes your family's data from this device. It stays safe in your account. Other accounts signed in on this browser stay signed in.")}</p>
       </div>
+
+      {ways.length > 0 && (
+        <div className="card phone-card">
+          <h3>{t("📱 Mobile number")}</h3>
+          {phone ? <p><b>{phone}</b></p> : <p className="muted">{t("No mobile number yet.")}</p>}
+          <p className="muted small">{user.email ? t("Get sign-in codes by {ways} on it, also when you sign in with your email.", { ways: phoneWays(ways) })
+            : t("You sign in with this number, with a code by {ways}.", { ways: phoneWays(ways) })}</p>
+          {editPhone ? (
+            <AddPhone channels={ways} onCancel={() => setEditPhone(false)}
+              onSaved={saved => { setPhone(saved.phone); setEditPhone(false); notify(t("Mobile number saved")); }} />
+          ) : (
+            <div className="row">
+              <button className="btn ghost" onClick={() => setEditPhone(true)}>{phone ? t("Change number") : t("Add mobile number")}</button>
+              {phone && user.email && (
+                <button className="btn link danger" disabled={busy}
+                  onClick={() => run(async () => { await api('account/phone/remove', {}); setPhone(null); notify(t("Mobile number removed")); })}>{t("Remove")}</button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="card accounts-here">
         <h3>{t("Accounts on this browser")}</h3>

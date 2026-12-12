@@ -22,7 +22,7 @@ You can stop after step 3 with a working website, and do the rest any day.
    - **Connect** also shows the project URL, like `https://abcd.supabase.co` (`SUPABASE_URL`).
    - **Settings > API Keys:** the **publishable** key (`SUPABASE_PUBLISHABLE_KEY`) and a **secret** key (`SUPABASE_SECRET_KEY`). Create them there if there are none yet.
 4. **Authentication > Sign In / Providers > Email:** *Confirm email* **on** (important: it's what stops anyone claiming someone else's address), minimum password length **8**.
-5. **Authentication > Emails > Templates:** replace *Confirm sign up* with [deploy/emails/confirm-signup.html](deploy/emails/confirm-signup.html) and *Reset password* with [deploy/emails/reset-password.html](deploy/emails/reset-password.html). Each email has a button link and a 6-digit code: people tap the link, or type the code in Ballava (handy when the email is on another device). They only take effect once you use your own email sender (step 4): [since June 2026](https://supabase.com/changelog/46599-changes-to-email-template-customisation-on-free-tier), new free projects on Supabase's own sender send its standard email, with a link instead of a code. Ballava works with both.
+5. **Authentication > Emails > Templates:** replace *Confirm sign up* with [deploy/emails/confirm-signup.html](deploy/emails/confirm-signup.html), *Reset password* with [deploy/emails/reset-password.html](deploy/emails/reset-password.html), and *Magic link* with [deploy/emails/sign-in-code.html](deploy/emails/sign-in-code.html) (for **Sign in with a code instead**). Each email has a button link and a 6-digit code: people tap the link, or type the code in Ballava (handy when the email is on another device). They only take effect once you use your own email sender (step 4): [since June 2026](https://supabase.com/changelog/46599-changes-to-email-template-customisation-on-free-tier), new free projects on Supabase's own sender send its standard email, with a link instead of a code. Ballava works with both.
 
 Never put the secret key or the database password in GitHub, in a message, or anywhere but Render's settings.
 
@@ -92,6 +92,28 @@ A short daily message on the family's phones: food about to go off, staples runn
 
 Families who pick their city in **Settings → 🌦️ Season and weather** get pakodas on rainy days and coolers on hot ones. The weather comes from [MET Norway](https://api.met.no), free (businesses included), with no key or account. Its terms ask each request to name the app and a contact, so Ballava sends your site's address, which Render fills in. To give an email instead, add `WEATHER_CONTACT` in Render's **Environment**. To turn the weather off, add `WEATHER_URL` with the value `off`. No weather showing? Render's **Logs** have a line starting "Weather for" with the reason. More in the README, "Seasonal and weather picks".
 
+## 9. Sign-in codes by WhatsApp and SMS (optional, about an hour plus waiting for approvals)
+
+With this, people can sign in with their mobile number, and email accounts can get their code on WhatsApp or by SMS instead of by email (to the number saved in **Account**). Each way switches on by itself once its keys are in Render's **Environment**; set up one or both. Codes only go to Indian (+91) numbers unless you add `PHONE_COUNTRY_CODES` (for example `91,971`): bots that request codes to foreign numbers can run up a bill fast. Each number can get 5 codes an hour, and each address 20.
+
+**WhatsApp (Meta's WhatsApp Cloud API, about ₹0.12 a code plus GST, no DLT registration).** Meta lets only a **verified business** make the code template (step 3), so start verification first: it can take a few days.
+1. At [business.facebook.com](https://business.facebook.com), make a business portfolio with **India** as its country (businesses outside India pay a much higher rate for codes to Indian numbers). In its settings, **Security Center > Start verification**, with your business's legal name, address and a document such as a GST, Udyam (MSME) or shop and establishment certificate. At [developers.facebook.com](https://developers.facebook.com/apps), **Create app**, choose the WhatsApp use case and your business portfolio.
+2. **WhatsApp > API Setup:** add a phone number for Ballava to send from (one that isn't already on WhatsApp) and verify it. Copy its **Phone number ID** (`WHATSAPP_PHONE_ID`).
+3. **WhatsApp Manager > Message templates > Create template:** category **Authentication**, name `ballava_code`, button **Copy code**. Add the languages you want (English, and Hindi, Telugu or Tamil if you like); Meta writes the words itself ("123456 is your verification code."). Wait for **Active** (usually minutes).
+4. A token that doesn't expire: **Business settings > Users > System users > Add** (role Admin), **Assign assets** > your app and your WhatsApp account (full control), then **Generate token** with `whatsapp_business_messaging` and `whatsapp_business_management`. That's `WHATSAPP_TOKEN`. Keep it secret, like a password.
+5. In Render, **Environment**: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, and `WHATSAPP_LANGUAGES` with the template's languages, English first (for example `en,hi,te,ta`). If you named the template differently, also `WHATSAPP_TEMPLATE`.
+6. Add a payment method in WhatsApp Manager (in rupees). If **Authentication** is greyed out in step 3, the business isn't verified yet: SMS and email codes work meanwhile.
+
+**SMS (Twilio, about ₹7 a code, $0.083, no DLT paperwork).** That's 60 times WhatsApp's price, and a code in Hindi, Telugu or Tamil costs 2 to 3 times more, because SMS fits fewer of those letters in one message. Keep WhatsApp as the main way and SMS as the backup.
+1. Make an account at [twilio.com](https://www.twilio.com) and **upgrade** it (add about $20 of credit). A trial account only sends to 5 numbers you verify, and can't send Ballava's own message text.
+2. Copy the **Account SID** (`TWILIO_SID`) and **Auth Token** (`TWILIO_TOKEN`) from the Console. Buy a number (**Phone Numbers > Buy a number**, one that can send SMS) for `TWILIO_FROM`, or use a Messaging Service id (starts with `MG`).
+3. **Messaging > Settings > Geo permissions:** tick **India** only (and any country in `PHONE_COUNTRY_CODES`).
+4. In Render, **Environment**: `TWILIO_SID`, `TWILIO_TOKEN`, `TWILIO_FROM`.
+
+Twilio reaches Indian numbers over its international route, which needs no DLT registration. For a cheaper Indian sender later, you'd register on DLT (business documents, 1-2 weeks) and switch.
+
+To try it all on your own computer first: `OTP_DEV_MODE=1` in `.env` (with `DJANGO_DEBUG=1`) shows each code on screen instead of sending it.
+
 ## What free doesn't include
 
 - **Backups.** Supabase's free plan has none. Every week or so, set `DATABASE_URL` as in step 3, run `.venv\Scripts\python manage.py export_data backup.json`, and keep the file somewhere private.
@@ -113,6 +135,9 @@ Families who pick their city in **Settings → 🌦️ Season and weather** get 
 | Google says `redirect_uri_mismatch` | The redirect URI in step 5 must match Supabase's exactly |
 | After Google you land on the wrong address | Supabase > URL Configuration: add your address with `/**` at the end |
 | "An account with this email already exists" | Supabase > Email provider: switch *Confirm email* on |
+| A code on WhatsApp never arrives | The number may not be on WhatsApp: tap **Send by SMS instead**. Otherwise check the template is **Active**, and Render > **Logs** for "WhatsApp code failed" (Meta's reason follows) |
+| "We could not send the code by SMS" | Render > **Logs**: "SMS code failed" says why. Usually no credit, a trial account, or India not ticked in Twilio's Geo permissions |
+| "Codes can't be sent to numbers in that country yet" | Add the country code to `PHONE_COUNTRY_CODES` (and to Twilio's Geo permissions) |
 | Changes don't show | Render > your service > Events: wait for *Deploy live*, then reload |
 
 Moving elsewhere later is easy: it's an ordinary Docker image and an ordinary Postgres database. Any host that runs Docker works with the same settings (`PORT`, `DJANGO_SECRET_KEY`, `DJANGO_SECURE=1`, `DATABASE_URL`, `SITE_DOMAIN`, and the Supabase ones).

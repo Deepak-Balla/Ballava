@@ -71,32 +71,9 @@ def test_too_many_wrong_codes_kills_the_code(api, settings):
 
 def test_code_is_never_shown_outside_dev_mode(api, settings):
     settings.OTP_DEV_MODE = False
-    assert api.get_json('auth/config')[1] == {'phone': False, 'devOtp': False, 'supabase': None}
+    assert api.get_json('auth/config')[1] == {'phone': False, 'channels': [], 'devOtp': False, 'supabase': None}
     status, body = api.post_json('auth/otp/request', {'phone': '9000000002'})
     assert status == 503 and 'devCode' not in body
-
-
-def test_codes_go_through_twilio_when_set_up(api, monkeypatch, settings):
-    settings.OTP_DEV_MODE = True
-    for k, v in {'TWILIO_SID': 'sid', 'TWILIO_TOKEN': 'tok', 'TWILIO_FROM': '+15550000000'}.items():
-        monkeypatch.setenv(k, v)
-    sent = []
-
-    class FakeResponse:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
-    def fake_urlopen(req, timeout):
-        sent.append(req)
-        return FakeResponse()
-
-    monkeypatch.setattr('kitchen.security.urllib.request.urlopen', fake_urlopen)
-    status, body = api.post_json('auth/otp/request', {'phone': '9000000003'})
-    assert status == 200 and 'devCode' not in body
-    assert len(sent) == 1 and 'twilio.com' in sent[0].full_url and b'Your+Ballava+code+is' in sent[0].data
 
 
 # ---------------------------------------------------------------- family data

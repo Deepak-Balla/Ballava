@@ -210,5 +210,25 @@ WEATHER_URL = '' if TESTING else os.environ.get('WEATHER_URL', 'https://api.met.
 if WEATHER_URL.lower() in ('0', 'off', 'no', 'false'):
     WEATHER_URL = ''
 WEATHER_CONTACT = os.environ.get('WEATHER_CONTACT', '').strip()
-# Phone sign-in: OTP_DEV_MODE=1 shows the code on screen (your own computer only), or set the TWILIO_* values.
-OTP_DEV_MODE = env_flag('OTP_DEV_MODE') and DEBUG
+# Sign-in codes to a mobile number (DEPLOY.md, "Sign-in codes by WhatsApp and SMS"). Each way is on when its keys are set:
+# - WhatsApp, from Meta's WhatsApp Cloud API: WHATSAPP_TOKEN (a system user's permanent token), WHATSAPP_PHONE_ID (the
+#   sending number's id) and an approved authentication template, WHATSAPP_TEMPLATE, made in the WHATSAPP_LANGUAGES listed
+#   (the app's language when the template has it, otherwise the first one).
+# - SMS, from Twilio: TWILIO_SID, TWILIO_TOKEN and TWILIO_FROM (a Twilio number, or a Messaging Service id starting MG).
+# OTP_DEV_MODE=1 shows the code on screen instead, for a way that isn't set up (your own computer only).
+# Codes only go to numbers with these country codes (PHONE_COUNTRY_CODES, default India), so nobody can run up the bill
+# with codes sent abroad. None of these are read while tests run (tests switch test mode on themselves), so tests never
+# send a real message.
+OTP_DEV_MODE = env_flag('OTP_DEV_MODE') and DEBUG and not TESTING
+
+
+def _secret(name):
+    return '' if TESTING else os.environ.get(name, '').strip()
+
+
+WHATSAPP_TOKEN, WHATSAPP_PHONE_ID = _secret('WHATSAPP_TOKEN'), _secret('WHATSAPP_PHONE_ID')
+WHATSAPP_TEMPLATE = os.environ.get('WHATSAPP_TEMPLATE', '').strip() or 'ballava_code'
+WHATSAPP_LANGUAGES = [x.strip() for x in os.environ.get('WHATSAPP_LANGUAGES', '').split(',') if x.strip()] or ['en']
+WHATSAPP_API = (os.environ.get('WHATSAPP_API', '').strip() or 'https://graph.facebook.com/v24.0').rstrip('/')
+TWILIO_SID, TWILIO_TOKEN, TWILIO_FROM = _secret('TWILIO_SID'), _secret('TWILIO_TOKEN'), _secret('TWILIO_FROM')
+PHONE_COUNTRY_CODES = [x.strip().lstrip('+') for x in os.environ.get('PHONE_COUNTRY_CODES', '91').split(',') if x.strip().lstrip('+').isdigit()] or ['91']

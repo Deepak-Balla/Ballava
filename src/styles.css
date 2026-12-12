@@ -514,6 +514,15 @@ details summary { cursor: pointer; font-weight: 600; margin-top: 8px; }
 .login-panel > .card.form { margin-top: 14px; }
 .btn.google { background: #fff; color: #1f1f1f; border: 1.5px solid #d6d6d6; display: flex; align-items: center; justify-content: center; gap: 10px; }
 .chips.method { margin-bottom: 2px; }
+/* Sign-in codes by WhatsApp, SMS or email (src/PhoneCode.jsx) */
+.login-method { margin: 14px 0 0; }
+.login-panel > .login-method + .card.form { margin-top: 10px; }
+.send-by { display: grid; gap: 6px; }
+.code-again { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; }
+.code-again.center { justify-content: center; }
+.add-phone { display: grid; gap: 12px; margin-top: 10px; }
+.add-phone .row { gap: 10px; }
+.phone-card > p { margin: 6px 0; }
 .admin-signin { border-top: 4px solid var(--ink); }
 
 /* Dashboard */

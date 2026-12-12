@@ -28,3 +28,16 @@ services:
         sync: false
       - key: SITE_DOMAIN               # your domain, e.g. ballava.com. Leave it empty until you have one.
         sync: false
+      # Sign-in codes (optional, DEPLOY.md step 9). Each way switches on when its keys are set.
+      - key: WHATSAPP_TOKEN            # Meta > System user token (WhatsApp Cloud API)
+        sync: false
+      - key: WHATSAPP_PHONE_ID         # WhatsApp > API Setup > Phone number ID
+        sync: false
+      - key: WHATSAPP_LANGUAGES        # the code template's languages, English first, e.g. en,hi,te,ta
+        sync: false
+      - key: TWILIO_SID                # SMS: Twilio Console > Account SID
+        sync: false
+      - key: TWILIO_TOKEN
+        sync: false
+      - key: TWILIO_FROM               # a Twilio number, or a Messaging Service id (MG...)
+        sync: false
