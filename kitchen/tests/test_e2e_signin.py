@@ -111,6 +111,8 @@ def test_sign_in_and_wrong_passwords(device, site, auth):
     p = device()
     sign_in(p, site, 'asha@example.com', 'wrong-password')
     p.get_by_role('alert').get_by_text('That email or password is not right.').wait_for()
+    p.get_by_role('button', name='Show password').click()  # what did I type?
+    expect(p.get_by_label('Password', exact=True)).to_have_attribute('type', 'text')
     p.get_by_label('Password', exact=True).fill(PASSWORD)
     p.get_by_role('button', name='Sign in', exact=True).last.click()
     home(p)
@@ -136,7 +138,19 @@ def test_forgotten_password(device, site, auth):
     p.get_by_role('button', name='Email me a code').click()
     p.get_by_text('If asha@example.com has an account, an email is on its way').wait_for()
     p.get_by_label('Code from the email').fill(CODE)
-    p.get_by_label('New password').fill('new-masala-43')
+    p.get_by_label('New password', exact=True).fill('new-masala-43')
+    p.get_by_label('Confirm new password').fill('new-masala-34')  # a slip of the finger
+    p.get_by_role('button', name='Set new password').click()
+    p.get_by_role('alert').get_by_text("The two passwords don't match. Please type them again.").wait_for()
+    assert auth.users['asha@example.com']['_password'] == PASSWORD, 'nothing changed, and the code is still good'
+    # The eye shows what was typed, to spot the slip.
+    eye = p.get_by_role('button', name='Show password').last
+    expect(p.get_by_label('Confirm new password')).to_have_attribute('type', 'password')
+    eye.click()
+    expect(eye).to_have_attribute('aria-pressed', 'true')
+    expect(p.get_by_label('Confirm new password')).to_have_attribute('type', 'text')
+    snap(p, '20-login-new-password')
+    p.get_by_label('Confirm new password').fill('new-masala-43')
     p.get_by_role('button', name='Set new password').click()
     home(p)
     p.context.close()
@@ -174,7 +188,8 @@ def test_links_from_emails_and_stolen_codes(device, site, auth):
     p.goto(f"{site}#access_token={auth.token(auth.users['asha@example.com'])}&type=recovery&expires_in=3600")
     p.get_by_role('heading', name='Choose a new password').wait_for()
     assert 'access_token' not in p.url
-    p.get_by_label('New password').fill('newer-masala-44')
+    p.get_by_label('New password', exact=True).fill('newer-masala-44')
+    p.get_by_label('Confirm new password').fill('newer-masala-44')
     p.get_by_role('button', name='Set new password').click()
     home(p)
     p.context.close()

@@ -27,7 +27,7 @@ def phone(device, site, people):
     p = device()
     p.goto(site)
     p.get_by_label('Email').fill(LATA['email'])
-    p.get_by_label('Password').fill(LATA['password'])
+    p.get_by_label('Password', exact=True).fill(LATA['password'])
     p.get_by_role('button', name='Sign in', exact=True).last.click()
     p.get_by_role('navigation', name='Main').wait_for()
     return p

@@ -145,6 +145,25 @@ export function Empty({ title, children }) {
   return <div className="empty"><h3>{title}</h3>{children}</div>;
 }
 
+// A password box with an eye button that shows what was typed, to check it for mistakes. The rest goes to the <input>.
+export function PasswordField({ label, ...input }) {
+  const id = React.useId();
+  const [shown, setShown] = React.useState(false);
+  return (
+    <div className="password-field">
+      <label htmlFor={id}>{label}</label>
+      <div className="password-box">
+        <input {...input} id={id} type={shown ? 'text' : 'password'} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+        <button type="button" className="password-eye" aria-label={t("Show password")} aria-pressed={shown} onClick={() => setShown(v => !v)}>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" />{shown && <path d="M4 4l16 16" />}
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // Shown while the Python brain is thinking, or when it couldn't be reached. `skeleton`: how many shimmering
 // placeholders to show where the answer will go ('dish' cards with a photo, or plain 'cards').
 export function Thinking({ state, children = t("Thinking…"), skeleton = 0, kind = 'cards' }) {

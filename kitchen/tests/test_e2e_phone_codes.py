@@ -31,7 +31,7 @@ def test_a_new_email_account_adds_its_mobile_number(device, site):
     p.get_by_role('button', name='Create one here').click()
     p.get_by_label('Your name').fill(LAKSHMI['name'])
     p.get_by_label('Email').fill(LAKSHMI['email'])
-    p.get_by_label('Password').fill(LAKSHMI['password'])
+    p.get_by_label('Password', exact=True).fill(LAKSHMI['password'])
     p.get_by_role('checkbox').check()
     p.get_by_role('button', name='Create account').last.click()
     p.get_by_role('heading', name='Add your mobile number?').wait_for()
@@ -82,7 +82,7 @@ def test_an_email_without_a_number_is_told_what_to_do(device, site):
     p.get_by_role('button', name='Send code').click()
     p.get_by_role('alert').get_by_text('No mobile number is saved for this email. Sign in with your password, then add your number in Account.').wait_for()
     p.get_by_role('button', name='Use my password instead').click()
-    p.get_by_label('Password').wait_for()
+    p.get_by_label('Password', exact=True).wait_for()
     p.context.close()
 
 
@@ -90,7 +90,7 @@ def test_changing_and_removing_the_number_in_account(device, site):
     p = device()
     p.goto(site)
     p.get_by_label('Email').fill(LAKSHMI['email'])
-    p.get_by_label('Password').fill(LAKSHMI['password'])
+    p.get_by_label('Password', exact=True).fill(LAKSHMI['password'])
     p.get_by_role('button', name='Sign in', exact=True).last.click()
     p.get_by_role('navigation', name='Main').wait_for()
     more(p, 'Account')

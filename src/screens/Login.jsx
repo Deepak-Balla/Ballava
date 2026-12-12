@@ -3,6 +3,7 @@ import { api } from '../lib.js';
 import SupabaseSignIn from './SupabaseSignIn.jsx';
 import { AddPhone, EmailCodeSignIn, PhoneSignIn, phoneWays } from '../PhoneCode.jsx';
 import { t } from '../i18n.js';
+import { PasswordField } from '../ui.jsx';
 
 function Consent({ value, onChange }) {
   return (
@@ -54,7 +55,7 @@ function AdminSignIn({ admin, problem }) {
       <input type="hidden" name="csrfmiddlewaretoken" defaultValue="" />
       <input type="hidden" name="next" value={adminNext()} />
       <label>{t("Admin username")}<input name="username" autoComplete="username" required /></label>
-      <label>{t("Admin password")}<input name="password" type="password" autoComplete="current-password" required /></label>
+      <PasswordField label={t("Admin password")} name="password" autoComplete="current-password" required />
       <button className="btn primary big" type="submit">{t("Sign in to admin")}</button>
       <p className="muted small">{t("Forgot it? On the server, run")} <code>python manage.py changepassword &lt;username&gt;</code>.</p>
     </form>
@@ -154,7 +155,7 @@ export default function Login({ onDone, onGuest, onChoose, server, accounts = []
                   <h3>{mode === 'signup' ? t("Create your account") : t("Sign in")}</h3>
                   {mode === 'signup' && <label>{t("Your name")}<input value={form.name} onChange={set('name')} autoComplete="name" placeholder={t("e.g. Asha")} /></label>}
                   <label>{t("Email")}<input type="email" value={form.email} onChange={set('email')} autoComplete="email" required /></label>
-                  <label>{t("Password")}<input type="password" value={form.password} onChange={set('password')} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} required minLength={mode === 'signup' ? 8 : undefined} /></label>
+                  <PasswordField label={t("Password")} value={form.password} onChange={set('password')} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} required minLength={mode === 'signup' ? 8 : undefined} />
                   {mode === 'signup' && <Consent value={consent} onChange={setConsent} />}
                   {error && <div className="note bad" role="alert">{error}</div>}
                   <button className="btn primary big" type="submit" disabled={busy}>{busy ? t("Please wait…") : mode === 'signup' ? t("Create account") : t("Sign in")}</button>

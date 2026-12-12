@@ -32,7 +32,7 @@ def new_tab(p, errors):
 
 def sign_in(p, email):
     p.get_by_label('Email').fill(email)
-    p.get_by_label('Password').fill(PW)
+    p.get_by_label('Password', exact=True).fill(PW)
     p.get_by_role('button', name='Sign in', exact=True).last.click()
     p.get_by_role('navigation', name='Main').wait_for()
 
