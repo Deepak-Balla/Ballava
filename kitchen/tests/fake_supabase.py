@@ -1,5 +1,7 @@
 """A stand-in for Supabase Auth, so tests need no internet. It answers like the real one (checked against supabase/gotrue
-v2.198.0), but every emailed code is 123456 and "Google" lets everyone in as google.asha@example.com."""
+v2.198.0), but every emailed code is 123456 and "Google" lets everyone in as google.asha@example.com. Google's ID tokens
+(the way in when Ballava goes to Google itself) are made by `google_id_token` instead of being signed by Google."""
+import hashlib
 import json
 import threading
 import uuid
@@ -7,11 +9,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 PUBLISHABLE, SECRET, CODE = 'sb_publishable_test', 'sb_secret_test', '123456'
+GOOGLE_CLIENT = '1234-test.apps.googleusercontent.com'  # the client ID set in Supabase's Google provider
 
 
 class FakeSupabase:
     def __init__(self):
         self.users, self.tokens, self.pkce, self.emails, self.calls = {}, {}, {}, [], []
+        self.id_tokens = {}  # Google's ID token -> what Google signed into it: (email, audience, nonce hash)
         self.autoconfirm, self.google, self.down = False, True, False
         self.mail_down = False  # its email sender fails (a wrong SMTP password, say): 500 "Error sending ... email", nothing saved
         fake = self
@@ -63,6 +67,14 @@ class FakeSupabase:
         self.tokens[t] = user['email']
         return t
 
+    def google_id_token(self, client_id, nonce, email, name=''):
+        """What Google hands the browser for this Google account, for the client and nonce the browser asked with."""
+        if email not in self.users:
+            self.add(email, name=name, provider='google')
+        t = 'google-id-' + uuid.uuid4().hex
+        self.id_tokens[t] = (email, client_id, nonce)
+        return t
+
     def handle(self, method, path, query, body, apikey, token):
         error = lambda status, code, msg='': (status, {'code': status, 'error_code': code, 'msg': msg or code})  # noqa: E731
         session = lambda u: (200, {'access_token': self.token(u), 'token_type': 'bearer', 'expires_in': 3600, 'refresh_token': 'r'})  # noqa: E731
@@ -98,10 +110,16 @@ class FakeSupabase:
             return session(u) if u['email_confirmed_at'] else error(400, 'email_not_confirmed')
         if path == '/token' and query.get('grant_type') == 'pkce':
             import base64
-            import hashlib
             who, challenge = self.pkce.pop(body.get('auth_code'), (None, None))
             made = base64.urlsafe_b64encode(hashlib.sha256(str(body.get('code_verifier')).encode()).digest()).rstrip(b'=').decode()
             return session(self.users[who]) if who and made == challenge else error(400, 'bad_code_verifier')
+        if path == '/token' and query.get('grant_type') == 'id_token':  # Google's ID token, with the nonce whose hash it holds
+            who, audience, hashed = self.id_tokens.get(body.get('id_token'), (None, None, None))
+            if body.get('provider') != 'google' or not who or audience != GOOGLE_CLIENT:
+                return error(400, 'bad_oauth_callback', 'Unverified ID token')
+            if not body.get('nonce') or hashlib.sha256(str(body['nonce']).encode()).hexdigest() != hashed:
+                return error(400, 'bad_oauth_callback', 'Nonces mismatch')
+            return session(self.users[who])
         if path == '/verify':
             if not u or body.get('token') != CODE:
                 return error(403, 'otp_expired')

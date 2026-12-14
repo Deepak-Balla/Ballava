@@ -7,7 +7,8 @@ Ballava (families, data, admins) stays in our own database.
 
 Switched on by SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY. SUPABASE_SECRET_KEY is optional, and is only used on the server,
 so that deleting a Ballava account also deletes its sign-in at Supabase. Without any of them, Ballava uses its own
-email-and-password accounts.
+email-and-password accounts. GOOGLE_CLIENT_ID is optional too: with it, Google sends the browser straight back here, and
+Supabase checks the ID token Google gave it.
 """
 import base64
 import json
@@ -44,6 +45,10 @@ def check_keys():
             role = ''
     if key.startswith('sb_secret_') or role == 'service_role':
         raise ImproperlyConfigured('SUPABASE_PUBLISHABLE_KEY holds a SECRET key. Use the publishable (or anon) key there, and change the secret key in Supabase.')
+    google = settings.GOOGLE_CLIENT_ID  # goes to every browser too: never the client secret
+    if google and not google.endswith('.apps.googleusercontent.com'):
+        raise ImproperlyConfigured('GOOGLE_CLIENT_ID must be the Client ID, ending in .apps.googleusercontent.com. If you put the client secret there, '
+                                   'make a new one in Google Cloud.')
 
 
 def _call(path, method='GET', token=None, secret=False, timeout=10):
@@ -88,7 +93,7 @@ def public_config():
         return None
     s = project_settings()
     return {'url': settings.SUPABASE_AUTH_URL, 'key': settings.SUPABASE_PUBLISHABLE_KEY, 'google': bool((s.get('external') or {}).get('google')),
-            'signup': not s.get('disable_signup')}
+            'googleClientId': settings.GOOGLE_CLIENT_ID, 'signup': not s.get('disable_signup')}
 
 
 def person(token):

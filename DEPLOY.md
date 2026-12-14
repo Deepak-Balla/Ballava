@@ -74,11 +74,14 @@ People who already had a Ballava account sign in online with the **same email** 
 ## 5. "Continue with Google" (10 minutes)
 
 1. [console.cloud.google.com](https://console.cloud.google.com) > new project > **Google Auth Platform**. Fill in the app name and your email, audience **External**.
-2. **Clients > Create > Web application.** Authorized JavaScript origins: your site's address. Authorized redirect URI: `https://<project-ref>.supabase.co/auth/v1/callback` (Supabase shows it on its Google page).
+2. **Clients > Create > Web application.** Authorized JavaScript origins: your site's address. Authorized redirect URIs: your site's address with a `/` at the end (`https://ballava.com/`, and `https://www.ballava.com/` too if people use www; `https://<name>.onrender.com/` until you have a domain).
 3. Supabase > Authentication > **Sign In / Providers > Google**: switch on, paste the client ID and secret.
-4. In Google, **Publish app**, so anyone can use it. (It may ask for a link to a privacy page.)
+4. Render > **Environment**: set `GOOGLE_CLIENT_ID` to the same client ID. Then Google's "Choose an account" says *to continue to ballava.com*. Without it, Ballava reaches Google through Supabase, which needs the redirect URI `https://<project-ref>.supabase.co/auth/v1/callback` too (Supabase shows it on its Google page), and Google then names your Supabase address instead.
+5. In Google, **Publish app**, so anyone can use it. (It may ask for a link to a privacy page.)
 
 The button appears on the sign-in screen by itself within 5 minutes.
+
+**Your name and logo on Google's screen (optional).** Google Auth Platform > **Branding**: add the logo and links to your home and privacy pages, and under *Authorized domains* keep only your own domain (remove any `supabase.co` redirect URI and domain left from before). Then **Verify branding**. It takes Google a few days. Afterwards the screen says *to continue to Ballava*, with your logo.
 
 ## 6. Keep it awake
 
@@ -132,7 +135,8 @@ To try it all on your own computer first: `OTP_DEV_MODE=1` in `.env` (with `DJAN
 | The email has a link but no code | Supabase is using its own sender, which sends its standard email. Set up your own sender (step 4), then paste the two templates (step 1.5) again. The link works meanwhile |
 | The link in the email opens `localhost` or "page not found" | Supabase > Authentication > URL Configuration: Site URL and redirect URL as in step 2.5 (or 4.6 with your domain) |
 | No weather in the app | Render > your service > **Logs**: search "Weather for", which says why |
-| Google says `redirect_uri_mismatch` | The redirect URI in step 5 must match Supabase's exactly |
+| Google says `redirect_uri_mismatch` | Step 5's redirect URIs must match exactly: your address with `/` at the end (with `GOOGLE_CLIENT_ID`), or Supabase's (without). `www.` counts as a different address |
+| Back from Google, an error about the ID token or its audience | `GOOGLE_CLIENT_ID` in Render must be the same client ID as in Supabase's Google page |
 | After Google you land on the wrong address | Supabase > URL Configuration: add your address with `/**` at the end |
 | "An account with this email already exists" | Supabase > Email provider: switch *Confirm email* on |
 | A code on WhatsApp never arrives | The number may not be on WhatsApp: tap **Send by SMS instead**. Otherwise check the template is **Active**, and Render > **Logs** for "WhatsApp code failed" (Meta's reason follows) |

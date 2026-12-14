@@ -1,12 +1,13 @@
 """Real-browser test of signing in with Supabase (a stand-in for it: see fake_supabase.py).   Run: pytest -m e2e"""
 import re
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from playwright.sync_api import expect
 
 from kitchen import supabase
 from .e2e_helpers import browser, device, errors, more, no_sideways_scroll, site, snap  # noqa: F401
-from .fake_supabase import CODE, PUBLISHABLE, SECRET, FakeSupabase
+from .fake_supabase import CODE, GOOGLE_CLIENT, PUBLISHABLE, SECRET, FakeSupabase
 
 pytestmark = pytest.mark.e2e
 PASSWORD = 'kadai-masala-42'
@@ -180,6 +181,47 @@ def test_continue_with_google(device, site, auth):
     p.get_by_role('button', name='Continue with Google').click()
     home(p)
     p.context.close()
+
+
+def test_continue_with_google_comes_straight_back_here(device, site, auth):
+    """With GOOGLE_CLIENT_ID the browser goes to Google itself, and Google sends it straight back here: Google's account chooser
+    names this site, not the Supabase project. Supabase then checks Google's ID token against the nonce this browser holds."""
+    from django.conf import settings
+    asked = []
+
+    def google(route):  # the person picks their Google account, and Google sends the browser back with an ID token
+        q = {k: v[0] for k, v in parse_qs(urlsplit(route.request.url).query).items()}
+        asked.append(q)
+        token = auth.google_id_token(q['client_id'], q['nonce'], 'kiran.google@example.com', name='Kiran Google')
+        route.fulfill(status=302, headers={'Location': f"{q['redirect_uri']}#id_token={token}&authuser=0&prompt=consent"})
+
+    settings.GOOGLE_CLIENT_ID = GOOGLE_CLIENT
+    through_supabase = auth.calls.count(('GET', '/authorize'))
+    try:
+        p = device()
+        p.route('https://accounts.google.com/**', google)
+        p.goto(site)
+        p.get_by_role('button', name='Continue with Google').click()
+        p.get_by_role('heading', name='Welcome to Ballava!').wait_for()
+        assert (asked[0]['redirect_uri'], asked[0]['client_id'], asked[0]['response_type']) == (site, GOOGLE_CLIENT, 'id_token')
+        assert re.fullmatch('[0-9a-f]{64}', asked[0]['nonce']), 'only the hash of the nonce goes to Google'
+        assert auth.calls.count(('GET', '/authorize')) == through_supabase, 'Supabase is not on the way to Google'
+        assert 'id_token' not in p.url, 'the token is taken out of the address bar'
+        assert p.get_by_label('Your name').input_value() == 'Kiran Google'
+        p.get_by_role('checkbox').check()
+        p.get_by_role('button', name='Agree and continue').click()
+        home(p)
+        p.context.close()
+        # Google's token is no use in a browser that didn't ask for it (someone sent you their link).
+        stolen = auth.google_id_token(GOOGLE_CLIENT, 'a' * 64, 'kiran.google@example.com')
+        tries = auth.calls.count(('POST', '/token'))
+        p = device()
+        p.goto(f'{site}#id_token={stolen}')
+        p.get_by_role('alert').get_by_text('Please sign in again from this browser.').wait_for()
+        assert 'id_token' not in p.url and auth.calls.count(('POST', '/token')) == tries, 'not even tried at Supabase'
+        p.context.close()
+    finally:
+        settings.GOOGLE_CLIENT_ID = ''
 
 
 def test_links_from_emails_and_stolen_codes(device, site, auth):

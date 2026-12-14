@@ -19,7 +19,7 @@ from kitchen import retention, supabase
 from kitchen.models import FamilyData, Festival, Household, Profile
 from kitchen.security import client_ip
 from .conftest import Api
-from .fake_supabase import PUBLISHABLE, SECRET, FakeSupabase
+from .fake_supabase import GOOGLE_CLIENT, PUBLISHABLE, SECRET, FakeSupabase
 
 pytestmark = pytest.mark.django_db
 ROOT = Path(__file__).resolve().parents[2]
@@ -141,10 +141,12 @@ def test_our_own_passwords_are_off_when_supabase_is_on(auth):
     assert Client().get('/admin/login/')['Location'] == '/#/login/admin', "admins still sign in, on the sign-in page's Admin tab"
 
 
-def test_the_sign_in_screen_gets_only_public_settings(auth):
+def test_the_sign_in_screen_gets_only_public_settings(auth, settings):
     got = Api().get_json('auth/config')[1]['supabase']
-    assert got == {'url': auth.url, 'key': PUBLISHABLE, 'google': True, 'signup': True}
+    assert got == {'url': auth.url, 'key': PUBLISHABLE, 'google': True, 'googleClientId': '', 'signup': True}
     assert SECRET not in json.dumps(got)
+    settings.GOOGLE_CLIENT_ID = GOOGLE_CLIENT  # then the browser goes to Google itself
+    assert Api().get_json('auth/config')[1]['supabase']['googleClientId'] == GOOGLE_CLIENT
     auth.google = False
     assert Api().get_json('auth/config')[1]['supabase']['google'] is True, 'remembered for a few minutes'
     supabase._settings.update(at=0.0, data=None)
@@ -218,6 +220,16 @@ def test_a_secret_key_in_the_public_place_stops_the_server(settings, key):
         supabase.check_keys()
     for fine in ('', 'sb_publishable_abc', 'eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.sig', 'a.b.c'):
         settings.SUPABASE_PUBLISHABLE_KEY = fine
+        supabase.check_keys()
+
+
+@pytest.mark.parametrize('client_id', ['GOCSPX-abcdefghijklmnopqrstuvwx', 'abcd.supabase.co', '1234-test'])
+def test_only_a_google_client_id_goes_to_browsers(settings, client_id):
+    settings.GOOGLE_CLIENT_ID = client_id  # a client secret, or something else pasted in the wrong place
+    with pytest.raises(ImproperlyConfigured):
+        supabase.check_keys()
+    for fine in ('', GOOGLE_CLIENT):
+        settings.GOOGLE_CLIENT_ID = fine
         supabase.check_keys()
 
 

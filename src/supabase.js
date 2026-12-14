@@ -64,12 +64,26 @@ export const setPassword = (config, token, password) => call(config, '/user', { 
 // Our own session has started, so this sign-in at Supabase isn't needed any more.
 export const finish = (config, token) => call(config, '/logout?scope=local', null, { token }).catch(() => {});
 
-// ---- Google (the browser goes to Google and comes back with a one-time code; only this browser holds the key to use it)
+// ---- Google
+// With Google's client ID (config.googleClientId): the browser goes to Google itself and comes straight back here with
+// Google's signed ID token, which Supabase then checks. Google's account chooser names this site, not the Supabase project.
+// The token is bound to this browser: Google signs in the hash of a random nonce, and only this browser holds the nonce.
+// Without it: through Supabase, coming back with a one-time code that only this browser holds the key to use.
+const GOOGLE = 'https://accounts.google.com/o/oauth2/v2/auth';
+const NONCE = 'ballava.nonce';
 const VERIFIER = 'ballava.pkce';
 const base64 = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const sha256 = text => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then(b => new Uint8Array(b));
 export async function startGoogle(config) {
+  if (config.googleClientId) {
+    const nonce = base64(crypto.getRandomValues(new Uint8Array(32)));
+    const hashed = Array.from(await sha256(nonce), b => b.toString(16).padStart(2, '0')).join(''); // Supabase compares hex
+    localStorage.setItem(NONCE, nonce);
+    location.href = `${GOOGLE}?${new URLSearchParams({ client_id: config.googleClientId, redirect_uri: back(), response_type: 'id_token', scope: 'openid email profile', nonce: hashed })}`;
+    return;
+  }
   const verifier = base64(crypto.getRandomValues(new Uint8Array(48)));
-  const challenge = base64(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+  const challenge = base64(await sha256(verifier));
   localStorage.setItem(VERIFIER, verifier);
   location.href = `${config.url}/authorize?${new URLSearchParams({ provider: 'google', redirect_to: back(), code_challenge: challenge, code_challenge_method: 's256' })}`;
 }
@@ -79,6 +93,12 @@ async function finishGoogle(config, code) {
   if (!verifier) throw new Error('Please sign in again from this browser.');
   return (await call(config, '/token?grant_type=pkce', { auth_code: code, code_verifier: verifier })).access_token;
 }
+async function finishGoogleIdToken(config, idToken) {
+  const nonce = localStorage.getItem(NONCE);
+  localStorage.removeItem(NONCE);
+  if (!nonce) throw new Error('Please sign in again from this browser.');
+  return (await call(config, '/token?grant_type=id_token', { provider: 'google', id_token: idToken, nonce })).access_token;
+}
 
 // ---- Coming back from Google, or from a link in an email
 let returned = null;
@@ -86,7 +106,8 @@ let returned = null;
 export function captureReturn() {
   const query = new URLSearchParams(location.search);
   const hash = new URLSearchParams(location.hash.replace(/^#\/?/, ''));
-  if (hash.get('access_token')) returned = { token: hash.get('access_token'), type: hash.get('type') || '' };
+  if (hash.get('id_token')) returned = { idToken: hash.get('id_token') }; // straight back from Google
+  else if (hash.get('access_token')) returned = { token: hash.get('access_token'), type: hash.get('type') || '' };
   else if (query.get('code')) returned = { code: query.get('code') };
   else if (query.get('error') || hash.get('error')) {
     const from = query.get('error') ? query : hash;
@@ -101,5 +122,6 @@ export async function takeReturned(config) {
   returned = null;
   if (!r) return null;
   if (r.error) throw new Error(r.error);
+  if (r.idToken) return { token: await finishGoogleIdToken(config, r.idToken), type: 'google' };
   return r.token ? r : { token: await finishGoogle(config, r.code), type: 'google' };
 }

@@ -134,6 +134,9 @@ SUPABASE_URL = '' if TESTING else os.environ.get('SUPABASE_URL', '').strip().rst
 SUPABASE_PUBLISHABLE_KEY = '' if TESTING else (os.environ.get('SUPABASE_PUBLISHABLE_KEY') or os.environ.get('SUPABASE_ANON_KEY') or '').strip()
 SUPABASE_SECRET_KEY = '' if TESTING else os.environ.get('SUPABASE_SECRET_KEY', '').strip()  # never leaves the server
 SUPABASE_AUTH_URL = os.environ.get('SUPABASE_AUTH_URL', '').strip().rstrip('/') or (SUPABASE_URL + '/auth/v1' if SUPABASE_URL else '')
+# The Google sign-in client's ID (public). With it, the browser goes to Google itself and comes back here, so Google's
+# account chooser names this site rather than the Supabase project. Empty: Google is reached through Supabase.
+GOOGLE_CLIENT_ID = '' if TESTING else os.environ.get('GOOGLE_CLIENT_ID', '').strip()
 
 X_FRAME_OPTIONS = 'DENY'
 SECURE_REFERRER_POLICY = 'same-origin'
