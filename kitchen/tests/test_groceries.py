@@ -2,7 +2,7 @@
 import pytest
 
 from kitchen import groceries
-from kitchen.groceries import amounts, buy, stock, tracked, use_up
+from kitchen.groceries import amounts, buy, gone_off, stock, tracked, use_up
 from kitchen.planner import add_days, day_key
 
 from .test_planner import MONDAY, NOW
@@ -117,6 +117,18 @@ def test_food_going_off_comes_with_a_dish_to_use_it_in(paneer_kitchen):
     out = use_up(paneer_kitchen, plan, THREE, now=NOW)
     assert out[0]['dish'] == {'id': 'palak_paneer', 'name': 'Palak Paneer'} and out[0]['planned'] == {'day': 'tomorrow', 'slot': 'dinner'}
     assert use_up([{'id': 'rice'}], {}, THREE, now=NOW) == []
+
+
+def test_food_that_has_gone_off_by_the_familys_calendar(paneer_kitchen):
+    # Monday 9 November, noon in India: the milk went off yesterday; paneer goes off tomorrow; the rest is fine or keeps.
+    assert gone_off(paneer_kitchen, now=NOW) == [{'id': 'milk', 'name': 'Milk', 'day': '2026-11-08'}]
+    midnight = NOW - 12 * 3600 * 1000
+    assert [g['id'] for g in gone_off([{'id': 'curd', 'expiresAt': midnight - 1}, {'id': 'ghee', 'expiresAt': midnight}], now=NOW)] == ['curd'], \
+        'what goes off today has not gone off yet'
+    # Most recently gone first; the family's own items by a tidy name; a damaged date is left out, not a crash.
+    kitchen = [{'id': 'curd', 'expiresAt': NOW - 3 * DAY}, {'id': 'amma_pickle', 'expiresAt': NOW - DAY}, {'id': 'rice', 'expiresAt': 'soon'},
+               {'id': 'ghee'}]
+    assert [(g['name'], g['day']) for g in gone_off(kitchen, now=NOW)] == [('Amma pickle', '2026-11-08'), ('Curd', '2026-11-06')]
 
 
 @pytest.mark.django_db

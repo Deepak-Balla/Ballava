@@ -394,7 +394,7 @@ def push_subscribe(request, body):
     if body.get('quiet') is True:  # the app keeping the language and time zone up to date, not someone turning alerts on
         return {'ok': True, 'sent': False}
     sent = push.send({'endpoint': url, 'p256dh': p256dh, 'auth': auth},
-                     {'title': i18n.t('🔔 Phone alerts are on'), 'body': i18n.t("Ballava will tell you when food is about to go off, staples run low, or a special day is coming."),
+                     {'title': i18n.t('🔔 Phone alerts are on'), 'body': i18n.t("Ballava will tell you when food is about to go off or has gone off, staples run low, or a special day is coming."),
                       'url': reminders.URL, 'tag': 'ballava-hello'})
     return {'ok': True, 'sent': sent is True}
 

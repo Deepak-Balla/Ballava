@@ -145,21 +145,26 @@ def _post(url, data, headers, timeout=10):
 GONE = 'gone'
 
 
+def payload(message):
+    """The bytes sent for a message, before encryption. They must fit in MAX_PAYLOAD."""
+    return json.dumps(message, ensure_ascii=False, separators=(',', ':')).encode()
+
+
 def send(subscription, message, ttl=12 * 3600, topic=None):
     """Send {title, body, url, tag} to one subscription ({endpoint, p256dh, auth}). True when the push service took it,
     GONE when the browser has unsubscribed (forget it), False otherwise."""
     endpoint = subscription['endpoint']
     if not settings.VAPID_PRIVATE_KEY or not allowed(endpoint):
         return False
-    payload = json.dumps(message, ensure_ascii=False, separators=(',', ':')).encode()
-    if len(payload) > MAX_PAYLOAD:
+    data = payload(message)
+    if len(data) > MAX_PAYLOAD:
         raise ValueError('Push message too long')
     headers = {'TTL': str(ttl), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', 'Urgency': 'normal',
                'Authorization': vapid_header(endpoint)}
     if topic:
         headers['Topic'] = topic[:32]
     try:
-        status = _post(endpoint, encrypt(payload, subscription['p256dh'], subscription['auth']), headers)
+        status = _post(endpoint, encrypt(data, subscription['p256dh'], subscription['auth']), headers)
     except (OSError, ValueError) as err:
         log.warning('Push failed: %s', err)
         return False

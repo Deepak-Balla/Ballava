@@ -3,6 +3,7 @@ their time, and only when there's something worth saying:
 
 - special days: a birthday, anniversary, puja or exam days a week before, and on the day;
 - food that goes off today or tomorrow, with a dish to use it in ("Paneer goes off tomorrow. How about Palak Paneer?");
+- food that has gone off and is still in the kitchen ("Curd has gone off. Check it, and take it out of My kitchen.");
 - staples running low (each said at most once a week);
 - rain or a hot day in the family's city (Settings -> Season and weather), with a dish for it;
 - on Sundays, the week at the table in one line (kitchen/report.py).
@@ -26,6 +27,9 @@ from .models import FamilyData, PushSubscription
 log = logging.getLogger('kitchen')
 URL = './#/dashboard'
 LOW_AGAIN_DAYS = 7
+SOON_WITH_DISH, SOON_MAX = 2, 6  # food going off today or tomorrow: the first two with a dish to use it in, the rest named
+GONE_MAX = 4  # food that has gone off, named per alert (any more come the next day)
+REMEMBER_DAYS = 30  # how long what was said is remembered
 ICON = {'birthday': '🎂', 'anniversary': '💍', 'puja': '🙏', 'exam': '📚'}
 
 
@@ -82,31 +86,49 @@ def compose(data, now_ms, tz, told=None):
     from .api import context
     told = dict(told or {})
     today = planner.day_key(now_ms, tz)
+    remembered = planner.add_days(today, -REMEMBER_DAYS)  # what was said before this is forgotten
     prefs = data.get('prefs') if isinstance(data.get('prefs'), dict) else {}
     body = {key: data.get(key) for key in ('pantry', 'members', 'history', 'aiRecipes', 'savedDishes', 'pins')}
     ctx = context({**body, 'tz': tz, 'fastDays': prefs.get('fastDays'), 'notKept': prefs.get('notKept')})
     plan = data.get('plan') if isinstance(data.get('plan'), dict) else {}
-    lines = _special_lines(data, today)
-    for item in groceries.use_up(ctx['pantry'], plan, ctx['members'], ctx['extra'], ctx['extra_recipes'], ctx['hidden'], ctx['ratings'],
-                                 now=now_ms, tz=tz, within=1, limit=2):
-        lines.append(_use_up_line(item))
+    lines = [(line, {}) for line in _special_lines(data, today)]  # (what to say, what to remember once it's said)
+    soon = groceries.use_up(ctx['pantry'], plan, ctx['members'], ctx['extra'], ctx['extra_recipes'], ctx['hidden'], ctx['ratings'],
+                            now=now_ms, tz=tz, within=1, limit=SOON_MAX)
+    lines.extend((_use_up_line(item), {}) for item in soon[:SOON_WITH_DISH])
+    if more := soon[SOON_WITH_DISH:]:
+        lines.append((i18n.t('⏳ Also going off today or tomorrow: {items}.', items=', '.join(x['name'] for x in more)), {}))
+    # Food that has gone off: said once, and again a month later (when `told` forgets it) if it's still in the kitchen.
+    gone = [g for g in groceries.gone_off(ctx['pantry'], now=now_ms, tz=tz)
+            if str(told.get(f"gone:{g['id']}:{g['day']}") or '') < remembered][:GONE_MAX]
+    if gone:
+        names = ', '.join(g['name'] for g in gone)
+        lines.append((i18n.t('⚠️ {item} has gone off. Check it, and take it out of My kitchen.', item=names) if len(gone) == 1
+                      else i18n.t('⚠️ Gone off: {items}. Check them, and take them out of My kitchen.', items=names),
+                      {f"gone:{g['id']}:{g['day']}": today for g in gone}))
     shopping = [s for s in data.get('shopping') or [] if isinstance(s, (str, dict))]
     low = groceries.stock(ctx['pantry'], ctx['log'], plan, ctx['members'], ctx['extra'], now=now_ms, tz=tz, shopping=shopping)['low']
     recent = planner.add_days(today, -LOW_AGAIN_DAYS)
     fresh_low = [r for r in low if str(told.get('low:' + r['id']) or '') <= recent][:3]
     if fresh_low:
-        lines.append(i18n.t('📉 Running low: {items}. Add them to your shopping list?', items=', '.join(r['name'] for r in fresh_low)))
-        told.update({'low:' + r['id']: today for r in fresh_low})
+        lines.append((i18n.t('📉 Running low: {items}. Add them to your shopping list?', items=', '.join(r['name'] for r in fresh_low)),
+                      {'low:' + r['id']: today for r in fresh_low}))
     if prefs.get('seasonal') is not False and isinstance(prefs.get('city'), str) and prefs['city']:
-        lines.extend(_weather_lines(ctx, prefs['city'], today, tz))
+        lines.extend((line, {}) for line in _weather_lines(ctx, prefs['city'], today, tz))
     if planner.weekday_of(today) == 0 and (week := report.weekly(ctx, plan, now=now_ms, ideas=False)):
-        lines.append(i18n.t('🥗 This week: leafy greens on {greens} of 7 days, protein on {protein}. Open Ballava for the full report.',
-                            greens=week['days']['greens'], protein=week['days']['protein']))
-    told = {k: v for k, v in told.items() if isinstance(v, str) and v >= planner.add_days(today, -30)}
-    if not lines:
-        return None, told
+        lines.append((i18n.t('🥗 This week: leafy greens on {greens} of 7 days, protein on {protein}. Open Ballava for the full report.',
+                             greens=week['days']['greens'], protein=week['days']['protein']), {}))
+    # A push message holds about 3 KB (less in Hindi, Telugu or Tamil letters): the last lines wait for another day.
+    while lines and len(push.payload(_message([line for line, _ in lines]))) > push.MAX_PAYLOAD:
+        lines.pop()
+    message = _message([line for line, _ in lines]) if lines else None
+    for _, said in lines:
+        told.update(said)
+    return message, {k: v for k, v in told.items() if isinstance(v, str) and v >= remembered}
+
+
+def _message(lines):
     title, rest = ('Ballava', lines) if len(lines) == 1 else (lines[0], lines[1:])
-    return {'title': title, 'body': '\n'.join(rest), 'url': URL, 'tag': 'ballava-daily'}, told
+    return {'title': title, 'body': '\n'.join(rest), 'url': URL, 'tag': 'ballava-daily'}
 
 
 def _weather_lines(ctx, city, today, tz):

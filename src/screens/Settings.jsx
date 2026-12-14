@@ -60,7 +60,7 @@ function PhoneAlerts({ auth, lang, notify }) {
   return (
     <section className="card">
       <h3>{t("🔔 Phone alerts")}</h3>
-      <p className="muted small">{t("One short message a day, from about {hour}:00: food that's about to go off (with a dish to use it in), staples running low, and birthdays and special days a week ahead.", { hour: server.hour })}</p>
+      <p className="muted small">{t("One short message a day, from about {hour}:00: food that's about to go off (with a dish to use it in) or has gone off, staples running low, and birthdays and special days a week ahead.", { hour: server.hour })}</p>
       {!auth.user ? <p className="small">{t("Sign in to get alerts on your phone.")}</p>
         : state === 'homescreen' ? <p className="small">{t("On an iPhone, first add Ballava to your Home Screen (Share, then Add to Home Screen), and open it from there.")}</p>
           : state === 'unsupported' ? <p className="small">{t("This browser can't show alerts. Try Chrome.")}</p>

@@ -4,6 +4,7 @@
   can actually buy ("500 g", "1 kg", "2 bunches", "6 pcs"), with the dishes that need it.
 - use_up(): food that goes off today or tomorrow, each with a dish that uses it (one already planned, or the best the
   kitchen can make), for the Dashboard and the phone alert ("Paneer goes off tomorrow: Palak Paneer tonight?").
+- gone_off(): food still in the kitchen whose last day has passed, for the phone alert ("Curd has gone off").
 - stock(): for kitchen staples that keep (atta, rice, dals, spices, sugar, ghee...), about how much is left, worked out from
   what was bought (the list's amount, or a usual pack), the meals cooked since (the food diary, or else the plan), and what
   the plan needs next. Anything that won't last the week is "running low".
@@ -275,6 +276,13 @@ def _total(dishes, day, members, extra):
 
 
 # ---------------------------------------------------- use it before it goes off
+def _name(id_):
+    """An item's name in this request's language. The family's own items (not in Ballava's list) by their id, tidied as
+    the screens do it: 'ragi_malt' -> 'Ragi malt'."""
+    plain = id_.replace('_', ' ')
+    return i18n.ingredient(id_, (BY_ID.get(id_) or {}).get('name') or plain[:1].upper() + plain[1:])
+
+
 def _uses_item(recipe, id_):
     return any(isinstance(it, dict) and not it.get('optional') and id_ in (it.get('options') or ()) for it in recipe.get('ingredients') or ())
 
@@ -308,6 +316,17 @@ def use_up(pantry=(), plan=None, members=(), extra=None, extra_recipes=(), hidde
                 pool = ideas['ready'] + [x for x in ideas['almost'] if len(x['majorMissing']) <= 1]
             hit = next((x for x in pool if id_ in x['usesSoon']), None)
             dish = hit['recipe'] if hit else None
-        out.append({'id': id_, 'name': i18n.ingredient(id_, (BY_ID.get(id_) or {}).get('name', id_)), 'days': until[id_],
+        out.append({'id': id_, 'name': _name(id_), 'days': until[id_],
                     'dish': {'id': dish['id'], 'name': i18n.dish(dish['id'], dish['name'])} if dish else None, 'planned': planned})
     return out
+
+
+def gone_off(pantry=(), now=None, tz=INDIA):
+    """Food still in the kitchen whose last day has passed, by the family's calendar, most recently gone first:
+    [{id, name, day}], `day` being the day it went off."""
+    today = day_key(now if now is not None else now_ms(), tz)
+    gone = {}
+    for p in pantry:
+        if _ms(p.get('expiresAt')) and (day := day_key(p['expiresAt'], tz)) < today:
+            gone.setdefault(p['id'], day)
+    return [{'id': id_, 'name': _name(id_), 'day': day} for id_, day in sorted(gone.items(), key=lambda x: x[1], reverse=True)]

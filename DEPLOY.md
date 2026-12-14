@@ -89,7 +89,7 @@ A free Render app sleeps after 15 minutes without visitors, and takes up to a mi
 
 ## 7. Phone alerts (optional, 5 minutes)
 
-A short daily message on the family's phones: food about to go off, staples running low, special days. On your computer, run `.venv\Scripts\python manage.py vapid_keys`. In Render, **Environment**, add `VAPID_PRIVATE_KEY` with the value it printed, and `VAPID_SUBJECT` as `mailto:` and your email (push services use it if something's wrong). Save; Render restarts the app. Then in the app: **Settings → 🔔 Phone alerts**. Keep the key: a new one means everyone turns alerts on again. More in the README, "Phone alerts".
+A short daily message on the family's phones: food about to go off or gone off, staples running low, special days. On your computer, run `.venv\Scripts\python manage.py vapid_keys`. In Render, **Environment**, add `VAPID_PRIVATE_KEY` with the value it printed, and `VAPID_SUBJECT` as `mailto:` and your email (push services use it if something's wrong). Save; Render restarts the app. Then in the app: **Settings → 🔔 Phone alerts**. Keep the key: a new one means everyone turns alerts on again. More in the README, "Phone alerts".
 
 ## 8. Weather picks (nothing to do)
 

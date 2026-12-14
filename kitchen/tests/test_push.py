@@ -185,6 +185,55 @@ def test_alerts_come_in_the_familys_language_and_stop_when_the_phone_unsubscribe
     assert reminders.send_due(now=at(10, day=6))['gone'] == 1 and not PushSubscription.objects.exists()
 
 
+def test_food_that_has_gone_off_is_said_once_and_every_item_going_off_is_named(make_user, outbox):
+    user, phone = make_user(), Phone()
+    ms = int(at(10).timestamp() * 1000)
+    family(user, members=[{'name': 'Amma'}],
+           pantry=[{'id': 'curd', 'expiresAt': ms - 2 * DAY},  # went off on 3 December
+                   {'id': 'amma_pickle', 'expiresAt': ms - DAY},  # the family's own item, went off yesterday
+                   {'id': 'rice'}]  # keeps
+           + [{'id': i, 'expiresAt': ms + 3600 * 1000} for i in ('paneer', 'milk', 'spinach', 'tomato')])  # go off today
+    subscribe(user, phone)
+    assert reminders.send_due(now=at(10))['sent'] == 1
+    msg = json.loads(phone.read(outbox[0]['data']))
+    lines = [msg['title'], *msg['body'].split('\n')]
+    assert sum(line.startswith('⏳') and ' goes off today.' in line for line in lines) == 2, lines  # the first two, with a dish
+    assert '⏳ Also going off today or tomorrow: Spinach, Tomato.' in lines, lines  # and the rest by name
+    assert '⚠️ Gone off: Amma pickle, Curd. Check them, and take them out of My kitchen.' in lines, lines
+    # Next day: what went off yesterday is said, and what was said already isn't (still in the kitchen, still on the Dashboard).
+    assert reminders.send_due(now=at(10, day=6))['sent'] == 1
+    msg = json.loads(phone.read(outbox[1]['data']))
+    lines = [msg['title'], *msg['body'].split('\n')]
+    assert '⚠️ Gone off: Paneer, Milk, Spinach, Tomato. Check them, and take them out of My kitchen.' in lines, lines
+    assert 'Curd' not in msg['title'] + msg['body'] and 'pickle' not in msg['title'] + msg['body']
+    # A month on, anything still in the kitchen is said once more.
+    assert reminders.send_due(now=datetime(2027, 1, 5, 10, tzinfo=IST))['sent'] == 1
+    msg = json.loads(phone.read(outbox[2]['data']))
+    assert 'Amma pickle, Curd' in msg['body'] and 'Paneer' not in msg['body']
+
+
+def test_one_item_gone_off_is_said_plainly_in_the_familys_language(make_user, outbox):
+    user, phone = make_user(), Phone()
+    family(user, pantry=[{'id': 'curd', 'expiresAt': int(at(10).timestamp() * 1000) - DAY}], members=[{'name': 'Amma'}])
+    subscribe(user, phone)
+    reminders.send_due(now=at(10))
+    assert json.loads(phone.read(outbox[0]['data']))['body'] == '⚠️ Curd has gone off. Check it, and take it out of My kitchen.'
+    PushSubscription.objects.update(lang='te', last_sent_on=None, told={})
+    reminders.send_due(now=at(11))
+    assert json.loads(phone.read(outbox[1]['data']))['body'] == '⚠️ పెరుగు పాడైపోయింది. ఒకసారి చూసి, నా వంటగది నుంచి తీసేయండి.'
+
+
+def test_a_long_alert_keeps_what_fits_and_says_the_rest_another_day(monkeypatch):
+    ms = int(at(10).timestamp() * 1000)
+    data = {'members': [{'name': 'Amma'}], 'pantry': [{'id': 'paneer', 'expiresAt': ms + 3600 * 1000}, {'id': 'curd', 'expiresAt': ms - DAY}]}
+    full, told = reminders.compose(data, ms, -330)
+    lines = [full['title'], *full['body'].split('\n')]
+    assert len(lines) == 2 and told == {'gone:curd:2026-12-04': '2026-12-05'}
+    monkeypatch.setattr(push, 'MAX_PAYLOAD', len(push.payload(reminders._message(lines[:1]))))  # room for the first line only
+    short, told = reminders.compose(data, ms, -330)
+    assert short == reminders._message(lines[:1]) and told == {}, "what wasn't said isn't remembered as said"
+
+
 def test_nothing_to_say_means_no_alert(make_user, outbox):
     user, phone = make_user(), Phone()
     family(user, pantry=[{'id': 'rice'}], members=[{'name': 'Amma'}])
