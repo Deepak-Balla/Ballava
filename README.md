@@ -10,12 +10,13 @@ Ballava is a web app that runs in any browser and installs on a phone like a nor
 - **Sunday specials and special days**: biryani, puri bhaji, paneer and other special dishes for Sunday breakfast and lunch; add a date of birth, an anniversary, a puja at home or exam days in Family, and Ballava reminds you a week before and plans the day to suit (special dishes and a sweet, a puja without onion or garlic, lighter food in exam week)
 - **how much to buy**: the shopping list says how much of each item the week's plan needs for your family ("Toor dal · about 500 g"), and Ballava notices when atta, rice, dal or other staples are **running low** from what you bought and what you've cooked since
 - **order the shopping list from Blinkit, Zepto or BigBasket**: each item opens in the app, already searched, so you add it to the cart without typing (or share the list on WhatsApp, with amounts)
-- **phone alerts**: one short message a day: "Paneer goes off tomorrow. How about Palak Paneer?", staples running low, special days a week ahead, rain or a hot day in your city, and on Sundays the week in one line
+- **phone alerts**: one short message a day: "Paneer goes off tomorrow. How about Palak Paneer?", staples running low, special days a week ahead, rain or a hot day in your city, and on Sundays the week in one line, with buttons to **remove** gone-off food or **add** a low staple to the list without opening the app
+- **grocery spending**: what the family spends on food each month, by kind, against a budget; **scan a bill** or an order screenshot (needs AI) and every item goes into your kitchen and the total into spending
 - **seasonal and weather picks**: sarson ka saag and gajar halwa in winter, aam panna, buttermilk and curd rice in the heat, and pakodas with chai when it rains in your city; the plan, swaps and the Dashboard follow the season
 - **weekly family report**: the last 7 days at the table in a few lines (leafy greens, protein, sweets, fried food and dishes that came round too often) with a tip for next week, ready to share on the family's WhatsApp group
 - **the cook's menu, read aloud**: today's or tomorrow's menu in the cook's language (Hindi, Telugu, Tamil or English), on WhatsApp with a **🔊 tap-to-listen** link that reads it out on the cook's phone, or read out in the kitchen
 - remembers what's in your kitchen and warns you before things spoil. Anything you type or photograph is kept, even items Ballava doesn't know yet (they're marked "your own"; recipes don't count them until an admin adds them)
-- suggests dishes from what you already have (131 everyday recipes, mostly Indian)
+- suggests dishes from what you already have (142 everyday recipes from every part of India)
 - understands family needs: veg, Jain, no onion or garlic, diabetic, fasting, allergies, spice level, age and health goals
 - **one meal, many plates**: tells you how to adjust one dish for each family member
 - **food diary and dashboard**: logs what you made and spots what's missing, like greens or protein; ate out (a party, a restaurant)? Tap **🍽 Ate out?** in the calorie meter and add what you had in its small window, for breakfast, lunch, dinner or a snack, and the calories still add up
@@ -115,7 +116,8 @@ Then open **http://localhost:8000** (the app) or **http://localhost:8000/admin**
 
 What the admin portal does:
 - **Dashboard:** numbers at a glance, quick actions, recipes waiting for review, recent changes, and AI use for the last 7 days. The bar under the header jumps to every section.
-- **Recipe book:** *every* recipe in one list, including the 131 built-in ones that live in the code, with search, filters (meal, diet, built-in or added, live, hidden or draft) and calories per serving. Click a dish to see everything about it: ingredients with grams and calories for each line, steps, allergens, Jain and onion/garlic checks. From there, **Edit** (for a built-in dish this starts your own copy), **Hide from users**, or **Open in the app**.
+- **📊 Usage** (on the Dashboard's quick actions): how Ballava is used, in numbers only. New accounts today, this week, this month and in all, with a bar for each of the last 8 weeks; people active today, this week and this month; how many families share their kitchen with more than one person; how many families use each part of the app (kitchen, plan, diary, shopping list, spending...); the app languages; phones with alerts on; the recipe-book dishes cooked most this month; and AI use. It never shows which family did what: every number is a count.
+- **Recipe book:** *every* recipe in one list, including the 142 built-in ones that live in the code, with search, filters (meal, diet, built-in or added, live, hidden or draft) and calories per serving. Click a dish to see everything about it: ingredients with grams and calories for each line, steps, allergens, Jain and onion/garlic checks. From there, **Edit** (for a built-in dish this starts your own copy), **Hide from users**, or **Open in the app**.
 - **Ingredients:** every ingredient with calories, protein, carbs, fat and fibre per 100 g, what a cup or piece weighs, and how many recipes use it. When you add an ingredient, fill in its nutrition so recipes count its calories.
 - **New kitchen items added by the AI:** when the AI is on and a family types or photographs something that isn't in Ballava's ingredient list (say kohlrabi), the AI fills in its details (category, diet, allergens, other names, nutrition, how long it keeps, a few dishes made with it) and adds it to the list by itself, for every family. It's marked **Added by AI**: the Dashboard counts them, and **Ingredients** in the admin can filter them, so you can check the details and untick it. Something the AI isn't sure about stays the family's own item, as below. After adding, the family sees **🍳 Cook with it**: recipe-book dishes made with what they added, and for a new ingredient no recipe uses yet, the AI's dish ideas, each one tap from a full recipe.
 - **New kitchen items:** when a family adds something to their kitchen that isn't in Ballava's ingredient list and the AI didn't add it (the AI is off or unsure), it's still kept in their kitchen, and you're told: **🥕 Ingredients** on the section bar shows a red count, the Dashboard lists it under **Needs your attention**, and the Ingredients page shows it at the top, with how many families added it. Click **➕ Add to Ballava**: the form is filled in with a first guess and the id the families' items already have. Check it, add the nutrition, and save. Their items then become that ingredient by themselves, and recipes count it. Something added under another name works too, if you put the family's word in **Other names**. **🆕 New kitchen items** lists them all; mark ones you don't need **Not needed**. Only families signed in to an account are counted (a guest's kitchen stays on their phone).
@@ -210,7 +212,7 @@ AI can use either of two providers. You choose with one line in `.env`, and can 
 2. In `.env`, set `AI_PROVIDER=claude` (or `gemini`) and paste the key after the matching `..._API_KEY=`. Save.
 3. Restart the server (Docker: `docker compose up -d --force-recreate`). In the app, tap **🧑‍🍳 Chef** and ask for any recipe, or open **More → Recipe Studio**.
 
-To switch later, change `AI_PROVIDER` and restart. You can keep both keys in `.env`; only the chosen one is used. To pick a different model, set `ANTHROPIC_MODEL` or `GEMINI_MODEL`. With Claude, the default `claude-opus-5-5` gives the best answers; `claude-sonnet-5-5` costs about half, and `claude-haiku-5-5` is the cheapest. Quick jobs (hands-free answers, the camera check, fridge photos) ask Claude to think less, so they come back fast.
+To switch later, change `AI_PROVIDER` and restart. You can keep both keys in `.env`; only the chosen one is used. To pick a different model, set `ANTHROPIC_MODEL` or `GEMINI_MODEL`. With Claude, the default `claude-haiku-5-5` is fast and the cheapest; `claude-sonnet-5-5` and `claude-opus-5-5` (the best answers) cost more. Quick jobs (hands-free answers, the camera check, fridge photos) ask Claude to think less, so they come back fast.
 
 Good to know:
 - **Free tier and privacy:** on Gemini's free tier, Google may use what Ballava sends (kitchen items, and family diet needs like allergies or diabetes) to improve its products. Before real families use your online app, switch to `claude`, or to Gemini's paid tier.
@@ -260,6 +262,14 @@ You can type kitchen items in Hindi, Telugu or Tamil, like "टमाटर, प
 
 **Before you publish:** the translations were written by AI. Ask a native speaker of each language to read through them, especially the recipe steps and safety notes.
 
+**More languages: Kannada, Malayalam, Marathi, Bengali and Gujarati.** The app is ready for them; each needs its words file, written once by the AI with your AI key:
+1. `.venv\Scripts\python manage.py translate_app kn` (or `ml`, `mr`, `bn`, `gu`). It says how many texts there are (about 2,800: every word the app shows, every built-in recipe and every ingredient name) and how many AI requests that takes (about 50), and asks before it starts, since it uses your AI key.
+2. It works in batches of 60 and checks each answer: the `{placeholders}` and **bold** must stay, and the words must be in the language's own script. Anything that fails is asked again. Progress is saved after every batch (`kitchen/locales/kn.json.partial`), so if it stops, run it again and it carries on.
+3. When every text is done it writes `kitchen/locales/kn.json`. Run `npm run build` (or `node build.mjs`), then deploy: the language appears in **More → Language** by itself, with its own script, dates and hands-free voice.
+4. Ask someone who speaks it to read through the app before you tell people.
+
+Later, after adding words to the app: put them in `hi.json`, `te.json` and `ta.json` as before, then run `translate_app kn --missing` for each added language, which translates only the new words. `pytest kitchen/tests/test_i18n.py` checks that every language file has the same words.
+
 ## Dish photos
 
 Every recipe-book dish shows a **real photo**, so anyone can see what it looks like before they cook it. You see them on the dish cards, on each recipe's page, in Chef's answers and in the family vote.
@@ -279,11 +289,15 @@ Every recipe-book dish shows a **real photo**, so anyone can see what it looks l
 - **Privacy:** only the dish's name is sent to Wikimedia Commons and Openverse, never anything about the family. The privacy page says so. To switch it off, set `DISH_PHOTO_SEARCH=0` in `.env`.
 - **Limits:** one phone can look up 12 new dishes a minute; dishes already looked up don't count. If Wikimedia asks Ballava to slow down, it waits at least two minutes and uses Openverse meanwhile.
 
-## Privacy policy
+## Home page, terms of use and privacy policy
+
+- **/about** is Ballava's public home page: what it does, in a page anyone can open without signing in. Share it with friends, and give it to Google (Branding: *Application home page*) and the Play Store as the app's website. With `PLAY_STORE_URL` set, it has a **Get it on Google Play** button.
+- **/terms** is the terms of use: who can use Ballava, that its food, health and allergy advice is a helper and not medical advice, that AI answers can be wrong, and what isn't allowed. It names the AI in use, like the privacy policy.
+- Both are linked from the sign-in screen, **More** and **Account**, and every public page links to the others at the bottom.
 
 Ballava has a privacy page at **/privacy**. It is linked from the sign-in screen, the agree box, **More** and **Account**. It follows how your server is set up: which AI, which sign-in services and how long data is kept. In `.env`, set `SITE_OWNER` (you, or your company) and `PRIVACY_CONTACT` (an email for data requests). Without them, the page names no one and sends people to **More → Help & support** in the app.
 
-Have a lawyer read it before the app is used by people outside your family. India's DPDP Act applies to health details like diets and allergies.
+Have a lawyer read it, and the terms, before the app is used by people outside your family. India's DPDP Act applies to health details like diets and allergies.
 
 **Updating from an older version:** photo uploads need a new library (Pillow), and uploaded and found photos need two new tables.
 - **Without Docker:** run `.venv\Scripts\pip install -r requirements.txt`, then `.venv\Scripts\python manage.py migrate`.
@@ -344,7 +358,26 @@ Why not fill the cart in one go? None of these apps lets another app put things 
 
 - **Amounts on the shopping list:** each item says how much this week's plan needs, for the people in your family, in a size shops sell: "Toor dal · about 500 g · for Dal Tadka and Sambar", "Spinach · about 2 bunches", "Eggs · about 12 pcs". A lunchbox counts as one child's portion, a fasting meal as the people fasting. The amounts also go into the WhatsApp list ("- Toor dal (500 g)") and show on the Plan's groceries. Items you added by hand that no planned dish needs have no amount. The sums come from the recipes' own quantities (`kitchen/groceries.py`), so they say "about".
 - **Running low:** when you tick bought items, Ballava remembers how much you bought. For staples that keep (atta, rice, dals, besan, spices, sugar, ghee...), it counts what the meals since then used (your food diary, or the plan when a meal wasn't logged) and what the coming week's plan needs. Anything that won't last the week shows in a **📉 Running low** card on the Dashboard, with **+ List** (adds it with an amount: what you bought last time, or two weeks of the plan) and **Still have enough** (if Ballava is wrong, it counts from today). The Kitchen shows "about 400 g left" next to each staple. Items with no amount count as a usual pack (5 kg of atta or rice, 1 kg of a dal, 100 g of a spice). Perishables (milk, paneer, vegetables) have use-by days instead.
-- **Use these soon:** the Dashboard's ⏳ card now suggests a dish for each item about to go off: one already in today's or tomorrow's plan, or the best dish your kitchen can make with it ("Try Palak Paneer →").
+- **Use these soon:** the Dashboard's ⏳ card suggests a dish for each item about to go off: one already in today's or tomorrow's plan, or the best dish your kitchen can make with it ("Try Palak Paneer →").
+
+## Grocery spending
+
+**More → 💰 Grocery spending** shows what the family spent on food this month, and how that compares with last month.
+- **Adding to it:** scan a bill (below), type the amount when you tick off the shopping list (**Spent on these**, optional), or add an amount by hand with what it was for and its kind (groceries, vegetables & fruit, milk & dairy, meat & fish, other).
+- **What you see:** the month's total, a bar for each kind (**Where it went**), and every entry with where it came from; ‹ and › go to other months. Remove an entry with ✕.
+- **A monthly budget**, if you set one: a bar shows how much is used. The daily phone alert says once when the month reaches 90% of it, and once if it goes over ("💸 Groceries this month: ₹11,200 of your ₹12,000 budget.").
+- **Shared with the family**, like the shopping list: everyone in it sees the same totals and can add. Without an account it's kept on the phone.
+- Entries are deleted 6 months after their date, like diary meals. Nothing about spending goes to the AI.
+
+## Scan a grocery bill
+
+In **My kitchen** (and in **Grocery spending**), **🧾 Scan a bill** reads a shop bill or an order screenshot from Blinkit, Zepto, BigBasket or any other app, and adds everything at once.
+1. Take a photo of the bill, or pick a screenshot or saved photo.
+2. The AI reads the shop's name, the date, each item with its quantity and price, and the total. Ballava matches each item to its own ingredients (so "Amul Taaza 500ml" becomes Milk, 500 ml), and leaves out lines that aren't food (soap, bags, delivery fees), saying how many.
+3. You check the list: untick anything that shouldn't go in, and correct the total if it's wrong.
+4. **Add to kitchen and spending**: the items go into **My kitchen** with how much was bought (so "running low" counts from there), and the total goes into this month's spending.
+
+The photo is sent to the AI to read, then thrown away; the privacy policy says so. It needs the AI switched on. Items Ballava doesn't know become the family's own items, as when typed, and the admin portal hears about them.
 
 ## Phone alerts
 
@@ -354,6 +387,8 @@ Setting it up (once, for whoever runs Ballava):
 1. Make the key: `.venv\Scripts\python manage.py vapid_keys`, and put the `VAPID_PRIVATE_KEY=...` line it prints in `.env` (on Render: Environment). Keep it secret and keep it; a new key means everyone turns alerts on again.
 2. Set `VAPID_SUBJECT=mailto:you@your-domain.com` (how browser push services can reach you if something goes wrong). `REMINDER_HOUR` changes the 9 o'clock.
 3. That's it: the alerts go out when anyone opens the app after that hour, or when the uptime monitor from DEPLOY.md ("Keep it awake") checks `/api/health`. Without such a monitor, free hosting that sleeps when nobody visits needs a wake-up: set `CRON_SECRET` to a long random word, and have a free scheduler (cron-job.org, for example) open `https://your-site/api/cron/reminders` every 30 minutes with the header `X-Cron-Secret: <that word>`. Or run `python manage.py send_reminders` from any scheduler (`--now` sends today's alert straight away, for a test).
+
+**Buttons on the alert.** When the alert mentions food that has gone off, it has a **Remove from kitchen** button; for staples running low, **Add to shopping list** (with how much to buy). Tap it and it's done without opening the app, and the phone says so ("Taken out of My kitchen: Curd."). If someone in the family already did it, or bought the item again since, nothing changes ("Already out of My kitchen."). Each button works for 3 days, only for the person the alert was sent to, and only while they're still in that family: the alert carries a signed note of what to do (signed with the server's secret key, so nobody can make one up). Android phones show the buttons; an iPhone shows the alert without them, and tapping it opens the app as before.
 
 How it works: the browser gives Ballava a private address at its push service (Google's for Chrome, Mozilla's for Firefox, Apple's for an iPhone). Each message is encrypted for that one phone (`kitchen/push.py`, the Web Push standard), so the push service passes it on without being able to read it. The words are worked out on the server from your saved data (`kitchen/reminders.py`); nothing goes to the AI. Signing out stops the alerts for that account on that phone.
 
@@ -396,8 +431,25 @@ For families with a house cook. On the **Plan**, **👩‍🍳 Send the menu to 
 ## Your data: kept in your account, for 6 months
 
 - **Everything you do is saved in your account:** kitchen, family, plan, shopping list, food diary, saved (❤️) dishes, AI recipes, your calorie goal and name, and your chats with Chef. Sign out and in again, or use another phone or computer, and it's all there. (Signing out clears the phone itself, because phones get shared.)
-- **After 6 months it goes:** each diary meal, saved dish, AI recipe (unless still saved) and chat is deleted 6 months after its date, and a family account nobody has used for 6 months is deleted with its data. Your kitchen, family and plan stay while you use Ballava. Admin accounts are never removed.
+- **After 6 months it goes:** each diary meal, grocery spending entry, saved dish, AI recipe (unless still saved) and chat is deleted 6 months after its date, and a family account nobody has used for 6 months is deleted with its data. Your kitchen, family and plan stay while you use Ballava. Admin accounts are never removed.
 - This happens **by itself once a day**. To run it now: `.venv\Scripts\python manage.py cleanup_old_data` (Docker: `docker compose exec web python manage.py cleanup_old_data`). Change the period with `DATA_RETENTION_DAYS` in `.env` (`0` keeps everything). The admin dashboard shows the last clean-up.
+
+## Error reports
+
+When something breaks, you hear about it instead of waiting for a family to complain.
+- **Where:** every error, on the server and in the app's screens on people's phones, is written to the server's log (Render: your service → **Logs**; search "Error"). Errors on phones reach the server through `/api/report-error` (at most 5 per visit, each reported once).
+- **With Sentry (free, recommended):** make a project at [sentry.io](https://sentry.io) (platform *Django*), copy its **DSN**, and set `SENTRY_DSN` in `.env` (on Render: Environment). Sentry then groups the errors (the same error on 100 phones is one issue), emails you when a new one appears, and shows which version of the app had it. The privacy policy then names Sentry, and where it keeps the reports (Germany or the United States, from the region you chose when you made the Sentry account).
+- **What a report holds:** what went wrong, the code where it happened, the page's address without anything after `?`, the app's screen by name only ("recipe"), the app's version and the browser. **Never:** who it was, cookies, what they typed or sent, what was asked of the AI or its answer, or the values inside the code. `kitchen/errors.py` strips them before anything leaves the server.
+
+## Backups
+
+Supabase's free plan keeps no backups, so Ballava makes its own: every Sunday at 03:00 (India), GitHub copies the whole database into a locked file and keeps it for 90 days.
+- **Set up once:** in GitHub, the repository → **Settings → Secrets and variables → Actions → New repository secret**: `DATABASE_URL` (the same as in Render) and `BACKUP_PASSPHRASE` (20 characters or more; keep a copy in your password manager, because without it the backups can't be opened by anyone, you included). Then **Actions → Weekly backup → Run workflow** once, to see it work.
+- **Getting one:** **Actions → Weekly backup →** a run → **Artifacts**. The file is `ballava-<date>.backup`.
+- **Why locked:** anyone can download what GitHub keeps for a public repository. The file is encrypted with your passphrase (scrypt and AES-256-GCM, `kitchen/backup.py`), so without it the file is noise. It's also checked: each backup is opened again before it's saved.
+- **Restoring:** `.venv\Scripts\python manage.py restore_backup ballava-2026-12-14.backup` asks for the passphrase and writes `ballava-2026-12-14.json`. Point `DATABASE_URL` at a **new, empty** database, run `migrate`, then `import_data ballava-2026-12-14.json`. Delete the `.json` afterwards: it holds families' private data.
+- **By hand, anytime:** `backup_data --out my.backup` (with `DATABASE_URL` and `BACKUP_PASSPHRASE` set) makes the same file on your computer.
+- GitHub pauses scheduled jobs in a repository with no changes for 60 days. It emails you first; one click on **Enable workflow** turns it back on.
 
 ## 9. Sign-in codes by WhatsApp and SMS
 
@@ -429,15 +481,18 @@ ballava/
 │   └── urls.py            ← /admin, /api/…, and the app itself
 ├── kitchen/               ← the Ballava Django app (all Python)
 │   ├── data/              ← recipes, ingredients (with Hindi/Telugu/Tamil names), nutrition per 100 g, Bachao fixes
-│   ├── locales/           ← the app in Hindi, Telugu and Tamil (used by the server and the phone screens)
+│   ├── locales/           ← the app in Hindi, Telugu and Tamil, and any language translate_app adds (used by the server and the phone screens)
 │   ├── i18n.py            ← picks the words for each request's language
-│   ├── pages.py, photos.py ← the privacy and photo-credits pages; dish photos (built-in ones, and ones admins upload)
+│   ├── pages.py, photos.py ← the home page, terms, privacy and photo-credits pages; dish photos (built-in ones, and ones admins upload)
+│   ├── errors.py          ← error reports: the server's log, and Sentry when SENTRY_DSN is set, with private details stripped
+│   ├── backup.py          ← locking and opening backups (management commands: backup_data, restore_backup)
+│   ├── management/commands/ ← manage.py commands: backups, export and import, translate_app, clean-up, alerts
 │   ├── webphotos.py       ← real photos for dishes that aren't in the recipe book, found by name (DISH_PHOTO_SEARCH)
 │   ├── templates/, static/ ← the admin portal's look, dashboard, recipe book and ingredient pages, the privacy page
 │   ├── engine.py          ← understanding what people type, matching dishes, family rules
 │   ├── planner.py         ← weekly plans, no repeats, goals, plates, tiffins, Sunday specials, birthdays and special days, the cook's menu, dashboard, Chef's built-in answers (when AI is off)
 │   ├── groceries.py       ← how much to buy for the plan, what's running low, and a dish for food about to go off
-│   ├── push.py, reminders.py ← phone alerts: Web Push encryption and signing, and the daily alert
+│   ├── push.py, reminders.py ← phone alerts: Web Push encryption and signing, the daily alert and its buttons
 │   ├── seasons.py, weather.py ← seasonal and weather picks: what each day calls for, and the city's forecast (MET Norway, or Open-Meteo)
 │   ├── report.py          ← the weekly family report: greens, protein, sweets, fried food and repeats
 │   ├── nutrition.py       ← calories: turns "1/2 cup", "2 cloves" into grams, then kcal per serving
@@ -451,6 +506,7 @@ ballava/
 ├── src/                   ← the phone screens (React, JavaScript); screens/Listen.jsx is the cook's tap-to-listen page; motion.js the slides, ripples and pull-down panels
 ├── public/                ← page skeleton, icons, offline support, and dishes/ (the built-in dish photos)
 ├── dist/                  ← the built screens Django serves (made by `npm run build`)
+├── .github/workflows/     ← the weekly backup (GitHub Actions)
 ├── data/                  ← the database and secret key (created when you run it; back it up)
 └── legacy_js/             ← the old JavaScript server, kept for reference (safe to delete)
 ```

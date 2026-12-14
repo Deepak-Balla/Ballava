@@ -1,0 +1,51 @@
+# Every week, a locked copy of Ballava's database (manage.py backup_data), kept by GitHub for 90 days.
+# Set up once, in GitHub: Settings > Secrets and variables > Actions > New repository secret:
+#   DATABASE_URL       the same address as in Render (Supabase's Session pooler, port 5432)
+#   BACKUP_PASSPHRASE  20 characters or more; keep a copy in your password manager. Lost passphrase = backups that can't be opened.
+# Anyone can download what GitHub keeps for a public project, which is why the file is locked: without the passphrase it is noise.
+# To get one: Actions > Weekly backup > a run > Artifacts. To open it: manage.py restore_backup (see DEPLOY.md).
+# GitHub pauses scheduled jobs in a project with no changes for 60 days: it emails you first, and one click turns it back on.
+name: Weekly backup
+
+on:
+  schedule:
+    - cron: '30 21 * * 6'  # Sundays, 03:00 in India
+  workflow_dispatch: {}  # and whenever you press "Run workflow"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Back up the database, locked with your passphrase
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::Add the DATABASE_URL and BACKUP_PASSPHRASE secrets (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          python manage.py backup_data --out "backup/ballava-$(date -u +%Y-%m-%d).backup"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ballava-backup-${{ github.run_number }}
+          path: backup/
+          retention-days: 90
+          if-no-files-found: error
+          compression-level: 0  # already squeezed and locked

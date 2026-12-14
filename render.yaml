@@ -30,6 +30,10 @@ services:
         sync: false
       - key: SITE_DOMAIN               # your domain, e.g. ballava.com. Leave it empty until you have one.
         sync: false
+      - key: SENTRY_DSN                # sentry.io > your project > Client Keys (DSN): error reports. DEPLOY.md step 10
+        sync: false
+      - key: PLAY_STORE_URL            # the app's Google Play address, once it's listed (a button on /about). DEPLOY.md step 12
+        sync: false
       # Sign-in codes (optional, DEPLOY.md step 9). Each way switches on when its keys are set.
       - key: WHATSAPP_TOKEN            # Meta > System user token (WhatsApp Cloud API)
         sync: false

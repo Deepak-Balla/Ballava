@@ -2,11 +2,15 @@ import React from 'react';
 import { Header } from '../ui.jsx';
 import { go } from '../lib.js';
 import { t, LANGS } from '../i18n.js';
+import { dayKey } from '../catalog.js';
+import { rupees, monthOf, monthTotal } from '../money.js';
 
-export default function More({ prefs, setPrefs, auth, members, savedDishes, supportUnread = 0 }) {
+export default function More({ prefs, setPrefs, auth, members, savedDishes, spending = [], supportUnread = 0 }) {
+  const spent = monthTotal(spending, monthOf(dayKey()));
   const links = [
     ['settings', '⚙️', t('Settings'), t("Theme, colour, text size, voice, Chef and more")],
     ['saved', '❤️', t("Saved dishes"), savedDishes.length ? t("{count} saved", { count: savedDishes.length }) : t("Tap ♡ on any dish to keep it here")],
+    ['spending', '🧾', t("Grocery spending"), spent ? t("{amount} this month", { amount: rupees(spent) }) : t("What you spend on food each month, from bills")],
     ['family', '👪', t('Family'), members.length ? t("{count} added", { count: members.length }) : t("Diets, allergies and goals")],
     ['bachao', '🛟', t("Bachao!"), t("Rescue a dish that went wrong")],
     ['ai', '✨', t("Recipe Studio"), t("Get any recipe by name, invent one, or scan your fridge")],
@@ -27,6 +31,16 @@ export default function More({ prefs, setPrefs, auth, members, savedDishes, supp
         <a className="menu-item" href="/privacy">
           <span className="menu-icon" aria-hidden="true">🔒</span>
           <span><b>{t("Privacy policy")}</b><span className="muted small">{t("What Ballava keeps, who sees it, and how to delete it")}</span></span>
+          <span className="muted" aria-hidden="true">›</span>
+        </a>
+        <a className="menu-item" href="/terms">
+          <span className="menu-icon" aria-hidden="true">📜</span>
+          <span><b>{t("Terms of use")}</b><span className="muted small">{t("The rules for using Ballava, and what it can't promise")}</span></span>
+          <span className="muted" aria-hidden="true">›</span>
+        </a>
+        <a className="menu-item" href="/about">
+          <span className="menu-icon" aria-hidden="true">ℹ️</span>
+          <span><b>{t("About Ballava")}</b><span className="muted small">{t("What it does, to share with friends")}</span></span>
           <span className="muted" aria-hidden="true">›</span>
         </a>
       </div>

@@ -118,6 +118,12 @@ def learn(items, allowed):
     return found, [engine.BY_ID[i] for i in made if i in engine.BY_ID], own
 
 
+def known_as(own_id):
+    """The ingredient an item of the family's own turned out to be (after learn()), or None."""
+    known = cache.get(_key(own_id))
+    return known if known and known in engine.BY_ID else None
+
+
 def dishes_with(ids, pantry, members=(), extra_recipes=(), hidden=(), limit=4):
     """Recipe-book dishes made with what was just put in the kitchen (`ids` that weren't in `pantry`), best first: the ones
     they can cook now, then ones that need a thing or two more. Masalas and what every kitchen has don't count (every dish

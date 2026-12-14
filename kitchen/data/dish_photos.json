@@ -8,6 +8,15 @@
   "link": "https://commons.wikimedia.org/wiki/File:Aam_Panna_(Kairi_cha_Panha).JPG",
   "source": "Wikimedia Commons"
  },
+ "aloo_chokha": {
+  "v": "c398c07b",
+  "title": "Aaloo Ka Bhurta (Mashed Potatoes).JPG",
+  "by": "Miansari66",
+  "license": "CC0",
+  "license_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "link": "https://commons.wikimedia.org/wiki/File:Aaloo_Ka_Bhurta_(Mashed_Potatoes).JPG",
+  "source": "Wikimedia Commons"
+ },
  "aloo_gobi": {
   "v": "bd0ef62b",
   "title": "Gobi-aloo ki sabji by me, location - my kitchen, meerut, state - Uttar Pradesh, 0002.jpg",
@@ -87,6 +96,15 @@
   "license": "CC BY-SA 4.0",
   "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
   "link": "https://commons.wikimedia.org/wiki/File:Cutlets-_beetroot_cutlets.jpg",
+  "source": "Wikimedia Commons"
+ },
+ "begun_bhaja": {
+  "v": "64d71b78",
+  "title": "Begun Bhaja.jpg",
+  "by": "Atudu",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "link": "https://commons.wikimedia.org/wiki/File:Begun_Bhaja.jpg",
   "source": "Wikimedia Commons"
  },
  "besan_chilla": {
@@ -177,6 +195,15 @@
   "license": "CC BY-SA 4.0",
   "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
   "link": "https://commons.wikimedia.org/wiki/File:Chicken_Yakhni_Pulao.jpg",
+  "source": "Wikimedia Commons"
+ },
+ "cholar_dal": {
+  "v": "eadb9c47",
+  "title": "Cholar Dal (Luchi).jpg",
+  "by": "Vis M",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "link": "https://commons.wikimedia.org/wiki/File:Cholar_Dal_(Luchi).jpg",
   "source": "Wikimedia Commons"
  },
  "chole": {
@@ -278,6 +305,15 @@
   "link": "https://commons.wikimedia.org/wiki/File:Dal_Tadka-Delhi.jpg",
   "source": "Wikimedia Commons"
  },
+ "dalma": {
+  "v": "82bf798b",
+  "title": "Dalma(dish).jpg",
+  "by": "Sibani",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "link": "https://commons.wikimedia.org/wiki/File:Dalma(dish).jpg",
+  "source": "Wikimedia Commons"
+ },
  "danyachi_amti": {
   "v": "7829d7a6",
   "title": "Peanut curry",
@@ -368,6 +404,15 @@
   "link": "https://commons.wikimedia.org/wiki/File:Besan_Gatta_Sabji_(20358).jpg",
   "source": "Wikimedia Commons"
  },
+ "goan_prawn_curry": {
+  "v": "6dc9792b",
+  "title": "Goan Prawn Curry-Goa goa-IMG 07.jpg",
+  "by": "Jhuma Datta",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "link": "https://commons.wikimedia.org/wiki/File:Goan_Prawn_Curry-Goa_goa-IMG_07.jpg",
+  "source": "Wikimedia Commons"
+ },
  "hakka_noodles": {
   "v": "44e0f729",
   "title": "Hakka Noodles Veg.jpg",
@@ -422,6 +467,15 @@
   "link": "https://commons.wikimedia.org/wiki/File:Salad.jpg",
   "source": "Wikimedia Commons"
  },
+ "kadala_curry": {
+  "v": "6a7d0d8c",
+  "title": "Kadala Curry (9686012452).jpg",
+  "by": "Devika",
+  "license": "CC BY-SA 2.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+  "link": "https://commons.wikimedia.org/wiki/File:Kadala_Curry_(9686012452).jpg",
+  "source": "Wikimedia Commons"
+ },
  "kaddu_vrat": {
   "v": "f3a64172",
   "title": "Kaddu(Pumpkin).jpg",
@@ -465,6 +519,24 @@
   "license": "CC BY-SA 4.0",
   "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
   "link": "https://commons.wikimedia.org/wiki/File:Stuffed_Karela.JPG",
+  "source": "Wikimedia Commons"
+ },
+ "kashmiri_dum_aloo": {
+  "v": "4fe076f2",
+  "title": "Kashmiri Dum aloo.jpeg",
+  "by": "Maskaravivek",
+  "license": "CC BY 4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0",
+  "link": "https://commons.wikimedia.org/wiki/File:Kashmiri_Dum_aloo.jpeg",
+  "source": "Wikimedia Commons"
+ },
+ "kerala_veg_stew": {
+  "v": "c974f762",
+  "title": "Veg Steve.jpg",
+  "by": "Naithik Shetty",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "link": "https://commons.wikimedia.org/wiki/File:Veg_Steve.jpg",
   "source": "Wikimedia Commons"
  },
  "kootu": {
@@ -519,6 +591,15 @@
   "license": "CC BY 2.0",
   "license_url": "https://creativecommons.org/licenses/by/2.0",
   "link": "https://commons.wikimedia.org/wiki/File:Lobia_Masala.jpg",
+  "source": "Wikimedia Commons"
+ },
+ "macher_jhol": {
+  "v": "95739130",
+  "title": "Tilapia macher jhol-MB26.jpg",
+  "by": "Rajeeb Dutta",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "link": "https://commons.wikimedia.org/wiki/File:Tilapia_macher_jhol-MB26.jpg",
   "source": "Wikimedia Commons"
  },
  "makhana_paneer": {
@@ -971,6 +1052,15 @@
   "link": "https://commons.wikimedia.org/wiki/File:Pumpkin_sambar.JPG",
   "source": "Wikimedia Commons"
  },
+ "santula": {
+  "v": "6c8f6702",
+  "title": "Pani Santula.JPG",
+  "by": "Amaresh Chandra Das",
+  "license": "CC BY-SA 3.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+  "link": "https://commons.wikimedia.org/wiki/File:Pani_Santula.JPG",
+  "source": "Wikimedia Commons"
+ },
  "sarson_ka_saag": {
   "v": "a19329f9",
   "title": "Sarson-Ka-Saag.jpg",
@@ -987,6 +1077,15 @@
   "license": "CC BY-SA 4.0",
   "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
   "link": "https://commons.wikimedia.org/wiki/File:Vermicelli_Upma_in_North_India.jpg",
+  "source": "Wikimedia Commons"
+ },
+ "shukto": {
+  "v": "f571f0ec",
+  "title": "Shukto-Ahare Bangla 2016 DSC 7615.jpg",
+  "by": "Schwiki",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "link": "https://commons.wikimedia.org/wiki/File:Shukto-Ahare_Bangla_2016_DSC_7615.jpg",
   "source": "Wikimedia Commons"
  },
  "sooji_halwa": {

@@ -200,13 +200,43 @@ def test_ai_invent_and_scan(api, claude, settings):
     call = fake.calls[0]
     assert call['model'] == settings.ANTHROPIC_MODEL
     assert 'Food safety' in call['system'] and 'Paneer' in call['messages'][0]['content']
-    assert call['fallbacks'] == 'default' and call['betas'] == ['server-side-fallback-2026-07-01']
     _, scan = api.post_json('ai/scan', {'image': 'aGVsbG8=', 'mediaType': 'image/jpeg'})
     assert sorted(scan['found']) == ['paneer', 'tomato'] and scan['unknown'] == []
     assert [(x['id'], x['name']) for x in scan['extra']] == [('dragon_fruit', 'Dragon fruit')], 'seen, so it is added as their own item'
     image = fake.calls[1]['messages'][0]['content'][0]
     assert image == {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': 'aGVsbG8='}}
     assert api.post_json('ai/scan', {'image': 'aGVsbG8=', 'mediaType': 'text/html'})[0] == 400
+
+
+BILL = json.dumps({'shop': 'Corner Kirana', 'date': '2026-12-10', 'total': '₹1,234.50', 'items': [
+    {'name': 'Tomato', 'qty': '1 kg', 'grams': 1000, 'price': 40}, {'name': 'Toor dal', 'qty': '1 kg', 'grams': '1000', 'price': 160},
+    {'name': 'Tomato', 'qty': '500 g', 'grams': 500, 'price': 20}, {'name': 'Dragon fruit', 'qty': '1 pc', 'grams': None, 'price': 90},
+    {'name': '', 'qty': '1'}, 'not an item']})
+
+
+def test_ai_reads_a_grocery_bill(api, claude):
+    fake = claude(text=BILL)
+    status, bill = api.post_json('ai/bill', {'image': 'aGVsbG8=', 'mediaType': 'image/jpeg'})
+    assert status == 200, bill
+    assert (bill['shop'], bill['date'], bill['total']) == ('Corner Kirana', '2026-12-10', 1234.5)
+    rows = {r['id']: r for r in bill['items']}
+    assert set(rows) == {'tomato', 'toor_dal', 'dragon_fruit'}
+    assert rows['tomato']['grams'] == 1500 and rows['tomato']['price'] == 60 and rows['tomato']['qty'] == '1 kg + 500 g'
+    assert rows['toor_dal']['grams'] == 1000 and 'shelfDays' not in rows['toor_dal']
+    assert rows['dragon_fruit']['name'] == 'Dragon fruit' and rows['dragon_fruit']['shelfDays'] and rows['dragon_fruit']['grams'] is None
+    assert 'grocery bill' in fake.calls[0]['system'] and 'Toor dal' in fake.calls[0]['system']
+
+
+def test_a_bill_with_nonsense_numbers_keeps_only_what_makes_sense(api, claude):
+    claude(text=json.dumps({'shop': None, 'date': '1999-01-01', 'total': 'lots', 'items': [
+        {'name': 'Onion', 'grams': -5, 'price': 'free'}, {'name': 'Potato', 'grams': 2000, 'price': 50}]}))
+    _, bill = api.post_json('ai/bill', {'image': 'aGVsbG8=', 'mediaType': 'image/jpeg'})
+    assert bill['date'] is None and bill['shop'] is None and bill['total'] == 50, 'no total printed: the items add up'
+    assert {r['id']: (r['grams'], r['price']) for r in bill['items']} == {'onion': (None, None), 'potato': (2000, 50)}
+    claude(text='{"items": []}')
+    assert api.post_json('ai/bill', {'image': 'aGVsbG8=', 'mediaType': 'image/jpeg'})[1] == {
+        'shop': None, 'date': None, 'total': None, 'items': [], 'learned': [], 'skipped': 0}
+    assert api.post_json('ai/bill', {'image': '', 'mediaType': 'image/jpeg'})[0] == 400
 
 
 @pytest.mark.parametrize('error, status, message', [
@@ -224,12 +254,15 @@ def test_ai_errors_are_reported_politely(api, claude, error, status, message):
 
 def test_claude_thinks_less_for_quick_jobs_and_gets_the_fallback_only_where_it_exists(api, claude, settings):
     fake = claude()
+    settings.ANTHROPIC_MODEL = 'claude-haiku-5-5'  # the default; no server-side fallback: sending it would fail
     api.post_json('ai/invent', {'pantry': ['Paneer']})
     api.post_json('ai/scan', {'image': 'aGVsbG8=', 'mediaType': 'image/jpeg'})  # and then what dragon fruit is (kitchen/learn.py)
     assert [c['output_config'] for c in fake.calls] == [{'effort': 'medium'}, {'effort': 'low'}, {'effort': 'low'}]
-    settings.ANTHROPIC_MODEL = 'claude-haiku-5-5'  # no server-side fallback: sending it would fail
+    assert not any('fallbacks' in c or 'betas' in c for c in fake.calls)
+    settings.ANTHROPIC_MODEL = 'claude-opus-5-5'  # declined requests re-run on a suitable fallback model
     api.post_json('ai/invent', {'pantry': ['Paneer']})
-    assert 'fallbacks' not in fake.calls[-1] and 'betas' not in fake.calls[-1] and fake.calls[-1]['output_config'] == {'effort': 'medium'}
+    assert fake.calls[-1]['fallbacks'] == 'default' and fake.calls[-1]['betas'] == ['server-side-fallback-2026-07-01']
+    assert fake.calls[-1]['output_config'] == {'effort': 'medium'}
     settings.ANTHROPIC_MODEL = 'claude-sonnet-4-5'  # too old for the effort setting
     api.post_json('ai/invent', {'pantry': ['Paneer']})
     assert 'output_config' not in fake.calls[-1]

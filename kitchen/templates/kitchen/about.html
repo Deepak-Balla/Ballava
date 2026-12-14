@@ -1,0 +1,69 @@
+{% extends "kitchen/page.html" %}
+{# Ballava's public home page (/about): what it is, for people who haven't signed in, and for Google's and the Play Store's reviewers. #}
+{% block title %}Ballava · a cooking app for Indian families{% endblock %}
+{% block description %}Ballava plans the week's meals, remembers what's in your kitchen and warns you before food spoils, makes the shopping list, and cooks with you step by step, in English, {{ language_names }}.{% endblock %}
+{% block head %}<meta property="og:title" content="Ballava · a cooking app for Indian families">
+<meta property="og:description" content="Plans the week, remembers your kitchen, makes the shopping list and cooks with you.">
+<meta property="og:image" content="{{ site }}/icon-512.png">
+<link rel="canonical" href="{{ site }}/about">{% endblock %}
+{% block style %}
+.hero { padding: 26px 22px; }
+.hero h1 { font-size: 2.6rem; }
+.tagline { font: italic 500 1.15rem 'Fraunces Variable', Georgia, serif; color: var(--accent); margin: 0 0 10px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 6px; }
+.button { display: inline-block; padding: 12px 20px; border-radius: 999px; font-weight: 700; text-decoration: none; border: 1.5px solid var(--accent); }
+.button.primary { background: var(--accent); color: #fff; }
+.button:not(.primary) { color: var(--accent); }
+.features { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin: 14px 0; }
+.feature { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px; }
+.feature h3 { font: 650 1.08rem/1.3 'Fraunces Variable', Georgia, serif; margin: 6px 0 4px; }
+.feature p { margin: 0; color: var(--muted); font-size: .95rem; }
+.icon { font-size: 1.6rem; }
+{% endblock %}
+{% block top_link %}<a class="back" href="/">Open Ballava</a>{% endblock %}
+{% block content %}
+  <section class="hero short">
+    <h1>Ballava</h1>
+    <p class="tagline">Cooks with you today. For you tomorrow.</p>
+    <p>A free cooking app for Indian families. Ballava plans the week's meals around your family, remembers what's in your kitchen and
+      warns you before food spoils, makes the shopping list with how much to buy, and cooks with you step by step.</p>
+    <div class="buttons">
+      <a class="button primary" href="/">Open Ballava</a>
+      {% if play_store %}<a class="button" href="{{ play_store }}" rel="noopener">Get it on Google Play</a>{% endif %}
+    </div>
+    <p class="muted">Works in any browser. On an iPhone, open it in Safari, tap Share, then <b>Add to Home Screen</b>.</p>
+  </section>
+
+  <div class="features">
+    <div class="feature"><span class="icon" aria-hidden="true">🗓️</span><h3>Plans the whole week</h3>
+      <p>One tap plans breakfast, lunch and dinner with no repeats. Lock the dishes you love, swap the rest, or let the family vote on WhatsApp.</p></div>
+    <div class="feature"><span class="icon" aria-hidden="true">🧺</span><h3>Remembers your kitchen</h3>
+      <p>Type it, say it, photograph the fridge or a grocery bill. Ballava knows what's there and what to use first.</p></div>
+    <div class="feature"><span class="icon" aria-hidden="true">🔔</span><h3>Alerts before food spoils</h3>
+      <p>One short message a day: what goes off soon with a dish to use it in, what has gone off, staples running low, birthdays ahead.</p></div>
+    <div class="feature"><span class="icon" aria-hidden="true">🛒</span><h3>The shopping list, done</h3>
+      <p>How much of each item the week needs for your family, ready to order from your grocery app or share on WhatsApp.</p></div>
+    <div class="feature"><span class="icon" aria-hidden="true">💰</span><h3>Grocery spending</h3>
+      <p>What the family spends on food each month, from scanned bills or what you note down, against a budget you set.</p></div>
+    <div class="feature"><span class="icon" aria-hidden="true">🍳</span><h3>Cooks with you</h3>
+      <p>Big steps, timers, a pressure-cooker whistle counter that listens for the whistles, and hands-free voice in your language.</p></div>
+    <div class="feature"><span class="icon" aria-hidden="true">👪</span><h3>For every plate</h3>
+      <p>Veg, Jain, no onion or garlic, diabetic, allergies, fasting days and festivals, kids and elders: one meal, adjusted for each person.</p></div>
+    <div class="feature"><span class="icon" aria-hidden="true">🛟</span><h3>Bachao!</h3>
+      <p>Too salty, burnt, split? Ballava rescues the dish, and says honestly when food isn't safe to eat.</p></div>
+    {% if ai %}<div class="feature"><span class="icon" aria-hidden="true">✨</span><h3>Ballava Chef</h3>
+      <p>Ask for any recipe by name, a swap, or calories, and point the camera at the pan to ask "is it done?".</p></div>{% endif %}
+    <div class="feature"><span class="icon" aria-hidden="true">🗣️</span><h3>In your language</h3>
+      <p>The whole app in English, {{ language_names }}, recipes and spoken steps too.</p></div>
+  </div>
+
+  <section aria-labelledby="trust">
+    <h2 id="trust">Your family's data stays yours</h2>
+    <ul>
+      <li>No ads, and your data is never sold.</li>
+      <li>Health details (like diabetes or allergies) are used only to pick suitable food.</li>
+      <li>Download everything, or delete your account and all of it, anytime from the app.</li>
+    </ul>
+    <p>Read the <a href="/privacy">privacy policy</a> and the <a href="/terms">terms of use</a>.</p>
+  </section>
+{% endblock %}

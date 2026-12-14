@@ -123,6 +123,7 @@ export default function Account({ auth, loadMe, signedOut, notify }) {
         <p className="small">{t("Everything you do is saved in your account: your kitchen, family, plan, food diary, saved dishes, calorie goal, chats with Chef and your support requests. Sign in on any phone or computer and it's all there.")}</p>
         <p className="muted small">{t("🧹 Kept for 6 months: meals in the diary, saved dishes, AI recipes and chats are deleted 6 months after their date, and support requests 6 months after they're resolved. An account nobody signs in to for 6 months is deleted with its data. Your kitchen, family and plan stay while you use Ballava.")}</p>
         <p className="small"><a href="/privacy">{t("Privacy policy")}</a>{t(": what Ballava keeps, who sees it, and your rights.")}</p>
+        <p className="small"><a href="/terms">{t("Terms of use")}</a>{t(": the rules for using Ballava, and what it can't promise.")}</p>
         <button className="btn ghost" disabled={busy} onClick={() => run(async () => download(await api('account/export')))}>{t("Download my data")}</button>
         <details>
           <summary className="danger">{t("Delete my account")}</summary>

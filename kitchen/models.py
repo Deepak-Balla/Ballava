@@ -41,7 +41,7 @@ class Profile(models.Model):
 class FamilyData(models.Model):
     """One piece of a family's data, e.g. key='pantry'. `version` goes up on every save, so two phones
     editing at once can be detected and merged instead of one overwriting the other."""
-    KEYS = ['pantry', 'members', 'shopping', 'history', 'aiRecipes', 'filters', 'plan', 'pins', 'prefs', 'savedDishes', 'occasions']
+    KEYS = ['pantry', 'members', 'shopping', 'history', 'aiRecipes', 'filters', 'plan', 'pins', 'prefs', 'savedDishes', 'occasions', 'spending']
     household = models.ForeignKey(Household, on_delete=models.CASCADE, related_name='data')
     key = models.CharField(max_length=20)
     value = models.JSONField()

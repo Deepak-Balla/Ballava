@@ -7,6 +7,7 @@ from . import api
 urlpatterns = [
     path('health', api.health),
     path('catalog', api.catalog_view),
+    path('report-error', api.report_error),
     # accounts
     path('auth/supabase', api.supabase_login),
     path('auth/config', api.config_view),
@@ -20,6 +21,7 @@ urlpatterns = [
     path('push/key', api.push_key),
     path('push/subscribe', api.push_subscribe),
     path('push/unsubscribe', api.push_unsubscribe),
+    path('push/act', api.push_act),
     path('cron/reminders', api.cron_reminders),
     path('me', api.me),
     path('state', api.state),
@@ -65,6 +67,7 @@ urlpatterns = [
     # AI Chef
     path('ai/invent', api.ai_invent),
     path('ai/scan', api.ai_scan),
+    path('ai/bill', api.ai_bill),
     path('ai/chat', api.ai_chat),
     path('dish/photo', api.dish_photo),
     path('ai/estimate', api.ai_estimate),

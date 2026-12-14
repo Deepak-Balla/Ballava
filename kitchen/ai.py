@@ -9,6 +9,7 @@ Both providers get the same instructions and safety rules, and their answers go 
 """
 import base64
 import binascii
+import datetime
 import importlib
 import json
 import logging
@@ -475,6 +476,51 @@ def scan_photo(image, media_type='image/jpeg'):
     text = call_ai(scan_system(), 'What ingredients can you see?', image=image, media_type=media_type, max_tokens=4000, effort='low')
     found = extract_json(text).get('ingredients')
     return [str(x) for x in found][:60] if isinstance(found, list) else []
+
+
+# ---- 🧾 A grocery bill, or a screenshot of an online order: what was bought, how much, and what it cost
+
+def bill_system():
+    return ('You read a photo of a grocery bill or shop receipt, or a screenshot of an online grocery order, from India. '
+            'Reply with ONLY JSON: {"shop": "the shop or app name, or null", "date": "YYYY-MM-DD, or null", '
+            '"total": the amount paid in rupees as a number (the grand total after discounts), or null, '
+            '"items": [{"name": "the food in plain English", "qty": "how much, as printed, like 1 kg or 2 x 500 g", '
+            '"grams": the total weight in grams (or millilitres for liquids) bought, as a number, or null, '
+            '"price": what this line cost in rupees, as a number, or null}]}. '
+            'In "items", list only food and cooking ingredients (skip soap, bags, delivery fees and the like), but keep them in the total. '
+            'Bills shorten names ("TOOR DAL PREM 1KG", "AMUL TAAZA 500ML"): write what the food is ("Toor dal", "Milk"), not the brand. '
+            f'When an item is one of these, use exactly this name: {ingredient_names()}. '
+            'Do not guess what you cannot read. If this is not a bill or an order, reply {"items": []}.')
+
+
+def _number(value, low, high):
+    try:
+        n = float(str(value).replace(',', '').replace('₹', '').strip())
+    except (TypeError, ValueError):
+        return None
+    return round(n, 2) if low < n < high else None
+
+
+def read_bill(image, media_type='image/jpeg'):
+    """A photo of a bill or an order screenshot -> {shop, date, total, items: [{name, qty, grams, price}]}, tidied so only
+    sensible values are kept (a date this year or last, amounts in a sensible range)."""
+    _check_photo(image, media_type)
+    raw = extract_json(call_ai(bill_system(), 'What was bought on this bill?', image=image, media_type=media_type, max_tokens=6000, effort='low'))
+    items = []
+    for x in raw.get('items') if isinstance(raw.get('items'), list) else []:
+        if isinstance(x, dict) and str(x.get('name') or '').strip():
+            grams = _number(x.get('grams'), 0, 100000)
+            items.append({'name': str(x['name']).strip()[:60], 'qty': str(x.get('qty') or '').strip()[:30],
+                          'grams': int(grams) if grams else None, 'price': _number(x.get('price'), 0, 100000)})
+    day = str(raw.get('date') or '')[:10]
+    try:
+        when = datetime.date.fromisoformat(day)
+        today = datetime.date.today()
+        day = day if (today - datetime.timedelta(days=400)) <= when <= (today + datetime.timedelta(days=1)) else None
+    except ValueError:
+        day = None
+    shop = str(raw.get('shop') or '').strip()[:60] or None
+    return {'shop': shop, 'date': day, 'total': _number(raw.get('total'), 0, 1000000), 'items': items[:80]}
 
 
 # ---- Cook mode: hands-free questions, and "is it done yet?" from the camera (see kitchen/cooking.py)
