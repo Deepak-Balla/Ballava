@@ -10,6 +10,8 @@ urlpatterns = [
     path('api/', include('kitchen.urls')),
     # Short voting links, as shared on WhatsApp: /v/<ballot> or /v/<ballot>/<meal>-<dish>
     path('v/<slug:group>', api.vote_link),
+    path('about', pages.about, name='about'),
+    path('terms', pages.terms, name='terms'),
     path('privacy', pages.privacy, name='privacy'),
     path('photo-credits', pages.photo_credits, name='photo_credits'),
     re_path(r'^photos/(?P<recipe_id>[\w-]{1,40})-(?P<size>large|small)\.webp$', pages.photo, name='photo'),

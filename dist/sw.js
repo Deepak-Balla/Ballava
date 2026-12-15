@@ -1,6 +1,6 @@
 // Ballava service worker: lets the app open even with no internet.
-const CACHE = 'ballava-mxninhna';
-const SHELL = ['./', 'index.html', 'app.js?v=mxninhna', 'app.css?v=mxninhna', 'manifest.webmanifest', 'icon.svg', 'icon-192.png'];
+const CACHE = 'ballava-mxnl6mwg';
+const SHELL = ['./', 'index.html', 'app.js?v=mxnl6mwg', 'app.css?v=mxnl6mwg', 'manifest.webmanifest', 'icon.svg', 'icon-192.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -14,14 +14,27 @@ self.addEventListener('activate', e => {
 self.addEventListener('push', e => {
   let msg = {};
   try { msg = e.data ? e.data.json() : {}; } catch { msg = { body: e.data ? e.data.text() : '' }; }
+  const actions = Array.isArray(msg.actions) ? msg.actions.slice(0, 2) : []; // "Remove from kitchen", "Add to shopping list"
   e.waitUntil(self.registration.showNotification(msg.title || 'Ballava', {
-    body: msg.body || '', tag: msg.tag || 'ballava', icon: 'icon-192.png', badge: 'icon-192.png', data: { url: msg.url || './' },
+    body: msg.body || '', tag: msg.tag || 'ballava', icon: 'icon-192.png', badge: 'icon-192.png', actions,
+    data: { url: msg.url || './', act: msg.act || null },
   }));
 });
+
+// A button on the alert: done straight away, without opening the app (kitchen/reminders.py press). The alert carries a
+// signed note of whose it is and what it named; the answer is shown as a short notice. If that fails, the app opens instead.
+function pressButton(n, action) {
+  const done = say => self.registration.showNotification('Ballava', { body: say, tag: 'ballava-done', icon: 'icon-192.png', badge: 'icon-192.png', data: { url: n.data.url } });
+  return fetch(new URL('api/push/act', self.registration.scope), {
+    method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: n.data.act, action }),
+  }).then(r => r.json().then(a => (r.ok ? done(a.say) : done(a.error || 'Ballava')))).catch(() => self.clients.openWindow(new URL(n.data.url || './', self.registration.scope).href));
+}
 
 // Tapping a notice (the cooker whistles are done, or the daily alert) brings Ballava back to the front, on the right screen.
 self.addEventListener('notificationclick', e => {
   e.notification.close();
+  if (e.action && e.notification.data && e.notification.data.act) { e.waitUntil(pressButton(e.notification, e.action)); return; }
   const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope);
   const target = url.origin === location.origin ? url.href : self.registration.scope; // only ever our own pages
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(open => {

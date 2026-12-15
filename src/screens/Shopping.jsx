@@ -6,6 +6,7 @@ import { t } from '../i18n.js';
 import { SHOPS, shopById } from '../shops.js';
 import { listNames } from '../fasting.jsx';
 import { useFlip } from '../motion.js';
+import { rupees, amountTyped } from '../money.js';
 
 // "about 500 g · for Dal Tadka and Sambar": how much this week's plan needs (Python works it out for the family's size,
 // kitchen/groceries.py -> amounts), or what Ballava said to buy for a staple running low.
@@ -16,8 +17,9 @@ function amountLine(a) {
   return [t('about {amount}', { amount: a.amount }), what].filter(Boolean).join(' · ');
 }
 
-export default function Shopping({ shopping, setShopping, addToShopping, addToPantry, notify, prefs, setPrefs, plan, members, aiRecipes }) {
+export default function Shopping({ shopping, setShopping, addToShopping, addToPantry, addSpending, notify, prefs, setPrefs, plan, members, aiRecipes }) {
   const [text, setText] = useState('');
+  const [spent, setSpent] = useState(''); // what the ticked items cost, if they say: goes into Grocery spending
   const planned = Object.keys(plan || {}).length > 0;
   const need = useBrain('shopping', { plan, members, aiRecipes, items: shopping.map(s => s.id) }, shopping.length > 0 && planned);
   const fromPlan = need.data?.amounts || {};
@@ -45,8 +47,12 @@ export default function Shopping({ shopping, setShopping, addToShopping, addToPa
   // Into the kitchen, with how much was bought, so Ballava can tell when it runs low. Something already there is restocked.
   function bought() {
     addToPantry(done.map(s => ({ id: s.id, shelfDays: s.shelfDays, grams: amountOf(s)?.grams, restock: true })));
+    const amount = amountTyped(spent);
+    if (amount) addSpending({ amount, what: '', kind: 'groceries', from: 'list', items: done.length });
     setShopping(open);
-    notify(t("Moved {count} item(s) into your kitchen", { count: done.length }));
+    setSpent('');
+    notify([t("Moved {count} item(s) into your kitchen", { count: done.length }), amount ? t("{amount} added to this month's spending", { amount: rupees(amount) }) : '']
+      .filter(Boolean).join(' · '));
   }
 
   return (
@@ -86,6 +92,11 @@ export default function Shopping({ shopping, setShopping, addToShopping, addToPa
       )}
       {shopping.length > 0 && (
         <div className="stack">
+          {done.length > 0 && (
+            <label className="spent-box">{t("Spent on these (₹, optional)")}
+              <input inputMode="decimal" value={spent} onChange={e => setSpent(e.target.value)} placeholder={t("e.g. 850")} />
+            </label>
+          )}
           {done.length > 0 && <button className="btn primary" onClick={bought}>{t("✓ I bought the ticked items: add to my kitchen")}</button>}
           {open.length > 0 && <a className="btn whatsapp" href={whatsappLink(shoppingText(open.map(s => s.id), Object.fromEntries(open.map(s => [s.id, amountOf(s)?.amount]))))} target="_blank" rel="noreferrer">{t("Share list on WhatsApp")}</a>}
         </div>

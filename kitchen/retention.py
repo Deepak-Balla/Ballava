@@ -2,6 +2,7 @@
 
 What goes after 6 months:
 - each meal in the food diary, 6 months after the day it was eaten
+- each grocery spending entry, 6 months after the day of the shopping
 - each saved (hearted) dish, 6 months after it was saved (saving it again starts the clock again)
 - each AI recipe, 6 months after it was made, unless it's still saved
 - each chat with Ballava Chef, 6 months after its last message
@@ -28,7 +29,7 @@ from . import accounts
 from .models import AiUsage, Attempt, ChatThread, FamilyData, Household, Housekeeping, Poll, SupportRequest
 
 log = logging.getLogger('kitchen')
-DATED_KEYS = ('history', 'savedDishes', 'aiRecipes')
+DATED_KEYS = ('history', 'savedDishes', 'aiRecipes', 'spending')
 
 
 def days():
@@ -55,7 +56,7 @@ def prune_value(key, value, now=None, saved_ids=None):
     if not days() or key not in DATED_KEYS:
         return value
     _, day, ms = cutoff(now)
-    if key == 'history' and isinstance(value, list):
+    if key in ('history', 'spending') and isinstance(value, list):
         return [e for e in value if _fresh_entry(e, day, ms)]
     if key == 'savedDishes' and isinstance(value, list):
         return [s for s in value if isinstance(s, dict) and (not isinstance(s.get('at'), (int, float)) or s['at'] >= ms)]
@@ -70,7 +71,7 @@ def cleanup(now=None):
     if not days():
         return {}
     when, day, ms = cutoff(now)
-    done = {'accounts': 0, 'families': 0, 'meals': 0, 'savedDishes': 0, 'aiRecipes': 0, 'chats': 0, 'votes': 0, 'supportRequests': 0}
+    done = {'accounts': 0, 'families': 0, 'meals': 0, 'savedDishes': 0, 'aiRecipes': 0, 'spending': 0, 'chats': 0, 'votes': 0, 'supportRequests': 0}
 
     # Accounts nobody has used for 6 months (never admins). Their family goes too if nobody else in it is active.
     stale = User.objects.filter(is_staff=False, profile__isnull=False).exclude(profile__last_seen__gte=when).filter(date_joined__lt=when)

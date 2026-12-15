@@ -3,6 +3,7 @@ import { getCatalog, daysLeft, useSoon, ingredient, isOwnItem, newToBallava, add
 import { Header, ingName, expiryLabel } from '../ui.jsx';
 import { SpeechRec, listenOnce, api } from '../lib.js';
 import PhotoScan, { scanLines } from '../PhotoScan.jsx';
+import BillScan from '../BillScan.jsx';
 import CookWith, { hasCookWith } from '../CookWith.jsx';
 import { t } from '../i18n.js';
 import { useStock, refill } from '../stock.jsx';
@@ -83,6 +84,10 @@ export default function Pantry(ctx) {
         <button className="btn primary" type="submit">{t("Add")}</button>
       </form>
       <p className="muted small">{t("Type, 🎤 say, or 📷 snap a photo of your fridge. Any language's names work: aloo, palak, kodi, pesarapappu… Salt, oil and water are always assumed.")}</p>
+      <div className="row bill-row">
+        <BillScan ctx={ctx} />
+        <span className="muted small">{t("Just shopped? Scan the bill or the order screenshot to add everything at once.")}</span>
+      </div>
 
       {scanned && (
         <div className="card scan-result" role="status">

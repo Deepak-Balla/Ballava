@@ -8,10 +8,10 @@ import { api, shrinkImage } from './lib.js';
 import { ingName, newToBallava, addIngredients, addedToBallava } from './catalog.js';
 import { t } from './i18n.js';
 
-const canLiveCamera = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && window.isSecureContext
+export const canLiveCamera = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && window.isSecureContext
   && !window.matchMedia?.('(pointer: coarse)').matches; // phones: their own camera app is better
 
-function LiveCamera({ onShot, onClose, notify }) {
+export function LiveCamera({ onShot, onClose, notify, hint = t("Point at your fridge, shelf or vegetable basket, with good light."), max = 1024 }) {
   const video = useRef(null);
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -23,7 +23,7 @@ function LiveCamera({ onShot, onClose, notify }) {
   }, []);
   const snap = () => {
     const v = video.current;
-    const scale = Math.min(1, 1024 / Math.max(v.videoWidth, v.videoHeight));
+    const scale = Math.min(1, max / Math.max(v.videoWidth, v.videoHeight));
     const c = document.createElement('canvas');
     c.width = Math.round(v.videoWidth * scale); c.height = Math.round(v.videoHeight * scale);
     c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
@@ -33,7 +33,7 @@ function LiveCamera({ onShot, onClose, notify }) {
     <div className="sheet camera-sheet" role="dialog" aria-label={t("Take a photo")}>
       <div className="sheet-inner camera">
         <video ref={video} autoPlay playsInline muted aria-label={t("Camera view")} />
-        <p className="muted small">{t("Point at your fridge, shelf or vegetable basket, with good light.")}</p>
+        <p className="muted small">{hint}</p>
         <div className="row">
           <button className="btn primary big" onClick={snap} disabled={!ready}>{t("📸 Take photo")}</button>
           <button className="btn ghost" onClick={onClose}>{t("Cancel")}</button>

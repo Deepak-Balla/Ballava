@@ -9,7 +9,7 @@ families added them, never which.)
 """
 import json
 from collections import Counter
-from datetime import timedelta
+from datetime import datetime, timedelta
 from urllib.parse import urlencode
 
 from django import forms
@@ -29,11 +29,11 @@ from django.utils.html import format_html, format_html_join
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 
-from . import accounts, ai, api, catalog, engine, missing, photos, recipe_editor
+from . import accounts, ai, api, catalog, engine, i18n, missing, photos, recipe_editor
 from .data.ingredients import CATEGORIES
 from .data.recipes import RECIPES
 from .models import (AiUsage, Announcement, FamilyData, Festival, HiddenRecipe, Household, Housekeeping, Ingredient, MissingIngredient,
-                     Recipe, RecipePhoto, Rescue, SupportMessage, SupportRequest)
+                     PushSubscription, Recipe, RecipePhoto, Rescue, SupportMessage, SupportRequest)
 from .security import ApiError, clear_limit, client_ip, limited
 
 BUILT_IN = {r['id']: r for r in RECIPES}
@@ -179,6 +179,7 @@ class BallavaAdminSite(admin.AdminSite):
             path('recipe-book/<slug:recipe_id>/photo/', self.admin_view(self.recipe_photo), name='recipe_photo'),
             path('recipe-tools/<slug:tool>/', self.admin_view(self.recipe_tools), name='recipe_tools'),
             path('ingredient-book/', self.admin_view(self.ingredient_book), name='ingredient_book'),
+            path('usage/', self.admin_view(self.usage), name='usage'),
         ] + super().get_urls()
 
     def index(self, request, extra_context=None):
@@ -449,6 +450,64 @@ class BallavaAdminSite(admin.AdminSite):
             **self.each_context(request), 'title': 'Ingredients', 'rows': shown, 'total': len(rows), 'params': p,
             'categories': sorted({i['category'] for i in rows}), 'sort_choices': [(k, v[0]) for k, v in self.ING_SORTS.items()],
             'missing': to_add,
+        })
+
+
+    # ---- How Ballava is used: counts across all families, never one family's details
+    FEATURES = [('pantry', '🥕', 'My kitchen'), ('plan', '📅', 'Week plan'), ('shopping', '🛒', 'Shopping list'),
+                ('history', '🍽', 'Food diary'), ('members', '👪', 'Family members'), ('savedDishes', '❤️', 'Saved dishes'),
+                ('aiRecipes', '✨', 'Recipe Studio dishes'), ('occasions', '🎉', 'Special days'), ('spending', '🧾', 'Grocery spending')]
+
+    def usage(self, request):
+        now, today = timezone.now(), timezone.localdate()
+        people = User.objects.filter(is_staff=False, profile__isnull=False)
+        start_of_today = timezone.make_aware(datetime.combine(today, datetime.min.time()))
+        joined = [('Today', people.filter(date_joined__gte=start_of_today).count()),
+                  ('Last 7 days', people.filter(date_joined__gte=now - timedelta(days=7)).count()),
+                  ('Last 30 days', people.filter(date_joined__gte=now - timedelta(days=30)).count()), ('In all', people.count())]
+        active = [('Today', people.filter(profile__last_seen__gte=start_of_today).count()),
+                  ('Last 7 days', people.filter(profile__last_seen__gte=now - timedelta(days=7)).count()),
+                  ('Last 30 days', people.filter(profile__last_seen__gte=now - timedelta(days=30)).count())]
+        monday = today - timedelta(days=today.weekday())
+        weeks = []
+        for i in range(7, -1, -1):
+            start = monday - timedelta(weeks=i)
+            begin = timezone.make_aware(datetime.combine(start, datetime.min.time()))
+            weeks.append((start.strftime('%d %b'), people.filter(date_joined__gte=begin, date_joined__lt=begin + timedelta(days=7)).count()))
+        top_week = max([n for _, n in weeks] + [1])
+
+        using, langs, cities = Counter(), Counter(), 0
+        cooked, cooked_by = Counter(), Counter()
+        since = (today - timedelta(days=29)).isoformat()
+        live = catalog.live()
+        names = {r['id']: r['name'] for r in engine.recipes_from(live['recipes'], live['hidden'])}
+        families = Household.objects.count()
+        for key, value in FamilyData.objects.values_list('key', 'value').iterator():
+            if value:
+                using[key] += 1
+            if key == 'prefs' and isinstance(value, dict):
+                langs[value.get('lang') if value.get('lang') in i18n.NAMES else 'en'] += 1
+                cities += bool(value.get('city'))
+            if key == 'history' and isinstance(value, list):
+                seen = set()
+                for meal in value:
+                    if isinstance(meal, dict) and str(meal.get('date') or '') >= since and meal.get('recipeId') in names:
+                        cooked[meal['recipeId']] += 1
+                        seen.add(meal['recipeId'])
+                cooked_by.update(seen)
+        alerts = Counter(PushSubscription.objects.values_list('lang', flat=True))
+        lang_name = lambda code: i18n.NAMES.get(code, 'English')
+        return TemplateResponse(request, 'kitchen/admin_usage.html', {
+            **self.each_context(request), 'title': 'Usage',
+            'joined': joined, 'active': active, 'families': families,
+            'shared': Household.objects.annotate(n=Count('people')).filter(n__gt=1).count(),
+            'weeks': [(label, n, round(n / top_week * 100)) for label, n in weeks],
+            'features': [(icon, label, using[key], round(using[key] / families * 100) if families else 0) for key, icon, label in self.FEATURES],
+            'langs': sorted(((lang_name(c), n) for c, n in langs.items()), key=lambda x: -x[1]),
+            'alerts': sum(alerts.values()), 'alert_langs': sorted(((lang_name(c), n) for c, n in alerts.items()), key=lambda x: -x[1]),
+            'cities': cities, 'meals': sum(cooked.values()),
+            'top': [(names[i], n, cooked_by[i]) for i, n in cooked.most_common(10)],
+            'ai_calls': AiUsage.objects.filter(day__gte=today - timedelta(days=29)).aggregate(n=Sum('calls'))['n'] or 0,
         })
 
 

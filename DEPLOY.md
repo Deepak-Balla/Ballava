@@ -10,6 +10,8 @@ About an hour, the first time. Everything here is free except the domain name.
 | Google button | **Google Cloud** (sign-in only) | Free | "Continue with Google" |
 | Domain and DNS | **Cloudflare** | About $10-11 a year for a .com | No one gives a .com away free. Until then: `something.onrender.com`, free |
 | Keeping it awake | **UptimeRobot** or **cron-job.org** | Free | Free apps fall asleep; free databases pause |
+| Error reports | **Sentry** | Free: 5,000 errors a month, one person | Emails you when something breaks, on the server or on a phone |
+| Backups | **GitHub Actions** | Free | A locked copy of the database every week |
 
 You can stop after step 3 with a working website, and do the rest any day.
 
@@ -81,7 +83,7 @@ People who already had a Ballava account sign in online with the **same email** 
 
 The button appears on the sign-in screen by itself within 5 minutes.
 
-**Your name and logo on Google's screen (optional).** Google Auth Platform > **Branding**: add the logo and links to your home and privacy pages, and under *Authorized domains* keep only your own domain (remove any `supabase.co` redirect URI and domain left from before). Then **Verify branding**. It takes Google a few days. Afterwards the screen says *to continue to Ballava*, with your logo.
+**Your name and logo on Google's screen (optional).** Google Auth Platform > **Branding**: add the logo, and the links: *Application home page* `https://your-domain/about`, *Privacy policy* `https://your-domain/privacy`, *Terms of service* `https://your-domain/terms`, and under *Authorized domains* keep only your own domain (remove any `supabase.co` redirect URI and domain left from before). Then **Verify branding**. It takes Google a few days. Afterwards the screen says *to continue to Ballava*, with your logo.
 
 ## 6. Keep it awake
 
@@ -117,9 +119,38 @@ Twilio reaches Indian numbers over its international route, which needs no DLT r
 
 To try it all on your own computer first: `OTP_DEV_MODE=1` in `.env` (with `DJANGO_DEBUG=1`) shows each code on screen instead of sending it.
 
+## 10. Error reports (5 minutes, recommended)
+
+1. Make an account at [sentry.io](https://sentry.io) (the free *Developer* plan). It asks where to keep your data: **EU (Germany)** or **US**. Either works; the privacy policy names the one you pick.
+2. **Create project**, platform **Django**, and copy the **DSN** it shows (an address like `https://abc123@o456.ingest.de.sentry.io/789`). It isn't a password, but keep it out of GitHub anyway.
+3. Render > **Environment**: add `SENTRY_DSN` with that address. Save; Render restarts the app.
+4. Sentry emails you the first time each new error happens. It never receives who it was, cookies or what people typed (README, "Error reports"). Without Sentry, errors are still in Render's **Logs**.
+
+## 11. Weekly backups (10 minutes)
+
+Supabase's free plan keeps no backups, so GitHub makes one every Sunday, locked with a passphrase only you know.
+1. Make a passphrase of **20 characters or more** (a password manager can make one), and save it there. Lost passphrase = backups nobody can open.
+2. GitHub > your repository > **Settings > Secrets and variables > Actions > New repository secret**, twice: `DATABASE_URL` (the same Session pooler address as in Render) and `BACKUP_PASSPHRASE`.
+3. **Actions > Weekly backup > Run workflow.** In a minute or two it's green, and the run has a **ballava-backup** file under *Artifacts*. GitHub keeps each one for 90 days.
+
+To restore one into a **new, empty** database: download and unzip the artifact, then
+```powershell
+.venv\Scripts\python manage.py restore_backup ballava-2026-12-14.backup   # asks for the passphrase, writes ballava-2026-12-14.json
+$env:DATABASE_URL = "the new database's address"
+.venv\Scripts\python manage.py migrate
+.venv\Scripts\python manage.py import_data ballava-2026-12-14.json
+Remove-Item ballava-2026-12-14.json   # it holds families' private data
+Remove-Item Env:DATABASE_URL
+```
+Because the repository is public, anyone can download the artifacts, but each one is encrypted with your passphrase (README, "Backups"). If the repository has no new commits for 60 days, GitHub pauses the schedule and emails you; **Enable workflow** turns it back on.
+
+## 12. When the app is on Google Play
+
+Render > **Environment**: add `PLAY_STORE_URL` with the app's Play Store address. The home page (`/about`) then shows a **Get it on Google Play** button. Give the Play Console `https://your-domain/about` as the website and `https://your-domain/privacy` as the privacy policy.
+
 ## What free doesn't include
 
-- **Backups.** Supabase's free plan has none. Every week or so, set `DATABASE_URL` as in step 3, run `.venv\Scripts\python manage.py export_data backup.json`, and keep the file somewhere private.
+- **Backups you can rewind to any minute.** Step 11 makes one a week. Supabase's paid plan adds daily backups and, as an extra, point-in-time recovery.
 - **Speed.** Render's free plan has a tenth of a processor. Pages are quick; planning a week takes about 3 seconds; the first visit after sleeping, up to a minute. Their paid plans remove the sleeping.
 - **A promise.** Free services can be slow, paused or changed. When real families depend on Ballava, pay for hosting first, then the database.
 
@@ -143,5 +174,8 @@ To try it all on your own computer first: `OTP_DEV_MODE=1` in `.env` (with `DJAN
 | "We could not send the code by SMS" | Render > **Logs**: "SMS code failed" says why. Usually no credit, a trial account, or India not ticked in Twilio's Geo permissions |
 | "Codes can't be sent to numbers in that country yet" | Add the country code to `PHONE_COUNTRY_CODES` (and to Twilio's Geo permissions) |
 | Changes don't show | Render > your service > Events: wait for *Deploy live*, then reload |
+| The weekly backup fails with "Add the DATABASE_URL and BACKUP_PASSPHRASE secrets" | Step 11.2: both secrets, spelled exactly so, under **Actions** secrets (not *Environments* or *Codespaces*) |
+| The backup fails to connect | `DATABASE_URL` must be the Session pooler address (port 5432), as in Render. The Direct address doesn't work from GitHub |
+| No emails from Sentry | Check `SENTRY_DSN` is set in Render, then Sentry > **Alerts**: there should be a rule that emails you on a new issue (Sentry offers one when you make the project; add it if not) |
 
 Moving elsewhere later is easy: it's an ordinary Docker image and an ordinary Postgres database. Any host that runs Docker works with the same settings (`PORT`, `DJANGO_SECRET_KEY`, `DJANGO_SECURE=1`, `DATABASE_URL`, `SITE_DOMAIN`, and the Supabase ones).

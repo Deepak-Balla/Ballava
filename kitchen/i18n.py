@@ -1,6 +1,7 @@
-"""The server's words in Hindi, Telugu and Tamil.
+"""The server's words in Hindi, Telugu, Tamil and any other Indian language added.
 
-The words live in kitchen/locales/<lang>.json, shared with the phone app (which loads the same files). Each request says
+The words live in kitchen/locales/<lang>.json, shared with the phone app (which loads the same files). A language is in the
+app once its file is there: python manage.py translate_app kn writes one with the AI (kitchen/management/commands/translate_app.py). Each request says
 which language the screen is in (the X-Ballava-Lang header, set by src/lib.js); api.endpoint sets it for that request, and
 t('English words', name=value) gives them in that language. Words without a translation stay in English.
 """
@@ -10,8 +11,16 @@ import json
 import re
 from pathlib import Path
 
-LANGS = ('hi', 'te', 'ta')
 FOLDER = Path(__file__).resolve().parent / 'locales'
+# Every language the app can be written in: (its name in English, in its own script, its letters as a Unicode range).
+# Marathi is written in Devanagari, like Hindi.
+WRITTEN = {
+    'hi': ('Hindi', 'हिन्दी', (0x0900, 0x097F)), 'te': ('Telugu', 'తెలుగు', (0x0C00, 0x0C7F)), 'ta': ('Tamil', 'தமிழ்', (0x0B80, 0x0BFF)),
+    'kn': ('Kannada', 'ಕನ್ನಡ', (0x0C80, 0x0CFF)), 'ml': ('Malayalam', 'മലയാളം', (0x0D00, 0x0D7F)), 'mr': ('Marathi', 'मराठी', (0x0900, 0x097F)),
+    'bn': ('Bengali', 'বাংলা', (0x0980, 0x09FF)), 'gu': ('Gujarati', 'ગુજરાતી', (0x0A80, 0x0AFF)),
+}
+# The ones the app is in: those with a words file (the same list build.mjs gives the phone app).
+LANGS = tuple(code for code in WRITTEN if (FOLDER / f'{code}.json').exists())
 _lang = contextvars.ContextVar('lang', default='en')
 
 
@@ -54,12 +63,11 @@ def text(english):
     return words(lang).get(english, english) if lang != 'en' and english else english
 
 
-NAMES = {'hi': 'Hindi', 'te': 'Telugu', 'ta': 'Tamil'}
+NAMES = {code: WRITTEN[code][0] for code in LANGS}
 
 # The languages Cook mode can read a recipe aloud in (the phone's own voice speaks them). The app's words exist only for LANGS;
 # in the others, the steps and spoken answers come from the AI (kitchen/ai.py translate_steps). Keep in step with src/i18n.js.
-VOICE_LANGS = {'en': 'English', **NAMES, 'kn': 'Kannada', 'ml': 'Malayalam', 'mr': 'Marathi', 'bn': 'Bengali', 'gu': 'Gujarati',
-               'pa': 'Punjabi', 'or': 'Odia', 'ur': 'Urdu'}
+VOICE_LANGS = {'en': 'English', **{code: w[0] for code, w in WRITTEN.items()}, 'pa': 'Punjabi', 'or': 'Odia', 'ur': 'Urdu'}
 
 
 def spoken_language():

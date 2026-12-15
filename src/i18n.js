@@ -1,4 +1,4 @@
-// The app in English, Hindi, Telugu and Tamil.
+// The app in English, Hindi, Telugu, Tamil, and any other language whose words file has been added (build.mjs finds them).
 //
 // Every word on screen goes through t('English words', {name: value}). For Hindi, Telugu or Tamil, the words come from
 // kitchen/locales/<lang>.json (the same files the server uses), fetched once and then kept on the device for offline use.
@@ -6,12 +6,14 @@
 // Anything without a translation yet (a dish an admin just added, say) shows in English.
 import { createElement } from 'react';
 
-export const LANGS = [['en', 'English'], ['hi', 'हिन्दी'], ['te', 'తెలుగు'], ['ta', 'தமிழ்']];
+const NATIVE = { hi: 'हिन्दी', te: 'తెలుగు', ta: 'தமிழ்', kn: 'ಕನ್ನಡ', ml: 'മലയാളം', mr: 'मराठी', bn: 'বাংলা', gu: 'ગુજરાતી' };
+const WRITTEN = typeof __LANGS__ !== 'undefined' ? __LANGS__ : ['hi', 'te', 'ta']; // set by build.mjs: the words files there are
+export const LANGS = [['en', 'English'], ...WRITTEN.filter(code => NATIVE[code]).map(code => [code, NATIVE[code]])];
 // Cook mode can read a recipe aloud in more languages than the app is written in. In these, the steps come from the AI
 // (kitchen/api.py cook_steps), and the phone's own voice for the language speaks them. Keep in step with kitchen/i18n.py VOICE_LANGS.
-export const VOICE_LANGS = [...LANGS, ['kn', 'ಕನ್ನಡ'], ['ml', 'മലയാളം'], ['mr', 'मराठी'], ['bn', 'বাংলা'], ['gu', 'ગુજરાતી'],
-  ['pa', 'ਪੰਜਾਬੀ'], ['or', 'ଓଡ଼ିଆ'], ['ur', 'اردو']];
-/** Does the app have its own words for this language (English, Hindi, Telugu, Tamil)? */
+export const VOICE_LANGS = [...LANGS, ...[...Object.entries(NATIVE), ['pa', 'ਪੰਜਾਬੀ'], ['or', 'ଓଡ଼ିଆ'], ['ur', 'اردو']]
+  .filter(([code]) => !LANGS.some(([id]) => id === code))];
+/** Does the app have its own words for this language (English, Hindi, Telugu, Tamil, and any added)? */
 export const hasWords = code => known(code);
 const BUILD = typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev'; // set by build.mjs: new words with every new version
 const known = code => LANGS.some(([id]) => id === code);
@@ -75,8 +77,8 @@ export function tb(text, params) {
     .map((part, i) => (part.startsWith('<b>') ? createElement('b', { key: i }, part.slice(3, -4)) : part));
 }
 
-// Days and months: the browser's own names in Hindi, Telugu and Tamil. English stays exactly as before ('Sat 5 Dec').
-const LOCALES = { hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN' };
+// Days and months: the browser's own names in the app's language. English stays exactly as before ('Sat 5 Dec').
+const LOCALES = { hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN', kn: 'kn-IN', ml: 'ml-IN', mr: 'mr-IN', bn: 'bn-IN', gu: 'gu-IN' };
 const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const LONG_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 /** 0 is Sunday. */

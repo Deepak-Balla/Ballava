@@ -254,3 +254,78 @@ def test_a_scheduler_can_send_them_with_the_secret(api, settings, outbox):
     assert api.get('/api/cron/reminders', HTTP_X_CRON_SECRET='wrong').status_code == 403
     r = api.get('/api/cron/reminders', HTTP_X_CRON_SECRET='a-long-random-secret')
     assert r.status_code == 200 and json.loads(r.content) == {'sent': 0, 'quiet': 0, 'gone': 0, 'failed': 0}
+
+
+def test_the_alerts_buttons_take_gone_off_food_out_and_put_what_is_low_on_the_list(make_user, outbox, api):
+    user, phone = make_user(), Phone()
+    ms = int(at(10).timestamp() * 1000)
+    family(user, members=[{'name': 'Amma'}], shopping=[{'id': 'onion', 'done': False}],
+           pantry=[{'id': 'curd', 'expiresAt': ms - 2 * DAY}, {'id': 'rice'}, {'id': 'toor_dal', 'addedAt': ms - 4 * DAY, 'amount': 500}],
+           plan={add_days('2026-12-05', d): {'lunch': 'dal_tadka'} for d in range(-4, 7)})  # dal every day: the toor dal runs low
+    subscribe(user, phone, lang='hi')
+    reminders.send_due(now=at(10))
+    msg = json.loads(phone.read(outbox[0]['data']))
+    assert [a['action'] for a in msg['actions']] == ['remove', 'list'] and msg['actions'][0]['title'] == 'रसोई से हटाएँ'
+    household = User.objects.get(pk=user.id).profile.household
+    version = FamilyData.objects.get(household=household, key='pantry').version
+
+    # Tapped on the phone: the service worker sends the alert's note back, with no cookie and no CSRF token.
+    status, done = api.post_json('push/act', {'token': msg['act'], 'action': 'remove'})
+    assert status == 200 and 'दही' in done['say']
+    pantry = FamilyData.objects.get(household=household, key='pantry')
+    assert [p['id'] for p in pantry.value] == ['rice', 'toor_dal'] and pantry.version == version + 1, 'a new version, so every phone takes it'
+    assert api.post_json('push/act', {'token': msg['act'], 'action': 'remove'})[1]['say'] == 'पहले से ही मेरी रसोई से बाहर है।'
+
+    status, done = api.post_json('push/act', {'token': msg['act'], 'action': 'list'})
+    shopping = FamilyData.objects.get(household=household, key='shopping').value
+    assert status == 200 and [s['id'] for s in shopping] == ['onion', 'toor_dal'] and shopping[1]['done'] is False and shopping[1]['grams'] > 0
+    assert api.post_json('push/act', {'token': msg['act'], 'action': 'list'})[1]['say'] == 'पहले से ही आपकी खरीदारी की सूची में है।'
+
+
+def test_alert_buttons_cannot_be_forged_reused_late_or_used_after_leaving_the_family(make_user, api, settings):
+    user = make_user()
+    household = User.objects.get(pk=user.id).profile.household
+    family(user, pantry=[{'id': 'curd', 'expiresAt': 1}, {'id': 'milk', 'expiresAt': 2}])
+    note = reminders.sign_act({'u': int(user.id), 'h': household.pk}, {'remove': ['curd']})
+    assert api.post_json('push/act', {'token': note[:-2] + 'xx', 'action': 'remove'})[0] == 403
+    assert api.post_json('push/act', {'token': note, 'action': 'list'})[0] == 400, 'only the buttons that came with that alert'
+    forged = reminders.sign_act({'u': int(user.id), 'h': household.pk + 999}, {'remove': ['milk']})
+    assert api.post_json('push/act', {'token': forged, 'action': 'remove'})[0] == 403
+    old = reminders.signing.TimestampSigner(salt=reminders.ACT_SALT)
+    import time as clock
+    real = clock.time
+    try:
+        clock.time = lambda: real() - (reminders.ACT_DAYS + 1) * 86400
+        stale = reminders.signing.dumps({'u': int(user.id), 'h': household.pk, 'remove': ['milk']}, salt=reminders.ACT_SALT)
+    finally:
+        clock.time = real
+    assert old and api.post_json('push/act', {'token': stale, 'action': 'remove'})[0] == 403
+    pantry = FamilyData.objects.get(household=household, key='pantry').value
+    assert [p['id'] for p in pantry] == ['curd', 'milk'], 'nothing changed'
+    assert api.post_json('push/act', {'token': note, 'action': 'remove'})[0] == 200
+
+
+def test_bought_again_since_the_alert_stays_in_the_kitchen(make_user, api):
+    user = make_user()
+    household = User.objects.get(pk=user.id).profile.household
+    family(user, pantry=[{'id': 'curd', 'expiresAt': 4102444800000}])  # bought again: good till 2100
+    note = reminders.sign_act({'u': int(user.id), 'h': household.pk}, {'remove': ['curd']})
+    assert api.post_json('push/act', {'token': note, 'action': 'remove'})[1]['say'] == 'Already out of My kitchen.'
+    assert FamilyData.objects.get(household=household, key='pantry').value == [{'id': 'curd', 'expiresAt': 4102444800000}]
+
+
+def test_grocery_spending_near_or_over_the_budget_is_said_once_a_month():
+    ms = int(at(10).timestamp() * 1000)
+    data = {'members': [{'name': 'Amma'}], 'prefs': {'budget': 12000},
+            'spending': [{'id': 'a', 'date': '2026-12-02', 'amount': 9000}, {'id': 'b', 'date': '2026-12-04', 'amount': '2000.5'},
+                         {'id': 'c', 'date': '2026-11-30', 'amount': 5000}, {'id': 'd', 'date': '2026-12-01', 'amount': 'lots'}]}
+    msg, told = reminders.compose(data, ms, -330)
+    assert msg['body'] == '💸 Groceries this month: ₹11,001 of your ₹12,000 budget.' and told['budget:2026-12:near'] == '2026-12-05'
+    assert reminders.compose(data, ms, -330, told)[0] is None, 'said once'
+    data['spending'].append({'id': 'e', 'date': '2026-12-05', 'amount': 1500})
+    msg, told = reminders.compose(data, ms, -330, told)
+    assert msg['body'] == '💸 Groceries this month: ₹12,501, over your ₹12,000 budget.'
+    assert reminders.compose(data, ms, -330, told)[0] is None
+    data['prefs'] = {'budget': 'none'}
+    assert reminders.compose(data, ms, -330)[0] is None
+    assert reminders.rupees(120000) == '₹1,20,000' and reminders.rupees(999) == '₹999' and reminders.rupees(12345678) == '₹1,23,45,678'

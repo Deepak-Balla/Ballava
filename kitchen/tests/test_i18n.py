@@ -7,7 +7,7 @@ import pytest
 
 from kitchen import cooking, engine, i18n
 
-SCRIPT = {'hi': (0x0900, 0x097F), 'te': (0x0C00, 0x0C7F), 'ta': (0x0B80, 0x0BFF)}
+SCRIPT = {code: letters for code, (_, _, letters) in i18n.WRITTEN.items()}
 WORDS = {lang: i18n.words(lang) for lang in i18n.LANGS}
 PLACEHOLDER = re.compile(r'\{(\w+)\}')
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,8 +19,10 @@ def in_script(text, lang):
     return any(lo <= ord(c) <= hi for c in text)
 
 
-def test_the_three_languages_have_the_same_words():
-    assert WORDS['hi'] and set(WORDS['hi']) == set(WORDS['te']) == set(WORDS['ta'])
+def test_every_language_has_the_same_words():
+    assert {'hi', 'te', 'ta'} <= set(i18n.LANGS) and WORDS['hi']
+    for lang in i18n.LANGS:
+        assert set(WORDS[lang]) == set(WORDS['hi']), (lang, sorted(set(WORDS['hi']) ^ set(WORDS[lang]))[:10])
 
 
 @pytest.mark.parametrize('lang', i18n.LANGS)
@@ -29,7 +31,7 @@ def test_translations_keep_placeholders_and_bold_and_use_their_script(lang):
         if not key.startswith(('r:', 'i:')):
             assert sorted(PLACEHOLDER.findall(out)) == sorted(PLACEHOLDER.findall(key)), (lang, key, out)
             assert out.count('<b>') == key.count('<b>') and out.count('</b>') == key.count('</b>'), (lang, key, out)
-        others = [o for o in SCRIPT if o != lang]
+        others = [o for o in SCRIPT if SCRIPT[o] != SCRIPT[lang]]  # Marathi and Hindi share Devanagari
         assert not any(in_script(out, o) for o in others), (lang, key, out)
         assert in_script(out, lang) or out == key, (lang, key, out)
 
@@ -183,3 +185,35 @@ def test_word_files_are_valid_json_for_the_phone():
     for lang in i18n.LANGS:
         path = i18n.FOLDER / f'{lang}.json'
         assert json.loads(path.read_text(encoding='utf-8')) == WORDS[lang]
+
+
+def test_translate_app_writes_a_new_language_checked_and_in_steps(tmp_path, monkeypatch):
+    """manage.py translate_app kn: the AI translates in batches; answers that lose a {placeholder} or <b> or aren't in Kannada
+    letters are not used, progress is kept, and the file is written only when every text is done."""
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+    words = {'Hello, {name}!': 'नमस्ते, {name}!', '<b>{dish}</b> today': 'आज <b>{dish}</b>', 'r:dal_tadka': 'दाल तड़का', 'i:toor_dal': 'तूर दाल'}
+    (tmp_path / 'hi.json').write_text(json.dumps(words, ensure_ascii=False), encoding='utf-8')
+    monkeypatch.setattr(i18n, 'FOLDER', tmp_path)
+    monkeypatch.setenv('ANTHROPIC_API_KEY', 'test-key')
+    asked, bad = [], {'on': True}
+
+    def fake_ai(system, text, **kw):
+        asked.append(json.loads(text))
+        out = {n: 'ಕನ್ನಡ ' + english for n, english in json.loads(text).items()}
+        if bad['on']:  # the first time, one answer loses its placeholder
+            out = {n: (v.replace('{name}', '') if '{name}' in v else v) for n, v in out.items()}
+        return json.dumps(out, ensure_ascii=False)
+    monkeypatch.setattr('kitchen.ai.call_ai', fake_ai)
+    with pytest.raises(CommandError):
+        call_command('translate_app', 'hi', yes=True)
+    call_command('translate_app', 'kn', yes=True, batch=3)
+    assert sorted(asked[0].values()) == ['<b>{dish}</b> today', 'Dal Tadka', 'Hello, {name}!'] and len(asked) == 2
+    assert not (tmp_path / 'kn.json').exists() and (tmp_path / 'kn.json.partial').exists(), 'not finished: one answer was not used'
+    bad['on'] = False
+    call_command('translate_app', 'kn', yes=True)
+    assert asked[-1] == {'1': 'Hello, {name}!'}, 'only what was left'
+    done = json.loads((tmp_path / 'kn.json').read_text(encoding='utf-8'))
+    assert done == {'Hello, {name}!': 'ಕನ್ನಡ Hello, {name}!', '<b>{dish}</b> today': 'ಕನ್ನಡ <b>{dish}</b> today',
+                    'r:dal_tadka': 'ಕನ್ನಡ Dal Tadka', 'i:toor_dal': 'ಕನ್ನಡ Toor dal'}
+    assert not (tmp_path / 'kn.json.partial').exists()

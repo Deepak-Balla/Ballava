@@ -11,7 +11,10 @@ const stamp = Date.now().toString(36);
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
-// The words in Hindi, Telugu and Tamil (shared with the server), served as dist/locales/<lang>.json.
+// The words in Hindi, Telugu, Tamil and any other language added (shared with the server), served as dist/locales/<lang>.json.
+// The app offers the languages that have a file here (kitchen/i18n.py LANGS does the same).
+const WRITTEN = ['hi', 'te', 'ta', 'kn', 'ml', 'mr', 'bn', 'gu'];
+const langs = WRITTEN.filter(code => existsSync(join('kitchen/locales', code + '.json')));
 function copyLocales() {
   mkdirSync(join(out, 'locales'), { recursive: true });
   for (const f of readdirSync('kitchen/locales')) if (f.endsWith('.json')) cpSync(join('kitchen/locales', f), join(out, 'locales', f));
@@ -33,7 +36,7 @@ const options = {
   sourcemap: watch,
   jsx: 'automatic',
   target: ['es2020', 'chrome90', 'safari15'],
-  define: { 'process.env.NODE_ENV': watch ? '"development"' : '"production"', __BUILD__: JSON.stringify(stamp) },
+  define: { 'process.env.NODE_ENV': watch ? '"development"' : '"production"', __BUILD__: JSON.stringify(stamp), __LANGS__: JSON.stringify(langs) },
   loader: { '.woff2': 'file' }, // the fonts, copied to dist/fonts/
   assetNames: 'fonts/[name]-[hash]',
   logLevel: 'info',

@@ -1,0 +1,55 @@
+{% extends "admin/base_site.html" %}
+{# How Ballava is used: counts across all families (kitchen/admin.py usage). Never one family's details. #}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Usage</div>{% endblock %}
+
+{% block content %}
+<p class="b-muted">Counts across all families, worked out when you open this page. Who they are, their kitchens, diets and diaries are never shown here.</p>
+
+<div class="b-grid">
+  <section class="b-card">
+    <h3>👋 New accounts</h3>
+    <ul>{% for label, n in joined %}<li><span>{{ label }}</span><b>{{ n }}</b></li>{% endfor %}</ul>
+  </section>
+
+  <section class="b-card">
+    <h3>🟢 People who opened Ballava</h3>
+    <ul>{% for label, n in active %}<li><span>{{ label }}</span><b>{{ n }}</b></li>{% endfor %}</ul>
+    <p class="b-muted">{{ families }} famil{{ families|pluralize:"y,ies" }} in all; {{ shared }} share{{ shared|pluralize:"s," }} Ballava with more than one person.</p>
+  </section>
+
+  <section class="b-card">
+    <h3>📈 New accounts, week by week</h3>
+    <div class="b-bars weeks" role="img" aria-label="New accounts per week, last 8 weeks">
+      {% for label, n, pct in weeks %}
+      <div class="b-bar"><span>{{ n }}</span><span class="track"><span class="fill" style="height: {{ pct }}%"></span></span><span>{{ label }}</span></div>
+      {% endfor %}
+    </div>
+    <p class="b-muted">Each bar is a week, starting on the Monday shown.</p>
+  </section>
+
+  <section class="b-card">
+    <h3>🧰 What families use</h3>
+    <ul>{% for icon, label, n, pct in features %}<li><span>{{ icon }} {{ label }}</span><b>{{ n }} <span class="b-muted">({{ pct }}%)</span></b></li>{% endfor %}</ul>
+    <p class="b-muted">Families with anything saved in each part of the app.</p>
+  </section>
+
+  <section class="b-card">
+    <h3>🍳 Most cooked, last 30 days</h3>
+    {% if top %}
+    <ul>{% for name, n, fams in top %}<li><span>{{ name }}</span><b>{{ n }} <span class="b-muted">· {{ fams }} famil{{ fams|pluralize:"y,ies" }}</span></b></li>{% endfor %}</ul>
+    <p class="b-muted">{{ meals }} recipe-book meal{{ meals|pluralize }} logged in the food diary. Dishes families made up themselves aren't listed.</p>
+    {% else %}<p class="b-empty">No recipe-book meals logged in the last 30 days.</p>{% endif %}
+  </section>
+
+  <section class="b-card">
+    <h3>🌐 Languages and alerts</h3>
+    <ul>
+      {% for name, n in langs %}<li><span>App in {{ name }}</span><b>{{ n }} famil{{ n|pluralize:"y,ies" }}</b></li>{% endfor %}
+      <li><span>Phones with daily alerts on</span><b>{{ alerts }}</b></li>
+      {% for name, n in alert_langs %}<li><span class="b-muted">· alerts in {{ name }}</span><b>{{ n }}</b></li>{% endfor %}
+      <li><span>Families with a city set (weather ideas)</span><b>{{ cities }}</b></li>
+      <li><span>AI requests, last 30 days</span><b>{{ ai_calls }}</b></li>
+    </ul>
+  </section>
+</div>
+{% endblock %}

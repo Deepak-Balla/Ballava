@@ -175,7 +175,7 @@ LOGGING = {
 # ---- Ballava options -------------------------------------------------------
 # Which AI runs AI Chef: "gemini" (Google, has a free tier) or "claude" (Anthropic). See kitchen/ai.py.
 AI_PROVIDER = os.environ.get('AI_PROVIDER', 'claude').strip().lower()
-ANTHROPIC_MODEL = os.environ.get('ANTHROPIC_MODEL', 'claude-opus-5-5')
+ANTHROPIC_MODEL = os.environ.get('ANTHROPIC_MODEL', 'claude-haiku-5-5')
 GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-3.5-flash-lite')
 AI_RATE_LIMIT = int(os.environ.get('AI_RATE_LIMIT', '10'))
 # Dishes that aren't in the recipe book (from Chef's AI, Recipe Studio, a family's own) get a real, freely licensed photo found
@@ -194,6 +194,11 @@ DATA_RETENTION_DAYS = int(os.environ.get('DATA_RETENTION_DAYS', '180'))
 # Shown on the privacy policy (/privacy): who runs Ballava, and an email for questions about personal data.
 SITE_OWNER = os.environ.get('SITE_OWNER', '').strip()
 PRIVACY_CONTACT = os.environ.get('PRIVACY_CONTACT', '').strip()
+# The app's Play Store page, for the "Get it on Google Play" button on the home page (/about). Empty: no button.
+PLAY_STORE_URL = os.environ.get('PLAY_STORE_URL', '').strip()
+# Error reports (kitchen/errors.py): with a Sentry project's DSN, errors on the server and in the app's screens are sent there,
+# and Sentry emails you. Without it they're only written to the server's log. Never sent: request bodies, cookies or family data.
+SENTRY_DSN = '' if TESTING else os.environ.get('SENTRY_DSN', '').strip()
 
 # Phone alerts (Web Push): food about to go off, staples running low, special days. Make the key with
 # `python manage.py vapid_keys`. Empty = no phone alerts. VAPID_SUBJECT is how push services can reach you
@@ -235,3 +240,8 @@ WHATSAPP_LANGUAGES = [x.strip() for x in os.environ.get('WHATSAPP_LANGUAGES', ''
 WHATSAPP_API = (os.environ.get('WHATSAPP_API', '').strip() or 'https://graph.facebook.com/v24.0').rstrip('/')
 TWILIO_SID, TWILIO_TOKEN, TWILIO_FROM = _secret('TWILIO_SID'), _secret('TWILIO_TOKEN'), _secret('TWILIO_FROM')
 PHONE_COUNTRY_CODES = [x.strip().lstrip('+') for x in os.environ.get('PHONE_COUNTRY_CODES', '91').split(',') if x.strip().lstrip('+').isdigit()] or ['91']
+
+# Error reports to Sentry (kitchen/errors.py), when SENTRY_DSN is set. RENDER_GIT_COMMIT says which version had the error.
+if SENTRY_DSN:
+    from kitchen import errors as _errors
+    _errors.start(SENTRY_DSN, release=os.environ.get('RENDER_GIT_COMMIT', '')[:12], environment='production' if ON_RENDER else 'local')

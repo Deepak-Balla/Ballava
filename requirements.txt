@@ -6,4 +6,6 @@ psycopg[binary]==3.3.9   # talks to Postgres, the database used online (DATABASE
 anthropic==2.6.0         # talks to Claude for the optional AI Chef (AI_PROVIDER=claude)
 google-genai==3.5.0      # talks to Google Gemini for the optional AI Chef (AI_PROVIDER=gemini)
 Pillow==13.0.0           # resizes the dish photos admins upload
+sentry-sdk==3.1.0        # tells you when something breaks online (only when SENTRY_DSN is set; kitchen/errors.py)
+cryptography==50.0.2     # locks the weekly backups with your passphrase (manage.py backup_data)
 gunicorn==26.2.0; sys_platform != "win32"   # production web server (used in Docker; not needed on Windows)

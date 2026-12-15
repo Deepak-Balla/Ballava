@@ -195,7 +195,7 @@ export default function Login({ onDone, onGuest, onChoose, server, accounts = []
           <>
             <button className="btn link center-btn" onClick={onGuest}>{t("Continue without an account")}</button>
             <p className="muted small center">{t("Without an account, your data stays on this device only and can't be shared with family.")}</p>
-            <p className="login-admin"><a href="/privacy">{t("Privacy policy")}</a> · <button type="button" className="btn link inline" onClick={() => switchTo('admin')}>{t("Admin sign-in")}</button></p>
+            <p className="login-admin"><a href="/about">{t("About Ballava")}</a> · <a href="/privacy">{t("Privacy policy")}</a> · <a href="/terms">{t("Terms of use")}</a> · <button type="button" className="btn link inline" onClick={() => switchTo('admin')}>{t("Admin sign-in")}</button></p>
           </>
         )}
         </div>

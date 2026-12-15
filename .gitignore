@@ -12,3 +12,8 @@ __pycache__/
 staticfiles/
 test-screenshots/
 backup*.json
+# Locked backups (manage.py backup_data) and what restore_backup opens them into
+*.backup
+ballava-*.json
+# Half-done translations (manage.py translate_app); the finished <lang>.json is kept
+kitchen/locales/*.partial

@@ -22,6 +22,7 @@ import Listen from './screens/Listen.jsx';
 import Saved from './screens/Saved.jsx';
 import Settings from './screens/Settings.jsx';
 import Support from './screens/Support.jsx';
+import Spending from './screens/Spending.jsx';
 import Assistant from './Assistant.jsx';
 import { applyLook } from './look.js';
 import { upcomingDays, remindText } from './specialdays.jsx';
@@ -77,6 +78,7 @@ export default function App() {
   const [prefs, setPrefs] = useSynced('prefs', {});
   const [savedDishes, setSavedDishes] = useSynced('savedDishes', []);
   const [occasions, setOccasions] = useSynced('occasions', []); // Family → Special days: anniversaries, pujas, exam days
+  const [spending, setSpending] = useSynced('spending', []); // More → Grocery spending: {id, date, amount, what, kind, from}
   const [chatOpen, setChatOpen] = useState(false);
   const [catalog, setCatalog] = useState(getCatalog);
   const [catalogFailed, setCatalogFailed] = useState(false);
@@ -298,6 +300,12 @@ export default function App() {
     });
   }, [setShopping]);
 
+  // 🧾 Money spent on groceries ({amount, what, kind, from: 'typed' | 'list' | 'bill', items, date}), shared with the family.
+  const addSpending = useCallback(entry => {
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    setSpending(list => [...list, { id, at: Date.now(), date: dayKey(), kind: 'groceries', ...entry }]);
+  }, [setSpending]);
+
   // `nutrition`: calories typed in or estimated for this meal ({kcal, protein, carbs, fat, source}); `out`: eaten out (a party,
   // a restaurant), from the dashboard's "Ate out?" box.
   const logMeal = useCallback(({ recipeId = null, name, date = dayKey(), slot = slotNow(), rating = null, saved = [], nutrition = null, out = false }) => {
@@ -358,7 +366,7 @@ export default function App() {
   const ctx = {
     pantry, setPantry, addToPantry, members, setMembers, occasions, setOccasions, shopping, setShopping, addToShopping, history, setHistory, log, logMeal, ratings, aiRecipes, setAiRecipes,
     filters, setFilters, notify, aiStatus, findRecipe, plan, setPlan, pins, setPins, prefs, setPrefs, catalog, family, fasts, fastsLoading: fastInfo.loading, auth, loadMe, signedOut,
-    savedDishes, isSaved, toggleSave, openAssistant: () => setChatOpen(true), refreshAi, supportUnread, setSupportUnread,
+    spending, setSpending, addSpending, savedDishes, isSaved, toggleSave, openAssistant: () => setChatOpen(true), refreshAi, supportUnread, setSupportUnread,
   };
 
   let body;
@@ -377,6 +385,7 @@ export default function App() {
     case 'settings': body = <Settings {...ctx} />; break;
     case 'account': body = <Account {...ctx} />; break;
     case 'support': body = <Support {...ctx} param={param} />; break;
+    case 'spending': body = <Spending {...ctx} />; break;
     default: body = <Home {...ctx} />; // also #/ask, the old chat address: Home with the AI window open
   }
 
@@ -386,7 +395,7 @@ export default function App() {
     ['dashboard', t("Dashboard"), '📊'], ['home', t("Cook"), '🍳'], ['plan', t("Plan"), '🗓️'], ['chef', t("Chef"), '🧑‍🍳'], ['pantry', t("Kitchen"), '🧺'],
     ['list', t("List"), '🛒'], ['more', t("More"), '☰'],
   ];
-  const moreScreens = ['more', 'family', 'bachao', 'account', 'saved', 'settings', 'support'];
+  const moreScreens = ['more', 'family', 'bachao', 'account', 'saved', 'settings', 'support', 'spending'];
   const active = id => (id === 'more' ? moreScreens.includes(screen)
     : id === 'dashboard' ? ['dashboard', 'track'].includes(screen)
       : screen === id || (id === 'home' && !['plan', 'track', 'dashboard', 'pantry', 'list', ...moreScreens].includes(screen)));

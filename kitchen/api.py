@@ -26,10 +26,10 @@ from django.http import JsonResponse
 from django.http.request import split_domain_port
 from django.shortcuts import render
 from django.utils import timezone
-from django.views.decorators.csrf import ensure_csrf_cookie
+from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
 
-from . import (accounts, ai, assistant, catalog, cooking, dishnames, engine, groceries, i18n, learn, missing, photos, planner, push, reminders,
-               retention, report, seasons, supabase, weather, webphotos)
+from . import (accounts, ai, assistant, catalog, cooking, dishnames, engine, errors, groceries, i18n, learn, missing, photos, planner, push,
+               reminders, retention, report, seasons, supabase, weather, webphotos)
 from .models import AiUsage, ChatThread, FamilyData, Household, PhoneCode, Poll, Profile, PushSubscription, SupportMessage, SupportRequest, Vote
 from .security import ApiError, auth_config, check_code, clear_limit, client_ip, limited, normalize_phone, request_code, send_code
 
@@ -129,6 +129,16 @@ def health(request, body):
     reminders.maybe_send()  # an uptime monitor that keeps the site awake also keeps the daily phone alerts on time
     return {'ok': True, 'ai': on, 'aiProvider': ai.provider_label() if on else None, 'retentionDays': retention.days(),
             'catalog': catalog.stamp(), 'version': '2.3.0'}  # `catalog` changes whenever admins change something
+
+
+@endpoint()
+def report_error(request, body):
+    """An error in the app's screens on a phone (src/errors.js): logged, and passed on to Sentry when it's set up
+    (kitchen/errors.py). Only what went wrong and where: never what was on the screen."""
+    if limited('error-report:' + client_ip(request), 30, 3600):
+        return {'ok': False}
+    errors.phone_error(body.get('message'), body.get('where'), body.get('stack'), body.get('version'), request.headers.get('User-Agent'))
+    return {'ok': True}
 
 
 @endpoint(methods=('GET',))
@@ -405,6 +415,15 @@ def push_unsubscribe(request, body):
     user = require_user(request)
     PushSubscription.objects.filter(user=user, endpoint=str(body.get('endpoint') or '')).delete()
     return {'ok': True}
+
+
+@csrf_exempt  # sent by the phone's service worker (public/sw.js), which has no page to take a CSRF token from; the signed note is the proof
+@endpoint()
+def push_act(request, body):
+    """A button on the daily alert: {token: the alert's signed note, action: 'remove' or 'list'} (kitchen/reminders.py press)."""
+    if limited('push-act:' + client_ip(request), 30, 3600):
+        raise ApiError(429, 'Too many tries. Please try again later.')
+    return reminders.press(body.get('token'), body.get('action'))  # answers in the family's language, from the note
 
 
 @endpoint(methods=('GET', 'POST'))
@@ -1583,3 +1602,37 @@ def ai_scan(request, body):
     # their kitchen.
     found, extra, skipped = engine.kitchen_items(names)
     return {'names': names, **_new_items(request, body, found, extra), 'unknown': skipped}
+
+
+@endpoint(limit=PHOTO)
+def ai_bill(request, body):
+    """🧾 A photo of a grocery bill or a screenshot of an online order (src/BillScan.jsx): what was bought, matched to
+    Ballava's ingredients (one row per ingredient, with how much in all), the shop, the date and the total paid.
+    Nothing is saved here: the phone shows it first, and the family picks what goes into the kitchen and the spending."""
+    _ai_allowed(request)
+    bill = ai.read_bill(body.get('image'), body.get('mediaType') or 'image/jpeg')
+    catalog.live()
+    rows, new = [], []
+    for item in bill['items']:
+        found, extra, _ = engine.kitchen_items([item['name']])
+        rows.append((item, found[0] if found else extra[0]['id'] if extra else None))
+        new += [x for x in extra[:1] if all(n['id'] != x['id'] for n in new)]
+    _, learned, own = learn.learn(new, lambda: _ai_allowed(request))
+    own = {x['id']: x for x in own}
+    items = {}
+    for item, id_ in rows:
+        if id_ and id_ not in engine.BY_ID:  # new to Ballava: the AI just added it to the ingredients, or it stays their own
+            id_ = learn.known_as(id_) or (id_ if id_ in own else None)
+        if not id_:
+            continue  # not a food
+        row = items.setdefault(id_, {'id': id_, 'names': [], 'qty': [], 'grams': 0, 'price': 0, **(
+            {'shelfDays': own[id_].get('shelfDays'), 'name': own[id_]['name']} if id_ in own else {})})
+        row['names'].append(item['name'])
+        row['qty'] += [item['qty']] if item['qty'] else []
+        row['grams'] += item['grams'] or 0
+        row['price'] += item['price'] or 0
+    out = [{**r, 'qty': ' + '.join(r['qty'])[:60], 'grams': r['grams'] or None, 'price': round(r['price'], 2) or None, 'names': r['names'][:3]}
+           for r in items.values()]
+    total = bill['total'] or (round(sum(i['price'] or 0 for i in bill['items']), 2) or None)
+    return {'shop': bill['shop'], 'date': bill['date'], 'total': total, 'items': out, 'learned': learned,
+            'skipped': len(bill['items']) - sum(len(r['names']) for r in items.values())}

@@ -1,0 +1,85 @@
+{% extends "kitchen/page.html" %}
+{# The terms of use (/terms), with the health and food-safety disclaimer. Plain words, like the privacy policy. #}
+{% block title %}Terms of use · Ballava{% endblock %}
+{% block description %}The rules for using Ballava, and what its food, health and safety guidance can and can't do.{% endblock %}
+{% block content %}
+  <h1>Terms of use</h1>
+  <p class="lead">Last updated {{ updated }}. By using Ballava, you agree to these terms. They're short, and written to be read.</p>
+
+  <section class="short" aria-labelledby="short">
+    <h2 id="short">The short version</h2>
+    <ul>
+      <li>Ballava helps you plan, shop and cook. Its food and health guidance is general, not medical advice.</li>
+      <li>Always check allergies, use-by dates and whether food is cooked through yourself. When in doubt, throw it out.</li>
+      <li>Calories, amounts, prices and use-by dates in Ballava are estimates.</li>
+      <li>Be kind and lawful: don't misuse Ballava or other people's accounts.</li>
+      <li>Ballava is free, and offered as it is. It may change, and features may come and go.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="who">
+    <h2 id="who">Who runs Ballava, and who can use it</h2>
+    <p>Ballava is a cooking app for Indian families{% if owner %}, run by {{ owner }}{% endif %}. In these terms, "we" means the people who
+      run it. Accounts are for adults (18 and over). Parents can add their children to the family, but children shouldn't make their own
+      accounts.</p>
+  </section>
+
+  <section aria-labelledby="health">
+    <h2 id="health">Food, health and safety</h2>
+    <p>Ballava suggests dishes and adjusts them for diets, allergies and health goals you tell it about, such as diabetes, high blood
+      pressure, pregnancy or fasting. This is general food guidance to help you cook. It is <b>not medical or nutritional advice</b>, and it
+      doesn't replace your doctor or dietitian. If someone in your family has a health condition, a serious allergy or special needs, check
+      with their doctor about what they should eat.</p>
+    <ul>
+      <li><b>Allergies:</b> always read the ingredients yourself. A recipe, a swap or an AI answer can miss something, and packaged food can
+        contain traces of allergens.</li>
+      <li><b>Use-by dates:</b> Ballava guesses how long food keeps from the kind of food and when it was added. Real food varies: look, smell
+        and check the packet. Alerts about food going off are reminders, not a guarantee that food is safe.</li>
+      <li><b>Cooking:</b> meat, chicken, fish, eggs, rajma and other foods must be fully cooked. A photo check ("Is it done?") or a timer
+        can't tell you food is safe to eat.</li>
+      <li><b>Bachao!</b> and Ballava Chef tell you when food isn't safe. When in doubt, throw it out.</li>
+      <li><b>Numbers:</b> calories, nutrition, amounts to buy and grocery prices are estimates.</li>
+    </ul>
+  </section>
+
+  {% if ai %}
+  <section aria-labelledby="ai">
+    <h2 id="ai">Answers from AI</h2>
+    <p>Ballava Chef, Recipe Studio, photo scans and some answers while cooking come from {{ ai }}, an AI. AI can be wrong, sound sure when
+      it isn't, or misread a photo or a bill. Check what matters, especially for allergies and health, and correct the items it adds.</p>
+  </section>
+  {% endif %}
+
+  <section aria-labelledby="account">
+    <h2 id="account">Your account and what you add</h2>
+    <ul>
+      <li>Keep your sign-in to yourself. Anyone with your family code can join your family's shared kitchen, so share it only with family.</li>
+      <li>What you add (your kitchen, family, plans, recipes, messages to support) stays yours. You let us keep and use it only to run
+        Ballava for you, as the <a href="/privacy">privacy policy</a> explains.</li>
+      <li>Don't use Ballava to break the law, to harass anyone, to get into other people's accounts, to overload or attack the service, or
+        to copy the recipe book in bulk.</li>
+      <li>We may suspend or remove an account that breaks these rules. You can delete your account anytime from <b>More → Account</b>.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="others">
+    <h2 id="others">Other apps and websites</h2>
+    <p>Ballava can open your grocery app (like Blinkit, Zepto or BigBasket), WhatsApp, or a photo's source. Those are separate services
+      with their own terms and prices. Ballava isn't part of them and doesn't get paid by them.</p>
+  </section>
+
+  <section aria-labelledby="service">
+    <h2 id="service">The service</h2>
+    <p>Ballava is free, and is offered "as is". We work to keep it running and your data safe, but we can't promise it will always be
+      available or free of mistakes, and features may change or stop. If we make a big change, we'll tell you in the app first.</p>
+    <p>As far as the law allows, we aren't responsible for losses that come from relying on Ballava's suggestions, estimates or alerts,
+      or from the service being unavailable. Nothing in these terms takes away rights you have under Indian consumer law.</p>
+  </section>
+
+  <section aria-labelledby="changes">
+    <h2 id="changes">Changes and questions</h2>
+    <p>If we change these terms, the date at the top changes, and if a change matters, we'll tell you in the app before it applies. These
+      terms follow the laws of India. Questions? {% if contact %}Email <a href="mailto:{{ contact }}">{{ contact }}</a>, or use{% else %}Use{% endif %}
+      <b>More → Help &amp; support</b> in the app.</p>
+  </section>
+{% endblock %}

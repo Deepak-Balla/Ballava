@@ -472,3 +472,17 @@ def test_the_recipe_form_still_works_without_scripts(admin_client):
     admin_client.post('/admin/kitchen/recipe/add/', recipe_form(recipe_id='odd', name=evil))
     page = admin_client.get(f'/admin/kitchen/recipe/{Recipe.objects.get(recipe_id="odd").pk}/change/').content.decode()
     assert '<script>alert(1)' not in page
+
+
+def test_usage_page_counts_without_showing_any_family(admin_client, make_user):
+    c = make_user()
+    c.post_json('state', {'key': 'members', 'value': [{'name': 'PrivateGrandma'}], 'baseVersion': 0})
+    c.post_json('state', {'key': 'history', 'value': [{'id': 'a', 'recipeId': 'dal_tadka', 'date': timezone.localdate().isoformat()},
+                                                      {'id': 'b', 'recipeId': 'my_secret_dish', 'name': 'Secret family dish', 'date': timezone.localdate().isoformat()}],
+                          'baseVersion': 0})
+    c.post_json('state', {'key': 'prefs', 'value': {'lang': 'te', 'city': 'Hyderabad'}, 'baseVersion': 0})
+    page = admin_client.get('/admin/usage/').content.decode()
+    assert 'New accounts' in page and 'What families use' in page and 'Dal Tadka' in page and 'App in Telugu' in page
+    assert 'PrivateGrandma' not in page and 'Secret family dish' not in page and 'Hyderabad' not in page and c.email not in page
+    assert '/admin/usage/' in admin_client.get('/admin/').content.decode()
+    assert make_user().get('/admin/usage/').status_code == 302, 'family users cannot open it'
